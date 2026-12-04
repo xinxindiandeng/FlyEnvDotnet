@@ -36,6 +36,24 @@ namespace FlyEnv.Application.Tests;
 /// </summary>
 public class SiteCoordinatorTests
 {
+    /// <summary>
+    /// 轮询等待站点事件到达（EventBus 的订阅循环异步消费，PublishSiteChangedAsync 返回
+    /// **不代表**订阅者已收到）。CI 实测：Linux runner 上删站/改名用例偶发红，
+    /// 失败信息都是「SiteChanged 集合为空」——断言跑在事件前面，不是产品没广播。
+    /// 与 LifecycleCoordinatorTests.WaitForEventAsync 同一手法：超时放行，由调用方断言给精确信息。
+    /// </summary>
+    private static async Task WaitForSiteEventAsync(
+        SiteFixture fx, Func<SiteChanged, bool> match, int timeoutMs = 5000)
+    {
+        var deadline = System.Environment.TickCount64 + timeoutMs;
+        while (System.Environment.TickCount64 < deadline)
+        {
+            if (fx.Events.OfType<SiteChanged>().Any(match))
+                return;
+            await Task.Delay(20);
+        }
+    }
+
     /// <summary>创建 demo.test 全流程（验收清单 5 前半）。</summary>
     [Fact(DisplayName = "创建 demo.test → hosts+conf+持久化+广播+审计")]
     public async Task CreateSite_FullFlow_WritesHostsConfStoreEvent()
@@ -56,6 +74,7 @@ public class SiteCoordinatorTests
             var conf = await File.ReadAllTextAsync(fx.ConfPath("demo.test"));
             conf.Should().Contain("server_name demo.test;").And.Contain("listen 80;");
             fx.Sites.FindSite("demo.test").Should().NotBeNull();
+            await WaitForSiteEventAsync(fx, s => s.Name == "demo.test" && s.Created);
             fx.Events.OfType<SiteChanged>().Should().ContainSingle(s => s.Name == "demo.test" && s.Created);
             (await File.ReadAllTextAsync(fx.AuditPath)).Should().Contain("CreateSite");
         }
@@ -204,6 +223,8 @@ public class SiteCoordinatorTests
     {
         var fx = await SiteFixture.BuildAsync();
         await fx.Sites.CreateSiteAsync(fx.MakeSite("demo.test"), CancellationToken.None);
+        // 先等创建事件落进收集队列再 Clear：否则迟到的 Created 事件会混进删除断言里。
+        await WaitForSiteEventAsync(fx, s => s.Name == "demo.test" && s.Created);
         fx.Events.Clear();
         try
         {
@@ -213,6 +234,7 @@ public class SiteCoordinatorTests
             (await File.ReadAllTextAsync(fx.HostsPath)).Should().NotContain("demo.test");
             File.Exists(fx.ConfPath("demo.test")).Should().BeFalse();
             fx.Sites.FindSite("demo.test").Should().BeNull();
+            await WaitForSiteEventAsync(fx, s => s.Name == "demo.test" && !s.Created);
             fx.Events.OfType<SiteChanged>().Should().ContainSingle(s => s.Name == "demo.test" && !s.Created);
         }
         finally { await fx.DisposeAsync(); }
@@ -346,6 +368,8 @@ public class SiteCoordinatorTests
             fx.Sites.FindSite("old.test").Should().BeNull("改名不是新增一个，旧键必须移除");
             fx.Sites.ListSites().Should().HaveCount(1);
 
+            await WaitForSiteEventAsync(fx, s => s.Name == "new.test" && s.Created);
+            await WaitForSiteEventAsync(fx, s => s.Name == "old.test" && !s.Created);
             fx.Events.OfType<SiteChanged>().Should().Contain(s => s.Name == "new.test" && s.Created);
             fx.Events.OfType<SiteChanged>().Should().Contain(s => s.Name == "old.test" && !s.Created);
         }
