@@ -81,6 +81,7 @@ jobs:
           code=${PIPESTATUS[0]}
           if [ "$code" -ne 0 ]; then
             fails=$(grep -E '^[[:space:]]*(失败|Failed)[[:space:]]' linux-test.log | head -30 | sed 's/^[[:space:]]*//' | paste -sd ' | ' -)
-            echo "::error title=Linux 测试失败::退出码 $code；失败用例：${fails:0:1800}"
+            why=$(grep -E 'Expected |but found|but did not|Assert\.|Should\(\)' linux-test.log | head -12 | sed 's/^[[:space:]]*//' | paste -sd ' | ' -)
+            echo "::error title=Linux 测试失败::用例：${fails:0:900}；断言：${why:0:900}"
           fi
           exit "$code"
