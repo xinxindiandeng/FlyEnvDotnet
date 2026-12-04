@@ -76,6 +76,8 @@ public partial class LifecycleCoordinatorTests
             var result = await fx.Coordinator.ReconcileAsync(CancellationToken.None);
 
             result.Cleaned.Should().Be(1);
+            await WaitForAnyEventAsync(fx,
+                e => e is ServiceAlerted a && a.Flag.Name == "nginx" && a.AlertKey == "portHeld");
             fx.Events.OfType<ServiceAlerted>().Should()
                 .Contain(a => a.Flag.Name == "nginx" && a.AlertKey == "portHeld");
         }

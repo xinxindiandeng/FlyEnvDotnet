@@ -124,6 +124,8 @@ public sealed class CoreUpdateTests : IDisposable
         _core.CurrentVersion().Should().Be("2.0"); // 旧核心原样保留
         _audit.Events.Should().Contain(e => e.Action == "ApplyL4Failed");
         // 仅首次成功安装有广播；失败版本无替换广播（只含 2.0，不含 2.1）。
+        // 必须等 EventBus 异步投递完成再断言：Linux runner 上事件偶尔比本行晚到（CI 实测偶红）。
+        (await AwaitPackageEventsAsync(1)).Should().Be(1);
         _packageEvents.Should().ContainSingle().Which.Message.Should().Contain("2.0");
     }
 

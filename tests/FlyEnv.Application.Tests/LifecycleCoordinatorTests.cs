@@ -98,6 +98,22 @@ public partial class LifecycleCoordinatorTests
         // 超时放行：由调用方的断言给出精确失败信息（防双份报错文案）。
     }
 
+    /// <summary>
+    /// 等待任意领域事件（ServiceAlerted 等非状态事件）到达。与上面的 WaitForEventAsync 同理：
+    /// EventBus 订阅循环异步消费，CI 上断言可能跑在投递前面。
+    /// </summary>
+    private static async Task WaitForAnyEventAsync(
+        TestFixture fx, Func<DomainEvent, bool> match, int timeoutMs = 5000)
+    {
+        var deadline = System.Environment.TickCount64 + timeoutMs;
+        while (System.Environment.TickCount64 < deadline)
+        {
+            if (fx.Events.Any(match))
+                return;
+            await Task.Delay(20);
+        }
+    }
+
     /// <summary>重复启动已在运行的服务 → 拒绝（幂等性边界）。</summary>
     [Fact(DisplayName = "重复启动 → Fail(alreadyRunning)")]
     public async Task Start_AlreadyRunning_ReturnsFail()
