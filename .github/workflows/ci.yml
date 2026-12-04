@@ -2,7 +2,8 @@ name: ci
 
 on:
   push:
-    branches: [main, master]
+    # ci 分支专供 GitHub Actions 验证：推上去即跑全套门禁，不必先合进 main。
+    branches: [main, master, ci]
   pull_request:
   workflow_dispatch:
 
