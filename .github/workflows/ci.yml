@@ -72,5 +72,15 @@ jobs:
       - name: Build (warnings are errors)
         run: dotnet build FlyEnv.slnx -c Release --no-restore -warnaserror
 
+      # 探索腿失败不以为核心门禁，但必须能一眼看到"到底哪几条挂了"：
+      # 把失败用例名直接写进 check-run annotation（API 可匿名读取），不必下载 job 日志。
       - name: Test
-        run: dotnet test FlyEnv.slnx -c Release --no-build --logger "console;verbosity=normal"
+        run: |
+          set +e
+          dotnet test FlyEnv.slnx -c Release --no-build --logger "console;verbosity=normal" 2>&1 | tee linux-test.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 0 ]; then
+            fails=$(grep -E '^[[:space:]]*(失败|Failed)[[:space:]]' linux-test.log | head -30 | sed 's/^[[:space:]]*//' | paste -sd ' | ' -)
+            echo "::error title=Linux 测试失败::退出码 $code；失败用例：${fails:0:1800}"
+          fi
+          exit "$code"
