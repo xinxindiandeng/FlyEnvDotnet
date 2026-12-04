@@ -1,0 +1,26 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+      FlyEnv.Hosts.ModuleHost：H3。Worker/Extension 统一宿主进程。
+      入口 flyenv-mh（参数 engine / manifest）；拉起四引擎并上报心跳。
+      依赖：Core/Application/Infrastructure/Ipc/Modules（组合 ModuleHost 行为）。
+    -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PublishAot>true</PublishAot>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>FlyEnv.Hosts.ModuleHost</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FlyEnv.Core\FlyEnv.Core.csproj" />
+    <ProjectReference Include="..\FlyEnv.Infrastructure\FlyEnv.Infrastructure.csproj" />
+    <ProjectReference Include="..\FlyEnv.Application\FlyEnv.Application.csproj" />
+    <ProjectReference Include="..\FlyEnv.Ipc\FlyEnv.Ipc.csproj" />
+    <ProjectReference Include="..\FlyEnv.Modules\FlyEnv.Modules.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- X7 红线分析器：全工程强制 P10 结构化并发 -->
+    <ProjectReference Include="..\FlyEnv.SourceGenerators\FlyEnv.SourceGenerators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

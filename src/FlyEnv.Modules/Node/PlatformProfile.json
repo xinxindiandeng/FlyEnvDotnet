@@ -1,0 +1,28 @@
+{
+  "module": { "app": "node", "category": "Language", "displayName": "Node.js" },
+  "versionProbe": {
+    "command": "node",
+    "arguments": ["-v"],
+    "regex": "v(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "node" },
+      "binLayout": ["{root}/node.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "node", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/node"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "node" },
+      "binLayout": ["{root}/bin/node"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

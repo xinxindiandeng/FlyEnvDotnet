@@ -1,0 +1,31 @@
+{
+  "module": { "app": "apache", "category": "WebServer", "displayName": "Apache" },
+  "versionProbe": {
+    "command": "httpd",
+    "arguments": ["-v"],
+    "regex": "Apache\\/(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "apache" },
+      "binLayout": ["{root}/bin/httpd.exe"],
+      "startTemplate": "run",
+      "ports": [80, 443],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "apache", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/httpd"],
+      "startTemplate": "run",
+      "ports": [80, 443],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "apache" },
+      "binLayout": ["{root}/bin/httpd"],
+      "startTemplate": "run",
+      "ports": [80, 443],
+      "stopMode": "graceful"
+    }
+  }
+}

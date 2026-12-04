@@ -1,0 +1,31 @@
+{
+  "module": { "app": "neo4j", "category": "DataBaseServer", "displayName": "Neo4j" },
+  "versionProbe": {
+    "command": "neo4j",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "neo4j" },
+      "binLayout": ["{root}/bin/neo4j.exe"],
+      "startTemplate": "run",
+      "ports": [7474, 7687],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "neo4j", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/neo4j"],
+      "startTemplate": "run",
+      "ports": [7474, 7687],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "neo4j" },
+      "binLayout": ["{root}/bin/neo4j"],
+      "startTemplate": "run",
+      "ports": [7474, 7687],
+      "stopMode": "graceful"
+    }
+  }
+}

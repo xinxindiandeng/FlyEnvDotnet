@@ -1,0 +1,30 @@
+{
+  "module": { "app": "php", "category": "Language", "displayName": "PHP" },
+  "versionProbe": {
+    "command": "php",
+    "arguments": ["-n", "-v"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "php" },
+      "binLayout": ["{root}/php-cgi.exe"],
+      "startTemplate": "run",
+      "startArguments": ["-b", "127.0.0.1:9000"],
+      "ports": [9000],
+      "stopMode": "kill"
+    },
+    "linux": {
+      "package": { "app": "php", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/sbin/php-fpm"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "php" },
+      "binLayout": ["{root}/sbin/php-fpm"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

@@ -1,0 +1,157 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    核心层：字体基线、窗口、滚动条、焦点、文字排版工具类。
+    设计语言（v2 中性玻璃 / 舒适密度）：
+      · 层次靠「表面色阶」而不是重阴影：Background < Sidebar < Surface，越靠前越亮；
+      · 圆角三档：6（小控件）/ 10～12（卡片、面板）/ 999（胶囊）；
+      · 间距四档：4 / 8 / 12 / 20；页面外边距 20，卡片内边距 16；
+      · 强调色只做"指示"（选中条、焦点环、链接），不做大面积填充。
+    色值一律走 DynamicResource（Brush.*），深浅色由 App.ApplyThemeResources 同步。
+  -->
+
+  <!-- 字体基线：与截图工具（DefaultFamilyName=Microsoft YaHei UI）保持同一族，避免字形漂移。 -->
+  <Style Selector="Window">
+    <Setter Property="FontFamily" Value="Microsoft YaHei UI, Microsoft YaHei, Segoe UI, sans-serif" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+
+  <!-- 正文基线 -->
+  <Style Selector="TextBlock">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+  </Style>
+
+  <!-- ============ 排版工具类 ============ -->
+
+  <!-- 页面主标题：一屏只有一处 -->
+  <Style Selector="TextBlock.page-title">
+    <Setter Property="FontSize" Value="20" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+
+  <!-- 页面副标题 / 说明 -->
+  <Style Selector="TextBlock.page-subtitle">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+  <!-- 区块标题（卡片内小标题、分组名） -->
+  <Style Selector="TextBlock.section-title">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+  </Style>
+
+  <!-- 字段标签（表单左侧列） -->
+  <Style Selector="TextBlock.field-label">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- 辅助说明 / 占位 / 时间戳 -->
+  <Style Selector="TextBlock.caption">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+  </Style>
+
+  <!-- 更弱的装饰性文字 -->
+  <Style Selector="TextBlock.faint">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextTertiary}" />
+  </Style>
+
+  <!-- 等宽（路径 / 命令 / 日志） -->
+  <Style Selector="TextBlock.mono">
+    <Setter Property="FontFamily" Value="{DynamicResource CodeFontFamily}" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <!-- 数值/统计的大字 -->
+  <Style Selector="TextBlock.stat-value">
+    <Setter Property="FontSize" Value="22" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+  </Style>
+
+  <!-- 空态行（居中次级文本） -->
+  <Style Selector="TextBlock.empty-line">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="TextAlignment" Value="Center" />
+    <Setter Property="Margin" Value="0,16" />
+  </Style>
+
+  <!-- ============ 滚动条：细、圆、低调 ============ -->
+
+  <Style Selector="ScrollBar:vertical">
+    <Setter Property="Width" Value="10" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <Style Selector="ScrollBar:horizontal">
+    <Setter Property="Height" Value="10" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <Style Selector="ScrollBar /template/ Thumb">
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="MinWidth" Value="24" />
+  </Style>
+
+  <!-- 拇指右边距 2px。实测（折叠态、100% DPI）：m=0 → 可见 1px（x=63）、m=2 → 2px（x=62..63）、
+       m=4 → 3px（x=61..63），右缘始终贴 x=63——即宽度按 m/2 线性增长，
+       说明 Fluent 的"小态"拇指是右缘锚定 + 0.5 缩放的，**右边距等价于加宽而不是内缩**。
+       取 2px：静止态由 1px 细线变 2px（与 Win11 浮层滚动条同一量级，更易辨认）。
+       ⚠ 悬停展开后的宽度没截到图（headless 造不出指针悬停），按同一套规则推算是 4px，属未验证项。
+       ⚠ 也曾想靠这个边距把拇指与侧边栏那条 1px 分隔线拉开，实测不成立（两条线仍相邻，x=63/64）；
+       真要留缝得整条 ScrollBar 左移，那会牵动 10px 槽位的占位，本轮不做。
+       颜色不在这里：Fluent 的滚动条色走资源插槽，由 App.ApplyThemeResources 统一刷新（见该处注释）。 -->
+  <Style Selector="ScrollBar:vertical /template/ Thumb">
+    <Setter Property="Margin" Value="0,0,2,0" />
+  </Style>
+
+  <Style Selector="ScrollBar:horizontal /template/ Thumb">
+    <Setter Property="Margin" Value="0,0,0,2" />
+  </Style>
+
+  <!-- 原有一条 `ScrollViewer.slim`（把侧栏滚动条收到 6px）本轮删除：全仓没有任何地方
+       挂过 slim 这个类（只有定义、没有引用），留着会让人以为侧栏已经是 6px；
+       真要收窄应当从 ListBox 的模板滚动条入手，而不是一条永远匹配不到的选择器。 -->
+
+  <!-- ============ 焦点 ============ -->
+
+  <!-- Fluent 默认焦点环是蓝色粗框，与玻璃质感不搭；改为 2px 强调色描边由各控件自行处理，
+       这里只统一"不要默认虚线/粗环"。 -->
+  <Style Selector=":focus-visible /template/ Border#FocusAdorner">
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+
+  <!-- ============ 提示气泡 ============ -->
+
+  <Style Selector="ToolTip">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <!-- ============ 进度环/进度条 ============ -->
+
+  <Style Selector="ProgressBar">
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Height" Value="6" />
+    <Setter Property="MinHeight" Value="6" />
+    <Setter Property="Background" Value="{DynamicResource Brush.SurfaceAlt}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+  </Style>
+</Styles>

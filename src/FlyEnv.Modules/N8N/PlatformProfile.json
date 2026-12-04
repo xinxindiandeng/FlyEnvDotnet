@@ -1,0 +1,28 @@
+{
+  "module": { "app": "n8n", "category": "Ai", "displayName": "n8n" },
+  "versionProbe": {
+    "command": "n8n",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "n8n" },
+      "binLayout": ["{root}/n8n.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "n8n", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/n8n"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "n8n" },
+      "binLayout": ["{root}/n8n"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

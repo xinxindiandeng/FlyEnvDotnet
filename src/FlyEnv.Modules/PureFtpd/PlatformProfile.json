@@ -1,0 +1,31 @@
+{
+  "module": { "app": "pureftpd", "category": "FtpServer", "displayName": "Pure-FTPd" },
+  "versionProbe": {
+    "command": "pure-ftpd",
+    "arguments": ["--help"],
+    "regex": "pure-ftpd\\s+([\\d\\.]+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "pureftpd" },
+      "binLayout": ["{root}/pure-ftpd.exe"],
+      "startTemplate": "run",
+      "ports": [21],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "pureftpd", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/pure-ftpd"],
+      "startTemplate": "run",
+      "ports": [21],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "pureftpd" },
+      "binLayout": ["{root}/pure-ftpd"],
+      "startTemplate": "run",
+      "ports": [21],
+      "stopMode": "graceful"
+    }
+  }
+}

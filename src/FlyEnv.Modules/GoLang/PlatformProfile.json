@@ -1,0 +1,28 @@
+{
+  "module": { "app": "golang", "category": "Language", "displayName": "Go" },
+  "versionProbe": {
+    "command": "go",
+    "arguments": ["version"],
+    "regex": "go(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "golang" },
+      "binLayout": ["{root}/bin/go.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "golang", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/go"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "golang" },
+      "binLayout": ["{root}/bin/go"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

@@ -1,0 +1,220 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FlyEnv.Ui"
+             x:Class="FlyEnv.Ui.Views.SettingsView">
+  <!--
+    全局设置页（P8 界面 08）：通用 / 外观 / 全局配置；启动组/诊断/审计/日志中心页签由 code-behind 追加。
+
+    布局要点（v2）：
+      · 页面内不再重复"设置"大标题 —— 标题栏已经显示当前页标题，再写一遍是同一个信息的两次出现；
+      · 设置项收进卡片，行高统一 40，项与项之间用 hairline 分隔（而不是靠 Spacing 各写各的边距）；
+      · 有标签的表单项统一两列（标签 150 + 控件自适应），保证"语言/字体/网络"三组左边缘对齐。
+  -->
+  <UserControl.Resources>
+    <ui:ThemeNameConverter x:Key="ThemeName" />
+  </UserControl.Resources>
+
+  <UserControl.Styles>
+    <Style Selector="CheckBox.setting">
+      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+
+    <Style Selector="Grid.form-row">
+      <Setter Property="Margin" Value="0,4" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid Classes="page" RowDefinitions="*,Auto">
+    <TabControl x:Name="Tabs">
+
+      <!-- ================= 通用 ================= -->
+      <TabItem Header="{x:Static ui:UiStrings.SettingsGeneral}">
+        <!-- 保存按钮固定在页签底部：通用页内容比一屏高，
+             按钮跟着内容滚到最底部等于"用户永远找不到保存"（实测截图里它完全在视野外）。 -->
+        <Grid RowDefinitions="*,Auto">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="12" Margin="0,12,0,0">
+
+            <!-- 启动与窗口行为 -->
+            <Border Classes="card">
+              <StackPanel Spacing="2">
+                <CheckBox Classes="setting" Content="{x:Static ui:UiStrings.SettingsCloseToTray}"
+                          IsChecked="{Binding CloseToTray, Mode=TwoWay}" />
+                <Border Classes="hairline" />
+                <CheckBox Classes="setting" Content="{x:Static ui:UiStrings.SettingsAutoHide}"
+                          IsChecked="{Binding AutoHide, Mode=TwoWay}" />
+                <TextBlock Text="{x:Static ui:UiStrings.SettingsAutoHideHint}"
+                           Margin="30,0,4,8" Classes="caption" TextWrapping="Wrap" />
+                <Border Classes="hairline" />
+                <CheckBox Classes="setting" Content="{x:Static ui:UiStrings.SettingsStartServicesOnLaunch}"
+                          IsChecked="{Binding StartServicesOnLaunch, Mode=TwoWay}" />
+                <Border Classes="hairline" />
+                <CheckBox Classes="setting" Content="{x:Static ui:UiStrings.SettingsLaunchOnStartup}"
+                          IsChecked="{Binding LaunchOnStartup, Mode=TwoWay}" />
+                <Border Classes="hairline" />
+                <CheckBox Classes="setting" Content="{x:Static ui:UiStrings.SettingsAutoCheckUpdates}"
+                          IsChecked="{Binding AutoCheckUpdates, Mode=TwoWay}" />
+              </StackPanel>
+            </Border>
+
+            <!-- 语言与字体：统一两列表单 -->
+            <Border Classes="card">
+              <StackPanel Spacing="10">
+
+                <Grid Classes="form-row" ColumnDefinitions="150,*">
+                  <TextBlock Classes="field-label" Text="{x:Static ui:UiStrings.SettingsLanguage}" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <ComboBox Width="170"
+                              ItemsSource="{Binding LanguageChoices}"
+                              SelectedItem="{Binding Language, Mode=TwoWay}">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                          <TextBlock Text="{Binding DisplayName}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Classes="caption" VerticalAlignment="Center"
+                               Text="{x:Static ui:UiStrings.SettingsLanguageRestartHint}" />
+                  </StackPanel>
+                </Grid>
+
+                <Grid Classes="form-row" ColumnDefinitions="150,*">
+                  <TextBlock Classes="field-label" Text="{x:Static ui:UiStrings.SettingsUiFont}" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <TextBox Width="230" Text="{Binding UiFont, Mode=TwoWay}"
+                             Watermark="Segoe UI / Microsoft YaHei" />
+                    <TextBlock Classes="caption" VerticalAlignment="Center"
+                               Text="{x:Static ui:UiStrings.SettingsUiFontRestartHint}" />
+                  </StackPanel>
+                </Grid>
+
+                <!-- 代码字体（日志/配置/审计文本框跟随，保存后即时生效） -->
+                <Grid Classes="form-row" ColumnDefinitions="150,*">
+                  <TextBlock Classes="field-label" Text="{x:Static ui:UiStrings.SettingsCodeFont}" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <TextBox Width="210" Text="{Binding CodeFont, Mode=TwoWay}"
+                             Watermark="Cascadia Mono / Consolas" />
+                    <TextBlock Classes="caption" VerticalAlignment="Center"
+                               Text="{x:Static ui:UiStrings.SettingsCodeFontSize}" />
+                    <ComboBox Width="76"
+                              ItemsSource="{Binding CodeFontSizeChoices}"
+                              SelectedItem="{Binding CodeFontSize, Mode=TwoWay}" />
+                    <TextBlock Classes="caption" VerticalAlignment="Center"
+                               Text="{x:Static ui:UiStrings.SettingsCodeFontHint}" />
+                  </StackPanel>
+                </Grid>
+
+                <Grid Classes="form-row" ColumnDefinitions="150,*">
+                  <TextBlock Classes="field-label" Text="{x:Static ui:UiStrings.SettingsProxy}" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <ToggleSwitch IsChecked="{Binding ProxyEnabled, Mode=TwoWay}"
+                                  OffContent="" OnContent="" Margin="0,-6" />
+                    <TextBox Width="190" Text="{Binding ProxyServer, Mode=TwoWay}"
+                             Watermark="127.0.0.1:8090"
+                             IsEnabled="{Binding ProxyEnabled}" />
+                  </StackPanel>
+                </Grid>
+
+                <Grid Classes="form-row" ColumnDefinitions="150,*">
+                  <TextBlock Classes="field-label" Text="{x:Static ui:UiStrings.SettingsDownloadsDir}" />
+                  <StackPanel Grid.Column="1" Spacing="4">
+                    <TextBox Text="{Binding DownloadsDir, Mode=TwoWay}"
+                             Watermark="&lt;runpath&gt;/downloads" />
+                    <TextBlock Classes="caption" TextWrapping="Wrap"
+                               Text="{x:Static ui:UiStrings.SettingsDownloadsDirHint}" />
+                    <TextBlock Classes="mono" TextWrapping="Wrap"
+                               Text="{Binding DownloadsDirCurrentLabel}"
+                               Foreground="{DynamicResource Brush.TextSecondary}" />
+                  </StackPanel>
+                </Grid>
+
+                <Grid Classes="form-row" ColumnDefinitions="150,*">
+                  <TextBlock Classes="field-label" Text="{x:Static ui:UiStrings.SettingsLogsDir}" />
+                  <TextBlock Grid.Column="1" Classes="mono" VerticalAlignment="Center"
+                             Text="{Binding LogsDir}" TextTrimming="CharacterEllipsis"
+                             Foreground="{DynamicResource Brush.TextSecondary}" />
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <!-- 模块显隐（demo ModuleShowHide）：每模块一个开关，侧栏行实时同步 -->
+            <Border Classes="card">
+              <Expander Header="{x:Static ui:UiStrings.SettingsModuleVisibility}"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <ItemsControl ItemsSource="{Binding ModuleVisibilityItems}" Margin="0,6,0,0">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid ColumnDefinitions="*,Auto,Auto" MinHeight="36">
+                        <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Flag.Name}" Classes="caption"
+                                   VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <ToggleSwitch Grid.Column="2" IsChecked="{Binding IsSidebarVisible, Mode=TwoWay}"
+                                      OffContent="" OnContent="" Margin="0,-8" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Expander>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Row="1" Margin="0,10,0,0">
+          <Button Classes="primary" Content="{x:Static ui:UiStrings.SettingsBtnSave}"
+                  Command="{Binding SaveCommand}" HorizontalAlignment="Right" />
+        </Grid>
+        </Grid>
+      </TabItem>
+
+      <!-- ================= 外观 ================= -->
+      <TabItem Header="{x:Static ui:UiStrings.SettingsAppearance}">
+        <StackPanel Margin="0,12,0,0">
+          <Border Classes="card">
+            <Grid Classes="form-row" ColumnDefinitions="150,*">
+              <TextBlock Classes="field-label" Text="{x:Static ui:UiStrings.SettingsTheme}" />
+              <ComboBox Grid.Column="1" Width="170" HorizontalAlignment="Left"
+                        ItemsSource="{Binding ThemeChoices}"
+                        SelectedItem="{Binding ThemeMode, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Converter={StaticResource ThemeName}}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </Grid>
+          </Border>
+        </StackPanel>
+      </TabItem>
+
+      <!-- ================= 全局配置 ================= -->
+      <TabItem Header="{x:Static ui:UiStrings.SettingsConfig}">
+        <Grid RowDefinitions="Auto,*" Margin="0,12,0,0">
+          <Grid RowDefinitions="Auto,Auto" Margin="0,0,0,10">
+            <TextBlock Classes="mono caption" Text="{Binding ConfigPath}"
+                       TextTrimming="CharacterEllipsis" />
+
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+              <Button Classes="primary" Content="{x:Static ui:UiStrings.SettingsBtnSave}"
+                      Command="{Binding SaveConfigCommand}" />
+              <Button Content="{x:Static ui:UiStrings.SettingsBtnOpen}" Command="{Binding OpenConfigCommand}" />
+              <Button Content="{x:Static ui:UiStrings.SettingsBtnDefault}" Command="{Binding LoadDefaultConfigCommand}" />
+              <Button x:Name="SaveAsBtn" Content="{x:Static ui:UiStrings.SettingsBtnSaveAs}" />
+            </StackPanel>
+          </Grid>
+
+          <Border Grid.Row="1" Classes="panel" Padding="1" ClipToBounds="True">
+            <TextBox Classes="code" AcceptsReturn="True" TextWrapping="Wrap"
+                     Background="Transparent" BorderThickness="0"
+                     Text="{Binding ConfigText, Mode=TwoWay}" />
+          </Border>
+        </Grid>
+      </TabItem>
+    </TabControl>
+
+    <!-- 状态行固定在页面底部：不随页签内容滚动 -->
+    <TextBlock Grid.Row="1" Text="{Binding StatusText}" Classes="caption" Margin="2,10,0,0"
+               TextWrapping="Wrap" />
+  </Grid>
+</UserControl>

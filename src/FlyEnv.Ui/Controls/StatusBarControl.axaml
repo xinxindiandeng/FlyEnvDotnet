@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FlyEnv.Ui.ViewModels"
+             xmlns:ui="using:FlyEnv.Ui"
+             x:Class="FlyEnv.Ui.Controls.StatusBarControl"
+             x:DataType="vm:ShellViewModel">
+  <!--
+    状态栏（声明式）：左侧"健康点 + 模块摘要 + 版本"，右侧最近一次操作状态。
+    相对 v1：不再用转换器把计数映射成画刷（主题切换时转换器读过期的静态色），
+    改为两个色点互斥显隐 —— 颜色全部走 DynamicResource，主题切换自动跟随。
+  -->
+  <Border Height="30" Background="{DynamicResource Brush.SidebarBackground}"
+          BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Brush.Border}">
+    <Grid ColumnDefinitions="Auto,*,Auto" Margin="12,0">
+
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+        <!-- 健康点：有服务在跑 = 绿，否则灰（语义与 tooltip 一致，不再重复"运行中"三个字）。 -->
+        <Border Width="7" Height="7" CornerRadius="4" VerticalAlignment="Center"
+                Background="{DynamicResource Brush.Success}" IsVisible="{Binding IsRunning}"
+                ToolTip.Tip="{x:Static ui:UiStrings.StatusOverallHealth}" />
+        <Border Width="7" Height="7" CornerRadius="4" VerticalAlignment="Center"
+                Background="{DynamicResource Brush.TextTertiary}" IsVisible="{Binding !IsRunning}"
+                ToolTip.Tip="{x:Static ui:UiStrings.StatusOverallHealth}" />
+
+        <TextBlock Text="{Binding ModuleSummary}" Classes="caption" VerticalAlignment="Center" />
+
+        <TextBlock Text="·" Classes="faint" VerticalAlignment="Center" />
+
+        <TextBlock Text="{Binding VersionText}" Classes="faint" VerticalAlignment="Center" />
+      </StackPanel>
+
+      <TextBlock Grid.Column="2" Text="{Binding StatusText}" Classes="faint"
+                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="420" />
+    </Grid>
+  </Border>
+</UserControl>

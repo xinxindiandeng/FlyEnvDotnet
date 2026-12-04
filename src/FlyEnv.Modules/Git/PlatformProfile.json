@@ -1,0 +1,28 @@
+{
+  "module": { "app": "git", "category": "Console", "displayName": "Git" },
+  "versionProbe": {
+    "command": "git",
+    "arguments": ["--version"],
+    "regex": "git version (\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "git" },
+      "binLayout": ["{root}/bin/git.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "git", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/git"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "git" },
+      "binLayout": ["{root}/bin/git"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

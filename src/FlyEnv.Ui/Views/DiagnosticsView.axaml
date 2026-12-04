@@ -1,0 +1,144 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FlyEnv.Ui"
+             xmlns:views="using:FlyEnv.Ui.Views"
+             xmlns:controls="using:FlyEnv.Ui.Controls"
+             x:Class="FlyEnv.Ui.Views.DiagnosticsView">
+  <!--
+    诊断中心页：健康矩阵 → 内存曲线 → 告警事件流（每块一张卡片）。
+    v2：工具条从"一行按钮 + 一段状态文字"改为页面头（状态作为副标题，权限作为胶囊标签），
+        三块内容各自成卡，块间距统一 12。
+  -->
+  <UserControl.Resources>
+    <ui:HealthStatusBrushConverter x:Key="HealthBrush" />
+    <ui:MemoryCurveConverter x:Key="CurvePoints" />
+    <ui:ShortTimeConverter x:Key="ShortTime" />
+    <ui:HasPointsConverter x:Key="HasPoints" />
+    <ui:NoPointsConverter x:Key="NoPoints" />
+  </UserControl.Resources>
+
+  <ScrollViewer>
+    <StackPanel Classes="page" Spacing="12">
+
+      <!-- 页面头 -->
+      <Grid Classes="page-header" ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="page-title" Text="{x:Static ui:UiStrings.TabDiagnostics}" />
+          <TextBlock Classes="page-subtitle" Text="{Binding StatusText}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Classes="page-actions">
+          <!-- 运行权限：全局事实，不该只藏在某个自定义模块页的徽章里（提权类报错第一现场） -->
+          <Border Classes="pill" ToolTip.Tip="{x:Static ui:UiStrings.DiagPrivilegeLabel}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Classes="caption" Text="{x:Static ui:UiStrings.DiagPrivilegeLabel}" />
+              <TextBlock Classes="caption" FontWeight="SemiBold"
+                         Foreground="{DynamicResource Brush.TextPrimary}"
+                         Text="{Binding PrivilegeText}" />
+            </StackPanel>
+          </Border>
+          <Button Classes="primary sm" Content="{x:Static ui:UiStrings.DiagBtnRefresh}"
+                  Command="{Binding RefreshCommand}" />
+        </StackPanel>
+      </Grid>
+
+      <!-- 健康矩阵 -->
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="section-title" Text="{x:Static ui:UiStrings.DiagMatrixHeader}" />
+          <ItemsControl ItemsSource="{Binding HealthMatrix}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Classes="pill" Margin="0,0,8,6">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Border Width="7" Height="7" CornerRadius="4" VerticalAlignment="Center"
+                            Background="{Binding Status, Converter={StaticResource HealthBrush}}" />
+                    <TextBlock Text="{Binding Flag.Name}" FontSize="11.5" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <!-- 内存曲线 -->
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="section-title" Text="{x:Static ui:UiStrings.DiagCurveHeader}"
+                       VerticalAlignment="Center" />
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+              <ComboBox Width="160" MinWidth="110" DisplayMemberBinding="{Binding Name}"
+                        ItemsSource="{Binding RunningModules}"
+                        SelectedItem="{Binding SelectedModule, Mode=TwoWay}" />
+              <TextBlock Classes="caption" VerticalAlignment="Center"
+                         Text="{x:Static ui:UiStrings.DiagLookback}" />
+              <ComboBox Width="110" ItemsSource="{Binding LookbackChoices}"
+                        SelectedItem="{Binding LookbackMinutes, Mode=TwoWay}" />
+            </StackPanel>
+          </Grid>
+
+          <Border Classes="inset" Padding="8">
+            <Grid MinHeight="150">
+              <controls:MemoryCurveControl MinHeight="150" MinWidth="260"
+                                           Points="{Binding MemoryCurve, Converter={StaticResource CurvePoints}}"
+                                           IsVisible="{Binding MemoryCurve, Converter={StaticResource HasPoints}}" />
+              <TextBlock Text="{x:Static ui:UiStrings.DiagNoCurve}"
+                         Classes="empty-line"
+                         VerticalAlignment="Center" TextWrapping="Wrap"
+                         IsVisible="{Binding MemoryCurve, Converter={StaticResource NoPoints}}" />
+            </Grid>
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <!-- 告警流 + 空态（叠放同区域，占位垂直居中）。
+           MinHeight 必须给在 Grid 上：列表隐藏后 Grid 会塌成 0 高，占位文字被裁成不可见
+           （像素基线实测：修前整块区域只有背景色，一个字都没画出来）。 -->
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="section-title" Text="{x:Static ui:UiStrings.DiagAlertsHeader}" />
+
+          <Grid MinHeight="100">
+            <ListBox MinHeight="100" MaxHeight="240" ItemsSource="{Binding Alerts}"
+                     IsVisible="{Binding HasAlerts}">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="76,90,150,86,*,56" Margin="0,2">
+                    <TextBlock Grid.Column="0" Classes="caption" Text="{Binding At, Converter={StaticResource ShortTime}}"
+                               Margin="4,0" TextWrapping="NoWrap" VerticalAlignment="Top" />
+                    <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Module}"
+                               Margin="4,0" TextWrapping="NoWrap" VerticalAlignment="Top" />
+                    <TextBlock Grid.Column="2" Classes="caption" Text="{Binding Key}"
+                               Margin="4,0" TextWrapping="NoWrap" VerticalAlignment="Top" />
+                    <TextBlock Grid.Column="3" Classes="caption" Text="{Binding Severity}"
+                               Margin="4,0" TextWrapping="NoWrap" VerticalAlignment="Top" />
+                    <TextBlock Grid.Column="4" FontSize="12" Text="{Binding Detail}"
+                               Margin="4,0" TextWrapping="Wrap" VerticalAlignment="Top" />
+                    <Button Grid.Column="5" Classes="ghost sm"
+                            Content="{x:Static ui:UiStrings.DiagBtnLogs}"
+                            Command="{Binding DataContext.OpenLogsCommand, RelativeSource={RelativeSource FindAncestor, AncestorType=views:DiagnosticsView}}"
+                            CommandParameter="{Binding}" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+
+            <!-- 空态文字。两处实测坑（都靠像素基线才发现，肉眼评审全漏）：
+                 ① 列表常显时，空 ListBox 会画一整条 Surface 白底，把叠在上面的占位压成"看不见"；
+                    所以列表改为按 HasAlerts 显示，而不是靠叠放顺序。
+                 ② 列表隐藏后 Grid 会塌成 0 高，占位被裁掉——Grid 必须给 MinHeight（见上）。 -->
+            <TextBlock Text="{x:Static ui:UiStrings.DiagNoAlerts}"
+                       Classes="empty-line"
+                       TextWrapping="Wrap" IsVisible="{Binding !HasAlerts}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

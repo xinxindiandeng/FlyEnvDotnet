@@ -1,0 +1,28 @@
+{
+  "module": { "app": "gradle", "category": "Language", "displayName": "Gradle" },
+  "versionProbe": {
+    "command": "gradle",
+    "arguments": ["--version"],
+    "regex": "Gradle (\\d+\\.\\d+(\\.\\d+)?)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "gradle" },
+      "binLayout": ["{root}/bin/gradle.bat"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "gradle", "libcVariants": ["glibc"] },
+      "binLayout": ["{root}/bin/gradle"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "gradle" },
+      "binLayout": ["{root}/bin/gradle"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

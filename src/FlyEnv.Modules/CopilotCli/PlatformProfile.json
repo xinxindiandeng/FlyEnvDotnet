@@ -1,0 +1,28 @@
+{
+  "module": { "app": "copilotcli", "category": "AiCoding", "displayName": "GitHub Copilot CLI" },
+  "versionProbe": {
+    "command": "copilot",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "copilotcli" },
+      "binLayout": ["{root}/copilot.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "copilotcli", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/copilot"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "copilotcli" },
+      "binLayout": ["{root}/copilot"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

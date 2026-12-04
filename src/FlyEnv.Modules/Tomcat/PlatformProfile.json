@@ -1,0 +1,31 @@
+{
+  "module": { "app": "tomcat", "category": "Other", "displayName": "Tomcat" },
+  "versionProbe": {
+    "command": "catalina",
+    "arguments": ["version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "tomcat" },
+      "binLayout": ["{root}/bin/catalina.bat"],
+      "startTemplate": "run",
+      "ports": [8080],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "tomcat", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/catalina.sh"],
+      "startTemplate": "run",
+      "ports": [8080],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "tomcat" },
+      "binLayout": ["{root}/bin/catalina.sh"],
+      "startTemplate": "run",
+      "ports": [8080],
+      "stopMode": "graceful"
+    }
+  }
+}

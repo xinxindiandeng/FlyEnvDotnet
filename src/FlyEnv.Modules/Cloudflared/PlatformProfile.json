@@ -1,0 +1,28 @@
+{
+  "module": { "app": "cloudflared", "category": "NetworkTunnel", "displayName": "Cloudflared" },
+  "versionProbe": {
+    "command": "cloudflared",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "cloudflared" },
+      "binLayout": ["{root}/cloudflared.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "cloudflared", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/cloudflared"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "cloudflared" },
+      "binLayout": ["{root}/cloudflared"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

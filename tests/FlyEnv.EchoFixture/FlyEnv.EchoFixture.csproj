@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FlyEnv.EchoFixture：内嵌终端（stdin）端到端测试夹具。
+    唯一的职责是"读 stdin 再回应"——用来证明我们写进管道的字节真的被一个进程读到并原样回显，
+    而不是只断言"写进了进程对象"。
+    它不是产品代码：不打包、不做 AOT 分析、不参与任何发布产物。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsAotCompatible>false</IsAotCompatible>
+    <RootNamespace>FlyEnv.EchoFixture</RootNamespace>
+    <AssemblyName>FlyEnv.EchoFixture</AssemblyName>
+    <!-- 夹具是测试基础设施，控制台字面量不属于本地化范畴（CA1303 在此无意义）。 -->
+    <NoWarn>$(NoWarn);CA1303</NoWarn>
+  </PropertyGroup>
+</Project>

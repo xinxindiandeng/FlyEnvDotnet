@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FlyEnv.Ui"
+             x:Class="FlyEnv.Ui.Views.LogsView">
+  <!-- 日志页签（对齐 demo Logs.vue）：tail 预览 + 打开日志目录。
+       日志框吃满剩余高度，长窗口下不再出现"下面一大片空白"。 -->
+  <Grid Classes="page" RowDefinitions="Auto,*">
+    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+      <Button Classes="primary" Content="{x:Static ui:UiStrings.BtnLoadLogs}"
+              Click="OnLoadClick" />
+      <Button Classes="ghost" Content="{x:Static ui:UiStrings.BtnOpenLogsDir}"
+              Command="{Binding OpenLogsDirCommand}" />
+    </StackPanel>
+
+    <Border Grid.Row="1" Classes="panel" Padding="1" ClipToBounds="True">
+      <TextBox x:Name="LogBox" Classes="code" IsReadOnly="True" AcceptsReturn="True"
+               TextWrapping="Wrap" Background="Transparent" BorderThickness="0" />
+    </Border>
+  </Grid>
+</UserControl>

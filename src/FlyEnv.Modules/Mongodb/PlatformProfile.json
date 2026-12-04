@@ -1,0 +1,31 @@
+{
+  "module": { "app": "mongodb", "category": "DataBaseServer", "displayName": "MongoDB" },
+  "versionProbe": {
+    "command": "mongod",
+    "arguments": ["--version"],
+    "regex": "v(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "mongodb" },
+      "binLayout": ["{root}/bin/mongod.exe"],
+      "startTemplate": "run",
+      "ports": [27017],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "mongodb", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/mongod"],
+      "startTemplate": "run",
+      "ports": [27017],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "mongodb" },
+      "binLayout": ["{root}/bin/mongod"],
+      "startTemplate": "run",
+      "ports": [27017],
+      "stopMode": "graceful"
+    }
+  }
+}

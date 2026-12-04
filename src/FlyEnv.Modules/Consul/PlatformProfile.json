@@ -1,0 +1,31 @@
+{
+  "module": { "app": "consul", "category": "ServiceGovernance", "displayName": "Consul" },
+  "versionProbe": {
+    "command": "consul",
+    "arguments": ["version"],
+    "regex": "v(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "consul" },
+      "binLayout": ["{root}/consul.exe"],
+      "startTemplate": "run",
+      "ports": [8500],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "consul", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/consul"],
+      "startTemplate": "run",
+      "ports": [8500],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "consul" },
+      "binLayout": ["{root}/consul"],
+      "startTemplate": "run",
+      "ports": [8500],
+      "stopMode": "graceful"
+    }
+  }
+}

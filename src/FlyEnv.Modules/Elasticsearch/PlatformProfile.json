@@ -1,0 +1,31 @@
+{
+  "module": { "app": "elasticsearch", "category": "SearchEngine", "displayName": "Elasticsearch" },
+  "versionProbe": {
+    "command": "elasticsearch",
+    "arguments": ["--version"],
+    "regex": "Version:\\s+(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "elasticsearch" },
+      "binLayout": ["{root}/bin/elasticsearch.bat"],
+      "startTemplate": "run",
+      "ports": [9200],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "elasticsearch", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/elasticsearch"],
+      "startTemplate": "run",
+      "ports": [9200],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "elasticsearch" },
+      "binLayout": ["{root}/bin/elasticsearch"],
+      "startTemplate": "run",
+      "ports": [9200],
+      "stopMode": "graceful"
+    }
+  }
+}

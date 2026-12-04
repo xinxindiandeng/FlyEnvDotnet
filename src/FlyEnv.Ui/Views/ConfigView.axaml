@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FlyEnv.Ui"
+             x:Class="FlyEnv.Ui.Views.ConfigView">
+  <!-- 配置文件页签（对齐 demo Config.vue）：定位 → 编辑 → 保存。
+       编辑器吃满剩余高度（原来 MinHeight=260 在长窗口里会留一大片空白）。 -->
+  <Grid Classes="page" RowDefinitions="Auto,Auto,*">
+    <TextBlock Classes="mono caption" Text="{Binding ConfigPath}"
+               TextTrimming="CharacterEllipsis" />
+
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,10,0,10">
+      <Button Classes="primary" Content="{x:Static ui:UiStrings.BtnLoadConfig}"
+              Command="{Binding LoadConfigCommand}" />
+      <Button Content="{x:Static ui:UiStrings.BtnSaveConfig}" Command="{Binding SaveConfigCommand}" />
+      <Button Classes="ghost" Content="{x:Static ui:UiStrings.BtnOpenConfigDir}"
+              Command="{Binding OpenConfigDirCommand}" />
+    </StackPanel>
+
+    <Border Grid.Row="2" Classes="panel" Padding="1" ClipToBounds="True">
+      <TextBox Classes="code" AcceptsReturn="True" TextWrapping="Wrap"
+               Background="Transparent" BorderThickness="0"
+               Text="{Binding ConfigText, Mode=TwoWay}" />
+    </Border>
+  </Grid>
+</UserControl>

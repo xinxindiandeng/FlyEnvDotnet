@@ -1,0 +1,165 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FlyEnv.Ui"
+             x:Class="FlyEnv.Ui.Views.AiChatView">
+  <!-- AI 助手页：会话列表 + 对话区 + 连接设置/提示词模板（对齐 demo AI 组件核心面）。 -->
+  <UserControl.Styles>
+    <!-- 消息气泡：用户靠右（强调色底），助手靠左（表面色底）。 -->
+    <Style Selector="Border.bubble">
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="MaxWidth" Value="640" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Border.bubble.user">
+      <Setter Property="Background" Value="{DynamicResource Brush.SelectedBackground}" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+    <Style Selector="Border.bubble.error">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+    </Style>
+    <Style Selector="TextBlock.role">
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+      <Setter Property="Margin" Value="0,0,0,2" />
+    </Style>
+    <Style Selector="TextBlock.body">
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*" Classes="page">
+    <!-- 头部 -->
+    <StackPanel Spacing="2">
+      <TextBlock Text="{x:Static ui:UiStrings.AiTitle}" Classes="page-title" />
+      <TextBlock Text="{x:Static ui:UiStrings.AiHint}" FontSize="11" TextWrapping="Wrap"
+                 Foreground="{DynamicResource Brush.TextSecondary}" />
+      <TextBlock Text="{Binding StorePath}" Classes="code" FontSize="10"
+                 Foreground="{DynamicResource Brush.TextSecondary}" />
+    </StackPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="230,*,260" Margin="0,10,0,0">
+      <!-- 左：会话列表 -->
+      <Grid RowDefinitions="Auto,*,Auto">
+        <TextBlock Text="{x:Static ui:UiStrings.AiSessionList}" FontWeight="SemiBold" FontSize="12" />
+        <ListBox Grid.Row="1" Margin="0,6,0,0"
+                 ItemsSource="{Binding Sessions}"
+                 SelectedItem="{Binding CurrentSession, Mode=TwoWay}">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Spacing="1">
+                <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="12" />
+                <TextBlock Text="{Binding UpdatedText}" FontSize="10"
+                           Foreground="{DynamicResource Brush.TextSecondary}" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
+          <Button Content="{x:Static ui:UiStrings.AiNewSession}" Command="{Binding NewSessionCommand}" />
+          <Button Content="{x:Static ui:UiStrings.AiDeleteSession}" Command="{Binding DeleteSessionCommand}" />
+        </StackPanel>
+      </Grid>
+
+      <!-- 中：对话区 -->
+      <Grid Grid.Row="0" Grid.Column="1" RowDefinitions="Auto,*,Auto" Margin="12,0">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBox Text="{Binding CurrentSession.Title, Mode=TwoWay}" FontSize="13" />
+          <Button Grid.Column="1" Content="{x:Static ui:UiStrings.AiClear}" Margin="6,0,0,0"
+                  Command="{Binding ClearMessagesCommand}" />
+        </Grid>
+
+        <Border Grid.Row="1" Margin="0,8" CornerRadius="8"
+                Background="{DynamicResource Brush.WindowBackground}"
+                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+          <Grid>
+            <ScrollViewer Name="ChatScroll" Padding="10">
+              <ItemsControl ItemsSource="{Binding Messages}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Margin="0,0,0,10" HorizontalAlignment="{Binding BubbleAlign}">
+                      <TextBlock Text="{Binding RoleLabel}" Classes="role" />
+                      <Border Classes="bubble" Classes.user="{Binding IsUser}"
+                              Classes.error="{Binding HasError}">
+                        <SelectableTextBlock Text="{Binding Display}" Classes="body" />
+                      </Border>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+            <TextBlock Text="{x:Static ui:UiStrings.AiEmpty}" FontSize="12"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Foreground="{DynamicResource Brush.TextSecondary}"
+                       IsVisible="{Binding !HasMessages}" />
+          </Grid>
+        </Border>
+
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto">
+          <TextBox Text="{Binding Input, Mode=TwoWay}" Classes="code"
+                   AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="140"
+                   Watermark="{x:Static ui:UiStrings.AiInputHint}">
+            <TextBox.KeyBindings>
+              <KeyBinding Gesture="Ctrl+Enter" Command="{Binding SendCommand}" />
+            </TextBox.KeyBindings>
+          </TextBox>
+          <Button Grid.Column="1" Content="{x:Static ui:UiStrings.AiSend}" Margin="8,0,0,0"
+                  Command="{Binding SendCommand}" VerticalAlignment="Bottom" />
+          <Button Grid.Column="2" Content="{x:Static ui:UiStrings.AiStop}" Margin="6,0,0,0"
+                  Command="{Binding StopCommand}" VerticalAlignment="Bottom" />
+        </Grid>
+      </Grid>
+
+      <!-- 右：连接设置 + 提示词 -->
+      <ScrollViewer Grid.Column="2">
+        <StackPanel Spacing="8">
+          <Expander Header="{x:Static ui:UiStrings.AiSettings}" IsExpanded="True">
+            <StackPanel Spacing="6">
+              <TextBlock Text="{x:Static ui:UiStrings.AiServerUrl}" FontSize="11"
+                         Foreground="{DynamicResource Brush.TextSecondary}" />
+              <TextBox Text="{Binding ServerUrl, Mode=TwoWay}" Classes="code" FontSize="11" />
+              <TextBlock Text="{x:Static ui:UiStrings.AiModel}" FontSize="11" Margin="0,4,0,0"
+                         Foreground="{DynamicResource Brush.TextSecondary}" />
+              <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding Model, Mode=TwoWay}"
+                        HorizontalAlignment="Stretch" />
+              <Button Content="{x:Static ui:UiStrings.AiRefreshModels}"
+                      Command="{Binding RefreshModelsCommand}" HorizontalAlignment="Left" />
+              <TextBlock Text="{x:Static ui:UiStrings.AiTemperature}" FontSize="11" Margin="0,4,0,0"
+                         Foreground="{DynamicResource Brush.TextSecondary}" />
+              <Slider Minimum="0" Maximum="2" TickFrequency="0.1" Value="{Binding Temperature, Mode=TwoWay}" />
+            </StackPanel>
+          </Expander>
+
+          <Expander Header="{x:Static ui:UiStrings.AiPrompt}" IsExpanded="True">
+            <StackPanel Spacing="6">
+              <ListBox ItemsSource="{Binding Prompts}" SelectedItem="{Binding SelectedPrompt, Mode=TwoWay}"
+                       MaxHeight="160">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Name}" FontSize="12" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <WrapPanel>
+                <Button Content="{x:Static ui:UiStrings.AiApplyPrompt}" Margin="0,0,6,6"
+                        Command="{Binding ApplyPromptCommand}" />
+                <Button Content="{x:Static ui:UiStrings.AiSavePrompt}" Margin="0,0,6,6"
+                        Command="{Binding SavePromptCommand}" />
+                <Button Content="{x:Static ui:UiStrings.AiDeletePrompt}" Margin="0,0,6,6"
+                        Command="{Binding DeletePromptCommand}" />
+              </WrapPanel>
+            </StackPanel>
+          </Expander>
+
+          <TextBlock Text="{Binding Status}" FontSize="11" TextWrapping="Wrap"
+                     Foreground="{DynamicResource Brush.Info}" />
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>

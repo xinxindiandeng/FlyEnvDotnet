@@ -1,0 +1,236 @@
+using System.IO;
+using System.Linq;
+using FlyEnv.Core.Events;
+using FlyEnv.Core.ExtensionContracts;
+using FlyEnv.Core.ModuleContracts;
+using FlyEnv.Core.PackageContracts;
+using FlyEnv.Core.Platform;
+using FlyEnv.Core.ValueObjects;
+using FlyEnv.Application.Events;
+using FlyEnv.Infrastructure;
+using FlyEnv.Infrastructure.Compression;
+using FlyEnv.Infrastructure.Download;
+using FlyEnv.Infrastructure.Platform;
+using Serilog;
+
+namespace FlyEnv.Application.Packages;
+
+/// <summary>
+/// 软件包管理编排（A16 / 验收清单 1-8 / 状态机）。
+/// 流程：源查询 → 下载 → 校验 → 解压 → 登记；镜像 failover；校验失败清理；状态广播。
+/// 依赖 Core 契约（IDownloadService 等），实现由基础设施注入（P5 依赖倒置）。
+/// </summary>
+public sealed class PackageManager
+{
+    private readonly ISourceRegistry _registry;
+    private readonly IDownloadService _download;
+    private readonly IPackageStore _store;
+    private readonly SafeZipExtractor _extractor;
+    private readonly IPathConfiguration _paths;
+    private readonly IEventBus _events;
+    private readonly DiffUpdater _diffUpdater;
+
+    /// <summary>构造软件包管理器（构造快，无 IO）。</summary>
+    /// <param name="registry">源注册表。</param>
+    /// <param name="download">下载传输（I11）。</param>
+    /// <param name="store">包索引存储（I10）。</param>
+    /// <param name="extractor">安全解压（I11）。</param>
+    /// <param name="paths">路径配置（I3）。</param>
+    /// <param name="events">事件总线（A5）。</param>
+    /// <param name="diffUpdater">差分更新器（P7，仅拉取差异文件）。</param>
+    public PackageManager(
+        ISourceRegistry registry,
+        IDownloadService download,
+        IPackageStore store,
+        SafeZipExtractor extractor,
+        IPathConfiguration paths,
+        IEventBus events,
+        DiffUpdater diffUpdater)
+    {
+        _registry = registry;
+        _download = download;
+        _store = store;
+        _extractor = extractor;
+        _paths = paths;
+        _events = events;
+        _diffUpdater = diffUpdater;
+    }
+
+    /// <summary>查询模块在线版本（合并多源，按 version 去重，首个命中优先）。</summary>
+    /// <param name="flag">模块标识。</param>
+    /// <param name="platform">当前平台信息。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>合并去重后的在线版本列表。</returns>
+    public async Task<IReadOnlyList<OnlineVersionItem>> FetchVersionsAsync(ModuleFlag flag, IPlatformInfo platform, CancellationToken ct)
+    {
+        var query = PackageQuery.From(flag, platform);
+        var results = new List<OnlineVersionItem>();
+        foreach (var source in _registry.Resolve(flag))
+        {
+            try
+            {
+                var before = results.Count;
+                results.AddRange(await source.FetchVersionsAsync(query, ct).ConfigureAwait(false));
+                TraceDebug($"[pkg] source={source.SourceId} returned {results.Count - before} items");
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                // 单源失败不中断整体（降级链）；广播错误事件供 UI 提示。
+                TraceDebug($"[pkg] source={source.SourceId} EXCEPTION {ex.GetType().Name}: {ex.Message}");
+                await _events.PublishAsync(new PackageEvent { Kind = PackageEventKinds.FetchError, Message = ex.Message }, ct).ConfigureAwait(false);
+            }
+        }
+
+        TraceDebug($"[pkg] fetch merged {results.Count} items for {flag.Name}");
+        return results.DistinctBy(i => i.Version).ToList(); // 去重，首个命中优先
+    }
+
+    // 预编译方式：仅 DEBUG 构建编译（Release 调用点被剔除，零运行时开销）。
+    [System.Diagnostics.Conditional("DEBUG")]
+    private static void TraceDebug(string message) => Serilog.Log.Debug("{Msg}", message);
+
+    /// <summary>安装流程（状态机：Downloading→Downloaded→Installed / Failed）。</summary>
+    /// <param name="item">待安装在线版本项。</param>
+    /// <param name="flag">模块标识。</param>
+    /// <param name="platform">当前平台信息。</param>
+    /// <param name="progress">下载进度推送。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>安装结果。</returns>
+    public async Task<PackageInstallResult> InstallAsync(
+        OnlineVersionItem item, ModuleFlag flag, IPlatformInfo platform,
+        IProgress<DownloadProgress>? progress, CancellationToken ct)
+    {
+        var identity = BuildIdentity(item, flag, platform);
+        await _store.RegisterAsync(State(identity, PackageState.Downloading, item.Url, null, null), ct).ConfigureAwait(false);
+        await _events.PublishAsync(new PackageEvent { Kind = PackageEventKinds.Downloading, IdentityKey = identity.IdentityKey }, ct).ConfigureAwait(false);
+
+        var request = new DownloadRequest { Item = item, DestinationDir = _paths.DownloadsDir };
+        var dl = await _download.DownloadAsync(request, progress, ct).ConfigureAwait(false);
+        if (!dl.Succeeded)
+        {
+            await MarkFailedAsync(identity, ct, dl.Error).ConfigureAwait(false);
+            return new PackageInstallResult { Succeeded = false, Error = dl.Error };
+        }
+
+        // 下载+校验通过（DownloadService 内校验），推进 Downloaded。
+        await _store.RegisterAsync(State(identity, PackageState.Downloaded, item.Url, dl.LocalPath, null), ct).ConfigureAwait(false);
+        await _events.PublishAsync(new PackageEvent { Kind = PackageEventKinds.Downloaded, IdentityKey = identity.IdentityKey }, ct).ConfigureAwait(false);
+
+        var extractDir = Path.Combine(_paths.ModulesDir, flag.Name, item.Version);
+        try
+        {
+            _extractor.Extract(dl.LocalPath, extractDir, ct); // 同步解压（IO 密集，体量可控）
+        }
+        catch (Exception ex)
+        {
+            await MarkFailedAsync(identity, ct, ex.Message).ConfigureAwait(false);
+            return new PackageInstallResult { Succeeded = false, Error = ex.Message };
+        }
+
+        await _store.RegisterAsync(State(identity, PackageState.Installed, item.Url, dl.LocalPath, extractDir), ct).ConfigureAwait(false);
+
+        // I3 平台陷阱：macOS 清除 quarantine（非 macOS 空操作）；Windows 提示 Defender 首扫。
+        if (platform.Id == PlatformId.MacOS)
+            new QuarantineClearer().Clear(extractDir);
+        if (platform.Id == PlatformId.Windows)
+            Log.Information(InfrastructureStrings.DefenderFirstScan);
+
+        await _events.PublishAsync(new PackageEvent { Kind = PackageEventKinds.Installed, IdentityKey = identity.IdentityKey }, ct).ConfigureAwait(false);
+        return new PackageInstallResult { Succeeded = true, ExtractDir = extractDir };
+    }
+
+    /// <summary>
+    /// 差分安装（P7 验收 5 / 下载分流）：仅下载新增/变更文件，未变文件本地复用。
+    /// 不可差分（无旧版本清单）时返回 Succeeded=false（IsDiff=false），调用方回退全量 InstallAsync。
+    /// </summary>
+    /// <param name="installedManifest">已安装版本清单（可为 null，表示无从差分）。</param>
+    /// <param name="installedExtractDir">已安装版本解压目录（本地复用未变文件）。</param>
+    /// <param name="targetManifest">目标版本清单。</param>
+    /// <param name="target">目标版本项（其 Url 作差分文件基址）。</param>
+    /// <param name="flag">模块标识。</param>
+    /// <param name="platform">当前平台信息。</param>
+    /// <param name="progress">下载进度推送。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>安装结果（含差分标识与已下载字节数）。</returns>
+    public async Task<PackageInstallResult> InstallDiffAsync(
+        PackageManifest? installedManifest,
+        string installedExtractDir,
+        PackageManifest targetManifest,
+        OnlineVersionItem target,
+        ModuleFlag flag,
+        IPlatformInfo platform,
+        IProgress<DownloadProgress>? progress,
+        CancellationToken ct)
+    {
+        var identity = BuildIdentity(target, flag, platform);
+        await _store.RegisterAsync(State(identity, PackageState.Downloading, target.Url, null, null), ct).ConfigureAwait(false);
+        await _events.PublishAsync(new PackageEvent { Kind = PackageEventKinds.Downloading, IdentityKey = identity.IdentityKey }, ct).ConfigureAwait(false);
+
+        var extractDir = Path.Combine(_paths.ModulesDir, flag.Name, target.Version);
+        var diff = await _diffUpdater.ApplyAsync(
+            installedManifest, installedExtractDir, targetManifest, target.Url, extractDir, progress, ct).ConfigureAwait(false);
+
+        if (!diff.IsDiff)
+        {
+            // 不可差分 → 交由调用方回退全量安装（不登记 Failed）。
+            await _store.RegisterAsync(State(identity, PackageState.Failed, target.Url, null, null), ct).ConfigureAwait(false);
+            return new PackageInstallResult { Succeeded = false, Error = "diff not applicable" };
+        }
+
+        if (!diff.Succeeded)
+        {
+            await MarkFailedAsync(identity, ct, diff.Error).ConfigureAwait(false);
+            return new PackageInstallResult { Succeeded = false, Error = diff.Error };
+        }
+
+        await _store.RegisterAsync(State(identity, PackageState.Installed, target.Url, null, extractDir), ct).ConfigureAwait(false);
+        await _events.PublishAsync(new PackageEvent { Kind = PackageEventKinds.Installed, IdentityKey = identity.IdentityKey }, ct).ConfigureAwait(false);
+        return new PackageInstallResult { Succeeded = true, ExtractDir = extractDir };
+    }
+
+    /// <summary>列出已登记包（flag=null 全量）。</summary>
+    public Task<IReadOnlyList<PackageIndexEntry>> ListAsync(ModuleFlag? flag, CancellationToken ct)
+        => _store.ListAsync(flag, ct);
+
+    /// <summary>按标识解析包条目。</summary>
+    /// <param name="id">包标识。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>条目或 null。</returns>
+    public Task<PackageIndexEntry?> ResolveAsync(PackageIdentity id, CancellationToken ct)
+        => _store.ResolveAsync(id, ct);
+
+    /// <summary>移除已登记包（A16 状态机关联操作）。</summary>
+    /// <param name="id">包标识（App+Os+Arch+Libc+Version）。</param>
+    /// <param name="ct">取消令牌。</param>
+    public Task RemoveAsync(PackageIdentity id, CancellationToken ct)
+        => _store.RemoveAsync(id, ct);
+
+    private async Task MarkFailedAsync(PackageIdentity id, CancellationToken ct, string? error)
+    {
+        var existing = await _store.ResolveAsync(id, ct).ConfigureAwait(false);
+        await _store.RegisterAsync(new PackageIndexEntry
+        {
+            Identity = id,
+            State = PackageState.Failed,
+            ZipPath = existing?.ZipPath ?? string.Empty,
+            Sha256 = existing?.Sha256,
+            Url = existing?.Url ?? string.Empty,
+        }, ct).ConfigureAwait(false);
+        await _events.PublishAsync(new PackageEvent { Kind = PackageEventKinds.Failed, IdentityKey = id.IdentityKey, Message = error ?? string.Empty }, ct).ConfigureAwait(false);
+    }
+
+    private static PackageIndexEntry State(PackageIdentity id, PackageState state, string url, string? zip, string? extract)
+        => new() { Identity = id, State = state, Url = url, ZipPath = zip ?? string.Empty, ExtractDir = extract ?? string.Empty };
+
+    private static PackageIdentity BuildIdentity(OnlineVersionItem item, ModuleFlag flag, IPlatformInfo platform)
+        => BuildIdentity(flag, item.Version, platform);
+
+    /// <summary>由模块标识、版本号、平台构造包标识（供 CLI/上层复用，避免重复拼装）。</summary>
+    /// <param name="flag">模块标识。</param>
+    /// <param name="version">版本号。</param>
+    /// <param name="platform">平台信息。</param>
+    /// <returns>包标识。</returns>
+    public static PackageIdentity BuildIdentity(ModuleFlag flag, string version, IPlatformInfo platform)
+        => new() { App = flag, Os = platform.Id, Arch = platform.Arch, Libc = platform.Libc, Version = version };
+}

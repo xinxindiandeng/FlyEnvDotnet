@@ -1,0 +1,28 @@
+{
+  "module": { "app": "ftpsrv", "category": "FtpServer", "displayName": "FtpSrv" },
+  "versionProbe": {
+    "command": "ftpsrv",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "ftpsrv" },
+      "binLayout": ["{root}/ftpsrv.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "ftpsrv", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/ftpsrv"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "ftpsrv" },
+      "binLayout": ["{root}/ftpsrv"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

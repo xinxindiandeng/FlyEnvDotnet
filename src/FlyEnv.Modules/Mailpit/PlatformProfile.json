@@ -1,0 +1,31 @@
+{
+  "module": { "app": "mailpit", "category": "EmailServer", "displayName": "Mailpit" },
+  "versionProbe": {
+    "command": "mailpit",
+    "arguments": ["--version"],
+    "regex": "v(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "mailpit" },
+      "binLayout": ["{root}/mailpit.exe"],
+      "startTemplate": "run",
+      "ports": [1025, 8025],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "mailpit", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/mailpit"],
+      "startTemplate": "run",
+      "ports": [1025, 8025],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "mailpit" },
+      "binLayout": ["{root}/mailpit"],
+      "startTemplate": "run",
+      "ports": [1025, 8025],
+      "stopMode": "graceful"
+    }
+  }
+}

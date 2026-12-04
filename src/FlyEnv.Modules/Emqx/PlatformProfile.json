@@ -1,0 +1,31 @@
+{
+  "module": { "app": "emqx", "category": "Other", "displayName": "EMQX" },
+  "versionProbe": {
+    "command": "emqx",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "emqx" },
+      "binLayout": ["{root}/bin/emqx.cmd"],
+      "startTemplate": "run",
+      "ports": [1883, 18083],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "emqx", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/emqx"],
+      "startTemplate": "run",
+      "ports": [1883, 18083],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "emqx" },
+      "binLayout": ["{root}/bin/emqx"],
+      "startTemplate": "run",
+      "ports": [1883, 18083],
+      "stopMode": "graceful"
+    }
+  }
+}

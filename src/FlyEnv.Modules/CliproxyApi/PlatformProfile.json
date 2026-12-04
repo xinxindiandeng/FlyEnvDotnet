@@ -1,0 +1,28 @@
+{
+  "module": { "app": "cliproxyapi", "category": "Ai", "displayName": "CliproxyAPI" },
+  "versionProbe": {
+    "command": "cliproxyapi",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "cliproxyapi" },
+      "binLayout": ["{root}/cliproxyapi.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "cliproxyapi", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/cliproxyapi"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "cliproxyapi" },
+      "binLayout": ["{root}/cliproxyapi"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

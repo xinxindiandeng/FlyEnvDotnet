@@ -1,0 +1,28 @@
+{
+  "module": { "app": "roadrunner", "category": "Language", "displayName": "RoadRunner" },
+  "versionProbe": {
+    "command": "roadrunner",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "roadrunner" },
+      "binLayout": ["{root}/roadrunner.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "roadrunner", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/roadrunner"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "roadrunner" },
+      "binLayout": ["{root}/roadrunner"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

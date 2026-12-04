@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FlyEnv.Ui"
+             x:Class="FlyEnv.Ui.Views.AboutView">
+  <!-- 关于页（P8 界面 11）：版本/框架/模块统计/版权。纯只读。 -->
+  <StackPanel>
+    <TextBlock Text="{x:Static ui:UiStrings.WindowTitle}" Classes="page-title"
+               HorizontalAlignment="Center" Margin="0,24,0,4" />
+    <TextBlock Text="{x:Static ui:UiStrings.AboutCopyright}" HorizontalAlignment="Center"
+               Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,0,16" />
+
+    <StackPanel Spacing="6" HorizontalAlignment="Center">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Width="100" VerticalAlignment="Center"><Run Text="{x:Static ui:UiStrings.AboutAppVersion}" /><Run Text=":" /></TextBlock>
+        <TextBlock Text="{Binding AppVersion}" VerticalAlignment="Center" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Width="100" VerticalAlignment="Center"><Run Text="{x:Static ui:UiStrings.AboutFramework}" /><Run Text=":" /></TextBlock>
+        <TextBlock Text="{Binding FrameworkVersion}" VerticalAlignment="Center" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Width="100" VerticalAlignment="Center"><Run Text="{x:Static ui:UiStrings.AboutModules}" /><Run Text=":" /></TextBlock>
+        <TextBlock Text="{Binding ModuleCount}" VerticalAlignment="Center" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Width="100" VerticalAlignment="Center"><Run Text="{x:Static ui:UiStrings.AboutCategories}" /><Run Text=":" /></TextBlock>
+        <TextBlock Text="{Binding CategoryCount}" VerticalAlignment="Center" />
+      </StackPanel>
+    </StackPanel>
+
+    <!-- 开源许可证（demo Licenses 分区对应）：主要第三方组件静态清单。 -->
+    <Expander Header="{x:Static ui:UiStrings.AboutLicenses}"
+              Margin="24,20,24,0" HorizontalAlignment="Stretch"
+              HorizontalContentAlignment="Stretch">
+      <ItemsControl Margin="8,4" FontSize="12">
+        <ItemsControl.Items>
+          <TextBlock Text="Avalonia UI — MIT License" />
+          <TextBlock Text="CommunityToolkit.Mvvm — MIT License" />
+          <TextBlock Text="Serilog — Apache License 2.0" />
+          <TextBlock Text="xUnit — Apache License 2.0" />
+          <TextBlock Text="FluentAssertions — Apache License 2.0" />
+          <TextBlock Text="demo/FlyEnv (Vue3 原版) — GPL-3.0，参考实现" />
+        </ItemsControl.Items>
+      </ItemsControl>
+    </Expander>
+  </StackPanel>
+</UserControl>

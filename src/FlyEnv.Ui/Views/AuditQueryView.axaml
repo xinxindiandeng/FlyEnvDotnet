@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FlyEnv.Ui"
+             x:Class="FlyEnv.Ui.Views.AuditQueryView">
+  <!-- 审计查询页：过滤条 → 状态 → 结果表（五列）+ 详情面板。 -->
+  <UserControl.Resources>
+    <ui:IsNotNullConverter x:Key="NotNull" />
+  </UserControl.Resources>
+
+  <ScrollViewer Padding="0"><StackPanel Spacing="4" Classes="page">
+    <!-- 过滤条 -->
+    <WrapPanel>
+      <TextBlock Text="{x:Static ui:UiStrings.AuditCategoryLabel}" VerticalAlignment="Center" />
+      <ComboBox Width="140" ItemsSource="{Binding CategoryOptions}"
+                SelectedItem="{Binding SelectedCategory, Mode=TwoWay}" />
+      <TextBlock Text="{x:Static ui:UiStrings.AuditModuleLabel}" VerticalAlignment="Center" />
+      <ComboBox Width="140" ItemsSource="{Binding ModuleOptions}"
+                SelectedItem="{Binding SelectedModule, Mode=TwoWay}" />
+      <TextBlock Text="{x:Static ui:UiStrings.DiagLookback}" VerticalAlignment="Center" />
+      <ComboBox Width="120" ItemsSource="{Binding LookbackOptions}"
+                SelectedItem="{Binding SelectedLookback, Mode=TwoWay}"
+                DisplayMemberBinding="{Binding Text}" />
+      <Button Content="{x:Static ui:UiStrings.AuditBtnQuery}" Command="{Binding QueryCommand}" />
+    </WrapPanel>
+
+    <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding StatusText}" />
+
+    <!-- 表头 -->
+    <Grid ColumnDefinitions="150,110,110,150,*">
+      <TextBlock Text="{x:Static ui:UiStrings.AuditTimeLabel}" Grid.Column="0" FontWeight="Bold"
+                 Foreground="{DynamicResource Brush.TextSecondary}" Margin="4,2" TextWrapping="NoWrap" />
+      <TextBlock Text="{x:Static ui:UiStrings.AuditCategoryLabel}" Grid.Column="1" FontWeight="Bold"
+                 Foreground="{DynamicResource Brush.TextSecondary}" Margin="4,2" TextWrapping="NoWrap" />
+      <TextBlock Text="{x:Static ui:UiStrings.AuditModuleLabel}" Grid.Column="2" FontWeight="Bold"
+                 Foreground="{DynamicResource Brush.TextSecondary}" Margin="4,2" TextWrapping="NoWrap" />
+      <TextBlock Text="{x:Static ui:UiStrings.AuditActionLabel}" Grid.Column="3" FontWeight="Bold"
+                 Foreground="{DynamicResource Brush.TextSecondary}" Margin="4,2" TextWrapping="NoWrap" />
+      <TextBlock Text="{x:Static ui:UiStrings.AuditDetailLabel}" Grid.Column="4" FontWeight="Bold"
+                 Foreground="{DynamicResource Brush.TextSecondary}" Margin="4,2" TextWrapping="NoWrap" />
+    </Grid>
+
+    <!-- 结果行 -->
+    <ScrollViewer MaxHeight="340">
+      <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <Grid ColumnDefinitions="150,110,110,150,*">
+              <TextBlock Text="{Binding At}" Grid.Column="0" Margin="4,2" TextWrapping="NoWrap" VerticalAlignment="Top" />
+              <TextBlock Text="{Binding Category}" Grid.Column="1" Margin="4,2" TextWrapping="NoWrap" VerticalAlignment="Top" />
+              <TextBlock Text="{Binding Module}" Grid.Column="2" Margin="4,2" TextWrapping="NoWrap" VerticalAlignment="Top" />
+              <TextBlock Text="{Binding Action}" Grid.Column="3" Margin="4,2" TextWrapping="NoWrap" VerticalAlignment="Top" />
+              <TextBlock Text="{Binding Detail}" Grid.Column="4" Margin="4,2" TextWrapping="Wrap" VerticalAlignment="Top" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </ScrollViewer>
+
+    <!-- 详情面板 -->
+    <TextBlock Text="{x:Static ui:UiStrings.AuditDetailLabel}" FontWeight="SemiBold" Margin="0,10,0,2"
+               IsVisible="{Binding SelectedRow, Converter={StaticResource NotNull}}" />
+    <TextBox Classes="code" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="140"
+             Text="{Binding SelectedRow.Detail}"
+             IsVisible="{Binding SelectedRow, Converter={StaticResource NotNull}}" />
+  </StackPanel>
+</ScrollViewer>
+</UserControl>

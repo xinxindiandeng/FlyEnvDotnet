@@ -1,0 +1,29 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FlyEnv.Application/FlyEnv.Application.csproj" />
+    <Project Path="src/FlyEnv.Cli/FlyEnv.Cli.csproj" />
+    <Project Path="src/FlyEnv.Core/FlyEnv.Core.csproj" />
+    <Project Path="src/FlyEnv.Helper/FlyEnv.Helper.csproj" />
+    <Project Path="src/FlyEnv.Hosts.Desktop/FlyEnv.Hosts.Desktop.csproj" />
+    <Project Path="src/FlyEnv.Hosts.ModuleHost/FlyEnv.Hosts.ModuleHost.csproj" />
+    <Project Path="src/FlyEnv.Hosts.Server/FlyEnv.Hosts.Server.csproj" />
+    <Project Path="src/FlyEnv.Infrastructure/FlyEnv.Infrastructure.csproj" />
+    <Project Path="src/FlyEnv.Ipc/FlyEnv.Ipc.csproj" />
+    <Project Path="src/FlyEnv.Modules/FlyEnv.Modules.csproj" />
+    <Project Path="src/FlyEnv.SourceGenerators/FlyEnv.SourceGenerators.csproj" />
+    <Project Path="src/FlyEnv.Ui/FlyEnv.Ui.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FlyEnv.Core.Tests/FlyEnv.Core.Tests.csproj" />
+    <Project Path="tests/FlyEnv.Application.Tests/FlyEnv.Application.Tests.csproj" />
+    <Project Path="tests/FlyEnv.Infrastructure.Tests/FlyEnv.Infrastructure.Tests.csproj" />
+    <Project Path="tests/FlyEnv.ContractTests/FlyEnv.ContractTests.csproj" />
+    <Project Path="tests/FlyEnv.Ui.Tests/FlyEnv.Ui.Tests.csproj" />
+    <!-- 测试夹具（非测试工程）：内嵌终端 stdin 端到端验证用的回声子进程 -->
+    <Project Path="tests/FlyEnv.EchoFixture/FlyEnv.EchoFixture.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <!-- 页面截图工具（headless + Skia）：用法见 tools/FlyEnv.Ui.Shots/Program.cs 头部注释 -->
+    <Project Path="tools/FlyEnv.Ui.Shots/FlyEnv.Ui.Shots.csproj" />
+  </Folder>
+</Solution>

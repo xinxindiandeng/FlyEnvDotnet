@@ -1,0 +1,28 @@
+{
+  "module": { "app": "python", "category": "Language", "displayName": "Python" },
+  "versionProbe": {
+    "command": "python",
+    "arguments": ["--version"],
+    "regex": "Python\\s+(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "python" },
+      "binLayout": ["{root}/python.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "python", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/python3"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "python" },
+      "binLayout": ["{root}/bin/python3"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

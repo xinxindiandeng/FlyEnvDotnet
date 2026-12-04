@@ -1,0 +1,28 @@
+{
+  "module": { "app": "rust", "category": "Language", "displayName": "Rust" },
+  "versionProbe": {
+    "command": "rustc",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "rust" },
+      "binLayout": ["{root}/rustc.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "rust", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/rustc"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "rust" },
+      "binLayout": ["{root}/rustc"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

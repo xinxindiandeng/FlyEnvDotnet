@@ -1,0 +1,28 @@
+{
+  "module": { "app": "composer", "category": "Console", "displayName": "Composer" },
+  "versionProbe": {
+    "command": "composer",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "composer" },
+      "binLayout": ["{root}/composer.phar"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "composer", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/composer"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "composer" },
+      "binLayout": ["{root}/composer"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

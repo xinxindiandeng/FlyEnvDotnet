@@ -1,0 +1,172 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FlyEnv.Ui"
+             x:Class="FlyEnv.Ui.Views.CustomerModulesView">
+  <!-- 自定义模块管理页：左列表 + 右编辑器（对齐 demo CustomerModule 的增删改；保存即时生效）。 -->
+  <Grid RowDefinitions="Auto,*" Classes="page">
+    <StackPanel Spacing="2">
+      <TextBlock Text="{x:Static ui:UiStrings.CustomerManage}" Classes="page-title" />
+      <TextBlock Text="{Binding DefinitionPath}" Classes="code" FontSize="11"
+                 Foreground="{DynamicResource Brush.TextSecondary}" />
+      <TextBlock Text="{Binding Status}" FontSize="11" TextWrapping="Wrap"
+                 Foreground="{DynamicResource Brush.TextSecondary}" />
+    </StackPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="260,*" Margin="0,10,0,0">
+      <!-- 左：模块列表 + 操作 -->
+      <Grid RowDefinitions="Auto,*,Auto">
+        <TextBlock Text="{x:Static ui:UiStrings.CustomerManageHint}" TextWrapping="Wrap" FontSize="11"
+                   Foreground="{DynamicResource Brush.TextSecondary}" />
+        <Grid Grid.Row="1" Margin="0,8,0,0">
+          <ListBox ItemsSource="{Binding Modules}"
+                   SelectedItem="{Binding SelectedModule, Mode=TwoWay}">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Display}" TextWrapping="Wrap" />
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Text="{x:Static ui:UiStrings.CustomerManagerEmpty}" FontSize="11"
+                     TextWrapping="Wrap" Margin="8,8,8,0" VerticalAlignment="Top"
+                     IsVisible="{Binding !HasModules}"
+                     Foreground="{DynamicResource Brush.TextSecondary}" />
+        </Grid>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
+          <Button Content="{x:Static ui:UiStrings.CustomerBtnNew}" Command="{Binding NewCommand}" />
+          <Button Content="{x:Static ui:UiStrings.CustomerBtnEdit}" Command="{Binding EditCommand}" />
+          <Button Content="{x:Static ui:UiStrings.CustomerBtnDelete}" Command="{Binding DeleteCommand}" />
+        </StackPanel>
+      </Grid>
+
+      <!-- 右：编辑器 -->
+      <Border Grid.Column="1" Margin="12,0,0,0" Padding="12" CornerRadius="6"
+              BorderThickness="1" BorderBrush="{DynamicResource Brush.Border}"
+              IsVisible="{Binding IsEditorOpen}">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <TextBlock Text="{Binding EditorTitle}" FontWeight="SemiBold" />
+
+          <ScrollViewer Grid.Row="1" Margin="0,8,0,0">
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,*">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{x:Static ui:UiStrings.CustomerFieldId}" FontSize="11"
+                             Foreground="{DynamicResource Brush.TextSecondary}" />
+                  <TextBox Text="{Binding EditId}" Classes="code" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="2">
+                  <TextBlock Text="{x:Static ui:UiStrings.CustomerFieldLabel}" FontSize="11"
+                             Foreground="{DynamicResource Brush.TextSecondary}" />
+                  <TextBox Text="{Binding EditLabel}" />
+                </StackPanel>
+              </Grid>
+
+              <CheckBox Content="{x:Static ui:UiStrings.CustomerFieldOnlyRunOne}"
+                        IsChecked="{Binding EditOnlyRunOne}" />
+
+              <StackPanel Spacing="2">
+                <TextBlock Text="{x:Static ui:UiStrings.CustomerFieldConfigPaths}" FontSize="11"
+                           Foreground="{DynamicResource Brush.TextSecondary}" />
+                <TextBox Classes="code" AcceptsReturn="True" Height="54" TextWrapping="Wrap"
+                         Text="{Binding EditConfigPaths}" />
+              </StackPanel>
+
+              <StackPanel Spacing="2">
+                <TextBlock Text="{x:Static ui:UiStrings.CustomerFieldLogPaths}" FontSize="11"
+                           Foreground="{DynamicResource Brush.TextSecondary}" />
+                <TextBox Classes="code" AcceptsReturn="True" Height="54" TextWrapping="Wrap"
+                         Text="{Binding EditLogPaths}" />
+              </StackPanel>
+
+              <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Brush.Border}" Margin="0,4" />
+
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="{x:Static ui:UiStrings.CustomerTabItems}" FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+                <Button Content="{x:Static ui:UiStrings.CustomerBtnAddItem}" Command="{Binding AddItemCommand}" />
+              </StackPanel>
+
+              <ItemsControl ItemsSource="{Binding EditItems}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border BorderThickness="1" BorderBrush="{DynamicResource Brush.Border}"
+                            CornerRadius="4" Padding="8" Margin="0,0,0,6">
+                      <StackPanel Spacing="6">
+                        <Grid ColumnDefinitions="*,*,Auto">
+                          <TextBox Text="{Binding Id}" Classes="code"
+                                   Watermark="{x:Static ui:UiStrings.CustomerFieldItemId}" />
+                          <TextBox Grid.Column="1" Margin="6,0,0,0" Text="{Binding Name}"
+                                   Watermark="{x:Static ui:UiStrings.CustomerFieldItemName}" />
+                          <Button Grid.Column="2" Margin="6,0,0,0"
+                                  Content="{x:Static ui:UiStrings.CustomerBtnRemoveItem}"
+                                  Command="{Binding RemoveCommand}" />
+                        </Grid>
+
+                        <TextBox Text="{Binding Command}" Classes="code"
+                                 Watermark="{x:Static ui:UiStrings.CustomerFieldCommand}"
+                                 IsVisible="{Binding !IsFileCommand}" />
+                        <TextBox Text="{Binding CommandFile}" Classes="code"
+                                 Watermark="{x:Static ui:UiStrings.CustomerFieldCommandFile}"
+                                 IsVisible="{Binding IsFileCommand}" />
+
+                        <Grid ColumnDefinitions="*,*">
+                          <TextBox Text="{Binding PidPath}" Classes="code"
+                                   Watermark="{x:Static ui:UiStrings.CustomerFieldPidPath}" />
+                          <TextBox Grid.Column="1" Margin="6,0,0,0" Text="{Binding Comment}"
+                                   Watermark="{x:Static ui:UiStrings.CustomerFieldComment}" />
+                        </Grid>
+
+                        <WrapPanel>
+                          <CheckBox Content="{x:Static ui:UiStrings.CustomerFieldFileMode}"
+                                    IsChecked="{Binding IsFileCommand}" />
+                          <CheckBox Content="{x:Static ui:UiStrings.CustomerFieldIsService}"
+                                    IsChecked="{Binding IsService}" />
+                          <CheckBox Content="{x:Static ui:UiStrings.CustomerFieldIsSudo}"
+                                    IsChecked="{Binding IsSudo}" />
+                        </WrapPanel>
+
+                        <!-- 勾选含义说明：避免用户误以为"勾了就免密"——提权要靠系统 UAC 每次确认。 -->
+                        <TextBlock Text="{x:Static ui:UiStrings.CustomerSudoFieldHint}"
+                                   IsVisible="{Binding IsSudo}"
+                                   TextWrapping="Wrap" FontSize="11"
+                                   Foreground="{DynamicResource Brush.TextSecondary}" />
+
+                        <!-- 执行项级配置/日志（默认折叠：多数执行项不需要，但编辑时必须可保留）。 -->
+                        <Expander Header="{x:Static ui:UiStrings.CustomerFieldItemPaths}"
+                                  HorizontalAlignment="Stretch" IsExpanded="False">
+                          <StackPanel Spacing="4">
+                            <TextBox Classes="code" AcceptsReturn="True" Height="44"
+                                     TextWrapping="Wrap" Text="{Binding ConfigPaths}"
+                                     Watermark="{x:Static ui:UiStrings.CustomerFieldConfigPaths}" />
+                            <TextBox Classes="code" AcceptsReturn="True" Height="44"
+                                     TextWrapping="Wrap" Text="{Binding LogPaths}"
+                                     Watermark="{x:Static ui:UiStrings.CustomerFieldLogPaths}" />
+                          </StackPanel>
+                        </Expander>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0"
+                      HorizontalAlignment="Right">
+            <Button Content="{x:Static ui:UiStrings.CustomerBtnCancel}" Command="{Binding CancelCommand}" />
+            <Button Content="{x:Static ui:UiStrings.CustomerBtnSave}" Command="{Binding SaveCommand}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- 未开编辑器时的右栏占位：此前这里是整片空白（截图实测），用户不知道右侧为何空着。
+           不要显式写 HorizontalAlignment="Center"：headless+Skia 下有 bounds 却不绘制
+           （诊断页"暂无告警"踩过同一个坑）。居中交给 .empty-line 样式里的
+           Stretch + TextAlignment=Center。 -->
+      <TextBlock Grid.Column="1" Margin="12,0,0,0"
+                 Text="{x:Static ui:UiStrings.CustomerNoSelection}"
+                 Classes="empty-line" TextWrapping="Wrap"
+                 VerticalAlignment="Center"
+                 IsVisible="{Binding !IsEditorOpen}" />
+    </Grid>
+  </Grid>
+</UserControl>

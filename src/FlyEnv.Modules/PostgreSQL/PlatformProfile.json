@@ -1,0 +1,31 @@
+{
+  "module": { "app": "postgresql", "category": "DataBaseServer", "displayName": "PostgreSQL" },
+  "versionProbe": {
+    "command": "pg_ctl",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+(?:\\.\\d+)?)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "postgresql" },
+      "binLayout": ["{root}/pgsql/bin/pg_ctl.exe"],
+      "startTemplate": "run",
+      "ports": [5432],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "postgresql", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/pgsql/bin/pg_ctl"],
+      "startTemplate": "run",
+      "ports": [5432],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "postgresql" },
+      "binLayout": ["{root}/pgsql/bin/pg_ctl"],
+      "startTemplate": "run",
+      "ports": [5432],
+      "stopMode": "graceful"
+    }
+  }
+}

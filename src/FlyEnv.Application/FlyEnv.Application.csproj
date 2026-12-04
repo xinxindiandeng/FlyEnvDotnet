@@ -1,0 +1,29 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FlyEnv.Application：应用层（微内核）。实现 A1/A2/A4/A5/A6/A9/A14。
+    依赖方向：A → C；A 经 Infrastructure 接口使用 I 层能力（00 号 §1）。
+    不引用 UI/Hosts/Modules（P11 最少知识，经 Registry/EventBus/Snapshot 协作）。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <RootNamespace>FlyEnv.Application</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 应用层契约测试访问内部实现（如 SnapshotCenter/EventBus 内部细节）。 -->
+    <InternalsVisibleTo Include="FlyEnv.Application.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- X7 红线分析器：全工程强制 P10 结构化并发 -->
+    <ProjectReference Include="..\FlyEnv.SourceGenerators\FlyEnv.SourceGenerators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FlyEnv.Core\FlyEnv.Core.csproj" />
+    <ProjectReference Include="..\FlyEnv.Infrastructure\FlyEnv.Infrastructure.csproj" />
+    <ProjectReference Include="..\FlyEnv.Ipc\FlyEnv.Ipc.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Serilog" />
+  </ItemGroup>
+</Project>

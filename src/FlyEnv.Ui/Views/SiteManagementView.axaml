@@ -1,0 +1,66 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FlyEnv.Ui"
+             xmlns:views="using:FlyEnv.Ui.Views"
+             x:Class="FlyEnv.Ui.Views.SiteManagementView">
+  <!-- 站点管理页签：新建/编辑表单 → 站点列表（名称/类型/端口/根目录/编辑/删除）。 -->
+  <UserControl.Resources>
+    <ui:StringToIntConverter x:Key="StringToInt" />
+  </UserControl.Resources>
+
+  <StackPanel Spacing="6" Classes="page">
+    <TextBlock Text="{x:Static ui:UiStrings.SiteHeader}" Classes="section-title" />
+
+    <!-- 表单（新建 / 编辑共用）：编辑模式下主按钮变「保存修改」并多出一个「取消」 -->
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <TextBox Width="150" Watermark="{x:Static ui:UiStrings.SiteNameWatermark}"
+               Text="{Binding Name, Mode=TwoWay}" />
+      <TextBox Width="220" Watermark="{x:Static ui:UiStrings.SiteRootWatermark}"
+               Text="{Binding Root, Mode=TwoWay}" />
+      <ComboBox Width="90" ItemsSource="{Binding TypeChoices}"
+                SelectedItem="{Binding SiteType, Mode=TwoWay}" />
+      <TextBox Width="70" Watermark="80"
+               Text="{Binding Port, Mode=TwoWay, Converter={StaticResource StringToInt}}" />
+      <Button Content="{Binding PrimaryButtonText}" Command="{Binding SaveCommand}" />
+      <Button Content="{x:Static ui:UiStrings.SiteBtnCancel}" Command="{Binding CancelEditCommand}"
+              IsVisible="{Binding IsEditing}" />
+    </StackPanel>
+
+    <!-- SSL：勾选即自动签发本机自签证书（站点无证书时协调器现场签发） -->
+    <StackPanel Orientation="Horizontal" Spacing="6">
+      <CheckBox Content="{x:Static ui:UiStrings.SiteUseSsl}"
+                IsChecked="{Binding UseSsl, Mode=TwoWay}" />
+      <TextBlock Text="{x:Static ui:UiStrings.SiteUseSslHint}"
+                 Foreground="{DynamicResource Brush.TextSecondary}"
+                 VerticalAlignment="Center" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <!-- 无管理员权限时的退路：conf 照写，域名自行解析 -->
+    <CheckBox Content="{x:Static ui:UiStrings.PmaSkipHosts}"
+              IsChecked="{Binding SkipHosts, Mode=TwoWay}" />
+    <TextBlock Text="{x:Static ui:UiStrings.PmaSkipHostsHint}"
+               Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" />
+
+    <!-- 站点列表 -->
+    <ListBox MinHeight="200" ItemsSource="{Binding Sites}">
+      <ListBox.ItemTemplate>
+        <DataTemplate>
+          <Grid ColumnDefinitions="140,80,60,*,60,80" Margin="2">
+            <TextBlock Grid.Column="0" Text="{Binding Name}" Margin="4,2" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding Type}" Margin="4,2" TextWrapping="NoWrap" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="2" Text="{Binding Port}" Margin="4,2" TextWrapping="NoWrap" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="3" Text="{Binding Root}" Margin="4,2" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <Button Grid.Column="4" Content="{x:Static ui:UiStrings.SiteBtnEdit}" FontSize="11" Padding="8,2"
+                    Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource FindAncestor, AncestorType=views:SiteManagementView}}"
+                    CommandParameter="{Binding}" />
+            <Button Grid.Column="5" Content="{x:Static ui:UiStrings.SiteBtnDelete}" FontSize="11" Padding="8,2"
+                    Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource FindAncestor, AncestorType=views:SiteManagementView}}"
+                    CommandParameter="{Binding Name}" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding StatusText}" />
+  </StackPanel>
+</UserControl>

@@ -1,0 +1,28 @@
+{
+  "module": { "app": "dotnet", "category": "Language", "displayName": ".NET" },
+  "versionProbe": {
+    "command": "dotnet",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "dotnet" },
+      "binLayout": ["{root}/dotnet.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "dotnet", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/dotnet"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "dotnet" },
+      "binLayout": ["{root}/dotnet"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

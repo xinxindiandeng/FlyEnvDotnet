@@ -1,0 +1,75 @@
+name: ci
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+# 门禁目标：把仓库里已有的规约从"约定"变成"强制"。
+# - TreatWarningsAsErrors / EnforceCodeStyleInBuild / AnalysisLevel=latest 在 Directory.Build.props 已开
+# - 自定义 X7 红线 Analyzer（FLY1001/1002/RED-1..4）在编译期报错
+# 因此只要 build 绿，这些约束就成立；测试则是行为契约的兜底。
+#
+# 关于平台矩阵（为什么 Windows 阻塞、Linux 不阻塞）：
+#   本项目的平台差异都走 IPlatformInfo / RuntimeInformation，代码层面能跨平台编译；
+#   但 hosts 文件、UAC 提权、reg.exe 摘要这些路径只在 Windows 上被真实执行过，
+#   Linux 分支从未在开发机验证。故 Linux 只作"探索性"腿：跑得出问题是收益，
+#   跑挂了不许挡住主线——否则门禁一上手就常红，等于没有门禁。
+jobs:
+  build-test:
+    name: build + test (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          # 目标框架为 net10.0（见 Directory.Build.props）
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore FlyEnv.slnx
+
+      - name: Build (warnings are errors)
+        run: dotnet build FlyEnv.slnx -c Release --no-restore -warnaserror
+
+      - name: Test
+        run: dotnet test FlyEnv.slnx -c Release --no-build --logger "console;verbosity=normal"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-windows
+          path: |
+            **/TestResults/**
+          if-no-files-found: ignore
+
+  # 探索性平台腿：失败不阻塞（continue-on-error）。
+  # 待 Linux 分支被真实验证过（含 hosts 写入、shim 生成、无 UAC 提权降级）后，再改成阻塞。
+  build-test-linux:
+    name: build + test (linux, exploratory)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # Avalonia 无头渲染依赖 fontconfig，否则默认字体族为空会直接抛异常。
+      - name: Install font dependencies
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1 fonts-dejavu-core
+
+      - name: Restore
+        run: dotnet restore FlyEnv.slnx
+
+      - name: Build (warnings are errors)
+        run: dotnet build FlyEnv.slnx -c Release --no-restore -warnaserror
+
+      - name: Test
+        run: dotnet test FlyEnv.slnx -c Release --no-build --logger "console;verbosity=normal"

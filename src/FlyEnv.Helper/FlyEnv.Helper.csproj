@@ -1,0 +1,23 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FlyEnv.Helper：H4。特权白名单最小宿主（WriteHosts/WriteShimPath）。
+    一次性令牌 + 对等校验；目标 AOT <5MB。
+    依赖：Core（类型）/Infrastructure（I3 路径、I1 少量命令）。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PublishAot>true</PublishAot>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>FlyEnv.Helper</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FlyEnv.Core\FlyEnv.Core.csproj" />
+    <ProjectReference Include="..\FlyEnv.Infrastructure\FlyEnv.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- X7 红线分析器：全工程强制 P10 结构化并发 -->
+    <ProjectReference Include="..\FlyEnv.SourceGenerators\FlyEnv.SourceGenerators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

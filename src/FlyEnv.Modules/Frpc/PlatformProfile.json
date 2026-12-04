@@ -1,0 +1,31 @@
+{
+  "module": { "app": "frpc", "category": "NetworkTunnel", "displayName": "frp Client" },
+  "versionProbe": {
+    "command": "frpc",
+    "arguments": ["-v"],
+    "regex": "([\\d\\.]+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "frpc" },
+      "binLayout": ["{root}/frpc.exe"],
+      "startTemplate": "run",
+      "ports": [],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "frpc", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/frpc"],
+      "startTemplate": "run",
+      "ports": [],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "frpc" },
+      "binLayout": ["{root}/frpc"],
+      "startTemplate": "run",
+      "ports": [],
+      "stopMode": "graceful"
+    }
+  }
+}

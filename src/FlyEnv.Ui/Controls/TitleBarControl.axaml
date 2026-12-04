@@ -1,0 +1,79 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FlyEnv.Ui"
+             x:Class="FlyEnv.Ui.Controls.TitleBarControl">
+  <!--
+    自定义标题栏（46px）：左「品牌 + 当前页标题」，右「最小化 / 最大化 / 关闭」。
+    窗口无系统边框（SystemDecorations=None），故整条都是拖动区；双击切换最大化。
+    窗口控制按钮不参与拖动（handler 里按祖先 Button 判定，见 code-behind）。
+  -->
+  <UserControl.Styles>
+    <Style Selector="Button.win">
+      <Setter Property="Width" Value="36" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Button.win:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Brush.HoverBackground}" />
+    </Style>
+
+    <Style Selector="Button.win PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+    </Style>
+
+    <!-- 关闭键：hover 才转红底白字（常驻红色会让标题栏显得危险） -->
+    <Style Selector="Button.win.close:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Brush.Danger}" />
+    </Style>
+
+    <Style Selector="Button.win.close:pointerover PathIcon">
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Height="46" Background="{DynamicResource Brush.SidebarBackground}"
+          BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border}"
+          PointerPressed="OnDragPressed">
+    <Grid ColumnDefinitions="Auto,*,Auto" Margin="14,0,8,0">
+
+      <!-- 品牌 + 当前页标题 -->
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Border Width="22" Height="22" CornerRadius="7" Background="{DynamicResource Brush.AccentSoft}">
+          <PathIcon Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Foreground="{DynamicResource Brush.Accent}"
+                    Data="M13 2L3 14H11L10 22L21 9H13L13 2Z" />
+        </Border>
+
+        <TextBlock x:Name="BrandText" Text="FlyEnv" FontSize="13" FontWeight="SemiBold"
+                   VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextPrimary}" />
+
+        <Border Width="1" Height="13" Margin="7,0" VerticalAlignment="Center"
+                Background="{DynamicResource Brush.Border}" />
+
+        <TextBlock x:Name="PageTitle" Classes="caption" VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" MaxWidth="380" />
+      </StackPanel>
+
+      <!-- 窗口控制 -->
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+        <Button Classes="win" Click="OnMinimize" ToolTip.Tip="{x:Static ui:UiStrings.TitleBarMinimize}">
+          <PathIcon Width="12" Height="12" Data="M5 12H19V13.4H5V12Z" />
+        </Button>
+        <Button Classes="win" Click="OnToggleMaximize" ToolTip.Tip="{x:Static ui:UiStrings.TitleBarMaximize}">
+          <PathIcon Width="12" Height="12" Data="M5 5H19V19H5V5ZM6.6 6.6V17.4H17.4V6.6H6.6Z" />
+        </Button>
+        <Button Classes="win close" Click="OnClose" ToolTip.Tip="{x:Static ui:UiStrings.TitleBarClose}">
+          <PathIcon Width="12" Height="12"
+                    Data="M6.4 5L12 10.6L17.6 5L19 6.4L13.4 12L19 17.6L17.6 19L12 13.4L6.4 19L5 17.6L10.6 12L5 6.4L6.4 5Z" />
+        </Button>
+      </StackPanel>
+    </Grid>
+  </Border>
+</UserControl>

@@ -1,0 +1,31 @@
+{
+  "module": { "app": "meilisearch", "category": "SearchEngine", "displayName": "MeiliSearch" },
+  "versionProbe": {
+    "command": "meilisearch",
+    "arguments": ["--version"],
+    "regex": "v(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "meilisearch" },
+      "binLayout": ["{root}/meilisearch.exe"],
+      "startTemplate": "run",
+      "ports": [7700],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "meilisearch", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/meilisearch"],
+      "startTemplate": "run",
+      "ports": [7700],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "meilisearch" },
+      "binLayout": ["{root}/meilisearch"],
+      "startTemplate": "run",
+      "ports": [7700],
+      "stopMode": "graceful"
+    }
+  }
+}

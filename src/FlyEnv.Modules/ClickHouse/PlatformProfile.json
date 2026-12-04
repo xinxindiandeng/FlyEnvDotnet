@@ -1,0 +1,31 @@
+{
+  "module": { "app": "clickhouse", "category": "DataBaseServer", "displayName": "ClickHouse" },
+  "versionProbe": {
+    "command": "clickhouse",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "clickhouse" },
+      "binLayout": ["{root}/clickhouse.exe"],
+      "startTemplate": "run",
+      "ports": [8123, 9000],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "clickhouse", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/clickhouse"],
+      "startTemplate": "run",
+      "ports": [8123, 9000],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "clickhouse" },
+      "binLayout": ["{root}/clickhouse"],
+      "startTemplate": "run",
+      "ports": [8123, 9000],
+      "stopMode": "graceful"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "module": { "app": "podman", "category": "ContainerRuntime", "displayName": "Podman" },
+  "versionProbe": {
+    "command": "podman",
+    "arguments": ["--version"],
+    "regex": "version\\s+([\\d\\.]+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "podman" },
+      "binLayout": ["{root}/podman.exe"],
+      "startTemplate": "run",
+      "ports": [],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "podman", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/podman"],
+      "startTemplate": "run",
+      "ports": [],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "podman" },
+      "binLayout": ["{root}/podman"],
+      "startTemplate": "run",
+      "ports": [],
+      "stopMode": "graceful"
+    }
+  }
+}

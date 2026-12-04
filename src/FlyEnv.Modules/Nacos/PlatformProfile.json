@@ -1,0 +1,31 @@
+{
+  "module": { "app": "nacos", "category": "ServiceGovernance", "displayName": "Nacos" },
+  "versionProbe": {
+    "command": "nacos-server",
+    "arguments": ["-h"],
+    "regex": "Nacos\\s+(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "nacos" },
+      "binLayout": ["{root}/bin/startup.cmd"],
+      "startTemplate": "run",
+      "ports": [8848],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "nacos", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/startup.sh"],
+      "startTemplate": "run",
+      "ports": [8848],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "nacos" },
+      "binLayout": ["{root}/bin/startup.sh"],
+      "startTemplate": "run",
+      "ports": [8848],
+      "stopMode": "graceful"
+    }
+  }
+}

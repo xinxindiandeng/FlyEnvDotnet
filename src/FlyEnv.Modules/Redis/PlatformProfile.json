@@ -1,0 +1,31 @@
+{
+  "module": { "app": "redis", "category": "CacheAndQueue", "displayName": "Redis" },
+  "versionProbe": {
+    "command": "redis-server",
+    "arguments": ["-v"],
+    "regex": "[=\\s](\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "redis" },
+      "binLayout": ["{root}/redis-server.exe"],
+      "startTemplate": "run",
+      "ports": [6379],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "redis", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/redis-server"],
+      "startTemplate": "run",
+      "ports": [6379],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "redis" },
+      "binLayout": ["{root}/bin/redis-server"],
+      "startTemplate": "run",
+      "ports": [6379],
+      "stopMode": "graceful"
+    }
+  }
+}

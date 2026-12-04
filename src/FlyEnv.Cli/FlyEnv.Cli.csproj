@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FlyEnv.Cli：命令行宿主（开发文档 X6）。
+    子命令：flyenv pkg list|fetch|install|remove|source|reconcile|service start|stop|status|switch。
+    复用 PackageComposition 装配（与桌面宿主同一套包管理 + 生命周期能力，P12 复用）。
+    不引用 UI/Hosts；Core/Infrastructure/Application/Modules + 日志。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <RootNamespace>FlyEnv.Cli</RootNamespace>
+    <AssemblyName>flyenv</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- X7 红线分析器：CLI 同样强制 P10 结构化并发 -->
+    <ProjectReference Include="..\FlyEnv.SourceGenerators\FlyEnv.SourceGenerators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FlyEnv.Core\FlyEnv.Core.csproj" />
+    <ProjectReference Include="..\FlyEnv.Infrastructure\FlyEnv.Infrastructure.csproj" />
+    <ProjectReference Include="..\FlyEnv.Application\FlyEnv.Application.csproj" />
+    <!-- Modules：I5 环境贡献静态表（ModuleEnvironmentContributions.All），A3 启停渲染 PATH 用 -->
+    <ProjectReference Include="..\FlyEnv.Modules\FlyEnv.Modules.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="Serilog.Sinks.Console" />
+  </ItemGroup>
+</Project>

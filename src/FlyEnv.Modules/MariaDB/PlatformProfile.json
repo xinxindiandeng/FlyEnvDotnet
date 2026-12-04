@@ -1,0 +1,31 @@
+{
+  "module": { "app": "mariadb", "category": "DataBaseServer", "displayName": "MariaDB" },
+  "versionProbe": {
+    "command": "mariadbd",
+    "arguments": ["-V"],
+    "regex": "Ver\\s+(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "mariadb" },
+      "binLayout": ["{root}/bin/mariadbd.exe"],
+      "startTemplate": "run",
+      "ports": [3306],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "mariadb", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/mariadbd"],
+      "startTemplate": "run",
+      "ports": [3306],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "mariadb" },
+      "binLayout": ["{root}/bin/mariadbd"],
+      "startTemplate": "run",
+      "ports": [3306],
+      "stopMode": "graceful"
+    }
+  }
+}

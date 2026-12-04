@@ -1,0 +1,28 @@
+{
+  "module": { "app": "numa", "category": "DnsServer", "displayName": "Numa" },
+  "versionProbe": {
+    "command": "numa",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "numa" },
+      "binLayout": ["{root}/numa.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "numa", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/numa"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "numa" },
+      "binLayout": ["{root}/numa"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

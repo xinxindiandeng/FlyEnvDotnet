@@ -1,0 +1,45 @@
+## .NET / FlyEnv 工程忽略规则
+bin/
+obj/
+*.user
+.vs/
+.idea/
+# 发布产物
+publish/
+artifacts/
+# RID 特定缓存
+*/bin/*/publish/
+
+## 构建与测试产物
+TestResults/
+coverage/
+*.coverage
+*.trx
+
+## 运行态数据
+# 默认 logs/downloads/modules/runtime/shims 都在运行目录（RunPath），不进源码库
+*.log
+*.db-shm
+*.db-wal
+*.part
+*.tmp
+helper.token
+
+## 本地开发数据（不属于项目交付物）
+# out/：全流程/截图/冒烟的运行产物与报告（工具可重新生成）
+out/
+# demo/：本地克隆的上游 FlyEnv 参考副本，自带 .git，绝不能作为源码提交
+demo/
+# WorkBuddy 本地会话数据与配置
+.workbuddy-ai/
+.workbuddy/
+.screenshots/
+
+## 本地配置覆盖（含敏感）
+appsettings.local.json
+secrets.json
+*.local.json
+
+## 操作系统杂项
+.DS_Store
+Thumbs.db

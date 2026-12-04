@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FlyEnv.Application.Tests：A 层契约测试（快照中心 CAS / 事件总线投递与背压）。
+    中央包管理：版本见 Directory.Packages.props，禁止写 Version。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>FlyEnv.Application.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FlyEnv.Core\FlyEnv.Core.csproj" />
+    <ProjectReference Include="..\..\src\FlyEnv.Infrastructure\FlyEnv.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\FlyEnv.Application\FlyEnv.Application.csproj" />
+    <!-- Modules：I5 环境贡献静态表（ModuleEnvironmentContributions.All）测试用 -->
+    <ProjectReference Include="..\..\src\FlyEnv.Modules\FlyEnv.Modules.csproj" />
+    <!-- 回声夹具：终端会话端到端用例需要一个"读 stdin 再回应"的确定性子进程。
+         ReferenceOutputAssembly=false → 不引用夹具代码；OutputItemType=Content → 复制其 dll（apphost 依赖）。 -->
+    <ProjectReference Include="..\FlyEnv.EchoFixture\FlyEnv.EchoFixture.csproj"
+                      ReferenceOutputAssembly="false"
+                      OutputItemType="Content"
+                      CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="Serilog" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="FluentAssertions" />
+  </ItemGroup>
+</Project>

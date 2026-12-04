@@ -1,0 +1,31 @@
+{
+  "module": { "app": "caddy", "category": "WebServer", "displayName": "Caddy" },
+  "versionProbe": {
+    "command": "caddy",
+    "arguments": ["version"],
+    "regex": "v(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "caddy" },
+      "binLayout": ["{root}/caddy.exe"],
+      "startTemplate": "run",
+      "ports": [80, 443],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "caddy", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/caddy"],
+      "startTemplate": "run",
+      "ports": [80, 443],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "caddy" },
+      "binLayout": ["{root}/caddy"],
+      "startTemplate": "run",
+      "ports": [80, 443],
+      "stopMode": "graceful"
+    }
+  }
+}

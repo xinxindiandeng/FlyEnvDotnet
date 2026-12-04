@@ -1,0 +1,153 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ae="clr-namespace:AvaloniaEdit;assembly=AvaloniaEdit"
+             xmlns:ui="using:FlyEnv.Ui"
+             x:Class="FlyEnv.Ui.Views.CustomerModuleView">
+  <!-- 自定义模块页：执行项 / 配置 / 日志 三页签（对齐 demo CustomerModule/Index.vue）。 -->
+  <TabControl Margin="20,16,20,20">
+    <!-- 执行项 -->
+    <TabItem Header="{x:Static ui:UiStrings.CustomerTabItems}">
+      <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="{Binding Title}" Classes="page-title" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding Subtitle}" VerticalAlignment="Center" FontSize="11"
+                     Foreground="{DynamicResource Brush.TextSecondary}" />
+          <!-- 降级入口：UAC 被策略禁用/标准用户无法单次提权时，改为「整体以管理员重启」。
+               已是管理员或平台不支持时自动隐藏（不给无效按钮）。 -->
+          <Button Content="{x:Static ui:UiStrings.CustomerSudoRestart}"
+                  Command="{Binding RestartElevatedCommand}"
+                  IsVisible="{Binding CanRestartElevated}"
+                  ToolTip.Tip="{x:Static ui:UiStrings.CustomerSudoRestartTip}"
+                  Margin="4,0,0,0" />
+        </StackPanel>
+
+        <TextBlock Grid.Row="1" Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding Status}"
+                   FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" />
+
+        <ScrollViewer Grid.Row="2" Margin="0,8,0,0">
+          <ItemsControl ItemsSource="{Binding Items}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border}"
+                        Padding="4,6">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <!-- 需要管理员的执行项：三态文案（已提权 / 执行时弹 UAC / 平台不支持）。
+                             修复前这里没有任何标记，用户只能靠命令失败去猜。 -->
+                        <Border IsVisible="{Binding IsSudo}" CornerRadius="4" Padding="6,2"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource Brush.BadgeWarningBackground}">
+                          <TextBlock Text="{Binding SudoText}" FontSize="11"
+                                     Foreground="{DynamicResource Brush.BadgeWarningText}" />
+                        </Border>
+                        <TextBlock Text="{Binding Status}" FontSize="11" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource Brush.TextSecondary}" />
+                      </StackPanel>
+                      <TextBlock Text="{Binding Comment}" FontSize="11" TextWrapping="Wrap"
+                                 IsVisible="{Binding HasComment}"
+                                 Foreground="{DynamicResource Brush.TextSecondary}" />
+                      <TextBlock Text="{Binding CommandText}" Classes="code" FontSize="11"
+                                 TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                VerticalAlignment="Center">
+                      <Button Content="{x:Static ui:UiStrings.CustomerBtnRun}"
+                              Command="{Binding RunCommand}"
+                              IsVisible="{Binding CanRun}"
+                              IsEnabled="{Binding !IsBusy}" />
+                      <!-- 终端：交互式执行（进程不退出、可继续输入；对齐 demo XTermExecDialog） -->
+                      <Button Content="{x:Static ui:UiStrings.CustomerBtnTerminal}"
+                              Command="{Binding $parent[ItemsControl].DataContext.OpenTerminalCommand}"
+                              CommandParameter="{Binding}"
+                              IsVisible="{Binding $parent[ItemsControl].DataContext.HasTerminal}" />
+                      <Button Content="{x:Static ui:UiStrings.BtnStart}"
+                              Command="{Binding StartCommand}"
+                              IsVisible="{Binding IsService}"
+                              IsEnabled="{Binding !IsRunning}" />
+                      <Button Content="{x:Static ui:UiStrings.BtnStop}"
+                              Command="{Binding StopCommand}"
+                              IsVisible="{Binding IsRunning}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+
+        <TextBox Grid.Row="3" Classes="code" IsReadOnly="True" AcceptsReturn="True"
+                 TextWrapping="Wrap" MinHeight="120" MaxHeight="220" Margin="0,8,0,0"
+                 Watermark="{x:Static ui:UiStrings.CustomerEmpty}"
+                 Text="{Binding ExecOutput}" />
+      </Grid>
+    </TabItem>
+
+    <!-- 配置（E-1：可编辑；保存按原编码/行尾原子写回，改动前自动留 .bak） -->
+    <TabItem Header="{x:Static ui:UiStrings.TabConfig}">
+      <Grid RowDefinitions="Auto,Auto,Auto,*">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="{x:Static ui:UiStrings.TabConfig}" VerticalAlignment="Center" />
+          <ComboBox Width="220" ItemsSource="{Binding ConfigPaths}"
+                    SelectedItem="{Binding SelectedConfig, Mode=TwoWay}"
+                    DisplayMemberBinding="{Binding Display}" />
+          <Button Content="{x:Static ui:UiStrings.BtnLoadConfig}" Command="{Binding LoadConfigCommand}" />
+          <Button Content="{x:Static ui:UiStrings.BtnSaveConfig}" Command="{Binding SaveConfigCommand}" />
+          <Button Content="{x:Static ui:UiStrings.BtnRevert}" Command="{Binding RevertConfigCommand}" />
+          <TextBlock Text="{Binding ConfigInfo}" VerticalAlignment="Center" FontSize="11"
+                     Foreground="{DynamicResource Brush.TextSecondary}" />
+          <TextBlock Text="●" VerticalAlignment="Center" FontSize="12"
+                     IsVisible="{Binding IsConfigDirty}"
+                     ToolTip.Tip="{x:Static ui:UiStrings.CustomerUnsaved}"
+                     Foreground="{DynamicResource Brush.Warning}" />
+        </StackPanel>
+
+        <!-- 不可保存原因（超大 / 非 UTF-8）：读取阶段即确定，不等保存才失败 -->
+        <TextBlock Grid.Row="1" Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding ConfigWarning}"
+                   FontSize="11" IsVisible="{Binding ConfigWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   Foreground="{DynamicResource Brush.Warning}" />
+
+        <TextBlock Grid.Row="2" Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding Status}"
+                   FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" />
+
+        <Border Grid.Row="3" Margin="0,8,0,0" BorderThickness="1"
+                BorderBrush="{DynamicResource Brush.Border}" CornerRadius="6">
+          <ae:TextEditor x:Name="ConfigEditor" MinHeight="260"
+                         FontFamily="{DynamicResource CodeFontFamily}"
+                         FontSize="{DynamicResource CodeFontSize}"
+                         IsReadOnly="{Binding !IsConfigEditable}"
+                         ShowLineNumbers="True" WordWrap="False"
+                         HorizontalScrollBarVisibility="Auto"
+                         VerticalScrollBarVisibility="Auto"
+                         />
+        </Border>
+      </Grid>
+    </TabItem>
+
+    <!-- 日志（E-1：只读编辑器，带行号与选中复制，替代原只读 TextBox） -->
+    <TabItem Header="{x:Static ui:UiStrings.TabLog}">
+      <Grid RowDefinitions="Auto,*">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="{x:Static ui:UiStrings.TabLog}" VerticalAlignment="Center" />
+          <ComboBox Width="220" ItemsSource="{Binding LogPaths}"
+                    SelectedItem="{Binding SelectedLog, Mode=TwoWay}"
+                    DisplayMemberBinding="{Binding Display}" />
+          <Button Content="{x:Static ui:UiStrings.BtnLoadLogs}" Command="{Binding LoadLogCommand}" />
+        </StackPanel>
+
+        <Border Grid.Row="1" Margin="0,8,0,0" BorderThickness="1"
+                BorderBrush="{DynamicResource Brush.Border}" CornerRadius="6">
+          <ae:TextEditor x:Name="LogEditor" MinHeight="260" IsReadOnly="True"
+                         FontFamily="{DynamicResource CodeFontFamily}"
+                         FontSize="{DynamicResource CodeFontSize}"
+                         ShowLineNumbers="True" WordWrap="False"
+                         HorizontalScrollBarVisibility="Auto"
+                         VerticalScrollBarVisibility="Auto"
+                         />
+        </Border>
+      </Grid>
+    </TabItem>
+  </TabControl>
+</UserControl>

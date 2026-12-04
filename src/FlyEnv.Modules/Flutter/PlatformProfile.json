@@ -1,0 +1,28 @@
+{
+  "module": { "app": "flutter", "category": "Language", "displayName": "Flutter" },
+  "versionProbe": {
+    "command": "flutter",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "flutter" },
+      "binLayout": ["{root}/bin/flutter.bat"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "flutter", "libcVariants": ["glibc"] },
+      "binLayout": ["{root}/bin/flutter"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "flutter" },
+      "binLayout": ["{root}/bin/flutter"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

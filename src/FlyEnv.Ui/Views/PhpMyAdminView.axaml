@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FlyEnv.Ui"
+             x:Class="FlyEnv.Ui.Views.PhpMyAdminView">
+  <!-- phpMyAdmin 一键建站（ext:phpmyadmin）：版本/根目录只读展示，域名与端口可改。 -->
+  <UserControl.Resources>
+    <ui:StringToIntConverter x:Key="StringToInt" />
+  </UserControl.Resources>
+
+  <StackPanel Spacing="8" Classes="page">
+    <TextBlock Text="{x:Static ui:UiStrings.PmaHeader}" Classes="section-title" />
+
+    <!-- 已装版本 + 刷新 + 安装最新版 -->
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <TextBlock Text="{x:Static ui:UiStrings.PmaVersion}" VerticalAlignment="Center" />
+      <ComboBox Width="150" ItemsSource="{Binding InstalledVersions}"
+                SelectedItem="{Binding SelectedVersion, Mode=TwoWay}"
+                IsEnabled="{Binding HasInstalled}" />
+      <Button Content="{x:Static ui:UiStrings.BtnRefresh}" Command="{Binding RefreshCommand}"
+              IsEnabled="{Binding !IsBusy}" />
+      <Button Content="{x:Static ui:UiStrings.PmaBtnInstall}" Command="{Binding InstallCommand}"
+              IsEnabled="{Binding !IsBusy}" />
+    </StackPanel>
+
+    <!-- 建站参数：PHP 版本 / 域名 / 端口 / 建站 -->
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <TextBlock Text="{x:Static ui:UiStrings.PmaPhpVersion}" VerticalAlignment="Center" />
+      <ComboBox Width="130" ItemsSource="{Binding PhpVersions}"
+                SelectedItem="{Binding SelectedPhpVersion, Mode=TwoWay}" />
+      <TextBlock Text="{x:Static ui:UiStrings.PmaDomain}" VerticalAlignment="Center" />
+      <TextBox Width="180" Text="{Binding Domain, Mode=TwoWay}" />
+      <TextBlock Text="{x:Static ui:UiStrings.PmaPort}" VerticalAlignment="Center" />
+      <TextBox Width="70" Watermark="80"
+               Text="{Binding Port, Mode=TwoWay, Converter={StaticResource StringToInt}}" />
+      <Button Content="{x:Static ui:UiStrings.PmaBtnCreate}" Command="{Binding CreateSiteCommand}"
+              IsEnabled="{Binding !IsBusy}" />
+    </StackPanel>
+
+    <CheckBox Content="{x:Static ui:UiStrings.PmaSkipHosts}"
+              IsChecked="{Binding SkipHosts, Mode=TwoWay}" />
+    <TextBlock Text="{x:Static ui:UiStrings.PmaSkipHostsHint}"
+               Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" />
+
+    <!-- 根目录（已装版本的解压目录） -->
+    <TextBlock Text="{Binding RootLabel}" Opacity="0.75" TextWrapping="Wrap"
+               IsVisible="{Binding HasInstalled}" />
+
+    <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
+
+    <TextBlock Text="{x:Static ui:UiStrings.PmaHint}" Margin="0,6,0,0"
+               Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" />
+  </StackPanel>
+</UserControl>

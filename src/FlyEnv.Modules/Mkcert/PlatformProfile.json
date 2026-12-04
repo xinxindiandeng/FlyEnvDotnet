@@ -1,0 +1,28 @@
+{
+  "module": { "app": "mkcert", "category": "Console", "displayName": "MkCert" },
+  "versionProbe": {
+    "command": "mkcert",
+    "arguments": ["-version"],
+    "regex": "v(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "mkcert" },
+      "binLayout": ["{root}/mkcert.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "mkcert", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/mkcert"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "mkcert" },
+      "binLayout": ["{root}/mkcert"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

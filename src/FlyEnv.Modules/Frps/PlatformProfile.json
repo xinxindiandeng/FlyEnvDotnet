@@ -1,0 +1,31 @@
+{
+  "module": { "app": "frps", "category": "NetworkTunnel", "displayName": "frp Server" },
+  "versionProbe": {
+    "command": "frps",
+    "arguments": ["-v"],
+    "regex": "([\\d\\.]+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "frps" },
+      "binLayout": ["{root}/frps.exe"],
+      "startTemplate": "run",
+      "ports": [7000],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "frps", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/frps"],
+      "startTemplate": "run",
+      "ports": [7000],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "frps" },
+      "binLayout": ["{root}/frps"],
+      "startTemplate": "run",
+      "ports": [7000],
+      "stopMode": "graceful"
+    }
+  }
+}

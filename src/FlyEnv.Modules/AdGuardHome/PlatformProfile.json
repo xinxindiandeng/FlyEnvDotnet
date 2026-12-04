@@ -1,0 +1,31 @@
+{
+  "module": { "app": "adguardhome", "category": "DnsServer", "displayName": "AdGuardHome" },
+  "versionProbe": {
+    "command": "AdGuardHome",
+    "arguments": ["--version"],
+    "regex": "v(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "adguardhome" },
+      "binLayout": ["{root}/AdGuardHome.exe"],
+      "startTemplate": "run",
+      "ports": [53, 3000],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "adguardhome", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/AdGuardHome"],
+      "startTemplate": "run",
+      "ports": [53, 3000],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "adguardhome" },
+      "binLayout": ["{root}/AdGuardHome"],
+      "startTemplate": "run",
+      "ports": [53, 3000],
+      "stopMode": "graceful"
+    }
+  }
+}

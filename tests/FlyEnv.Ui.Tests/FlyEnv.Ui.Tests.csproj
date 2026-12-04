@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FlyEnv.Ui.Tests：X4 服务管理页 VM 单测（无显示环境，VM 无 Avalonia 依赖）。
+    中央包管理：版本见 Directory.Packages.props，禁止写 Version。
+    注意：被测 FlyEnv.Ui 引用 Avalonia（IsAotCompatible=false），本工程须保持一致。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>false</IsAotCompatible>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>FlyEnv.Ui.Tests</RootNamespace>
+    <!-- 关闭隐式全局 using：本工程所有源文件已显式声明 using，关闭后避免 SDK 生成
+         GlobalUsings.g.cs（在受限构建环境下该写入偶发被拒，见 Task 9 构建阻塞排查）。 -->
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FlyEnv.Core\FlyEnv.Core.csproj" />
+    <ProjectReference Include="..\..\src\FlyEnv.Application\FlyEnv.Application.csproj" />
+    <ProjectReference Include="..\..\src\FlyEnv.Ui\FlyEnv.Ui.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="FluentAssertions" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 测试集合禁并行（P1-5 同源）：StringCatalog 是进程级全局注册表，语言包加载
+         （LanguagePacks.LoadAll 逐 key 注册）与并行集合的 Get 存在竞态窗口——
+         语言包扩到 8 个后窗口放大，偶发「key 直出/回退中文」红灯。集合串行后消除。 -->
+    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 替代被关闭的隐式全局 using（仅框架命名空间；业务 using 由各文件显式声明）。 -->
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.Linq" />
+    <Using Include="System.Threading" />
+    <Using Include="System.Threading.Tasks" />
+    <Using Include="Xunit" />
+    <Using Include="FluentAssertions" />
+  </ItemGroup>
+</Project>

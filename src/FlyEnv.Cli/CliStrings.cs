@@ -1,0 +1,234 @@
+using FlyEnv.Core.Localization;
+
+namespace FlyEnv.Cli;
+
+/// <summary>
+/// CLI 文本与命令字典（集中维护，避免散落硬编码，编程规范：单一事实源/可维护）。
+/// 命令名/选项/别名表为协议与结构值（保持 const，供 switch case 标签与解析表使用）；
+/// 提示文案为本地化文本（经 Core StringCatalog 取用，i18n 就绪：新增语言仅需追加 Register）。
+/// </summary>
+internal static class CliStrings
+{
+    static CliStrings()
+    {
+        StringCatalog.Register("cli.usage.title", "FlyEnv 命令行用法：");
+        StringCatalog.Register("cli.msg.noPackages", "（无已登记包）");
+        StringCatalog.Register("cli.msg.listHeader", "已登记包（{0}）：");
+        StringCatalog.Register("cli.msg.registeredSources", "已注册源（{0}）：");
+        StringCatalog.Register("cli.msg.fetchHeader", "模块 {0} 在线版本（{1}）：");
+        StringCatalog.Register("cli.msg.installing", "安装 {0} {1} ...");
+        StringCatalog.Register("cli.msg.installDone", "安装完成，解压目录：{0}");
+        StringCatalog.Register("cli.msg.removed", "已移除 {0}（索引条目清除；磁盘文件需手动清理）。");
+        StringCatalog.Register("cli.msg.fetchUsage", "用法：flyenv pkg fetch <module>");
+        StringCatalog.Register("cli.msg.installUsage", "用法：flyenv pkg install <module> <version>");
+        StringCatalog.Register("cli.msg.removeUsage", "用法：flyenv pkg remove <module> <version>");
+        StringCatalog.Register("cli.msg.versionNotFound", "未找到模块 {0} 的版本 {1}（远端可能无该版本）。");
+        StringCatalog.Register("cli.msg.installFailed", "安装失败：{0}");
+        StringCatalog.Register("cli.msg.unknownSub", "未知子命令：{0}");
+        StringCatalog.Register("cli.msg.sourceFormat", "  {0,-20} 类型={1}");
+        StringCatalog.Register("cli.msg.listFormat", "  {0,-28} [{1}]  {2}");
+        StringCatalog.Register("cli.msg.fetchFormat", "  {0,-12} 源={1,-16} {2}");
+        StringCatalog.Register("cli.msg.progressPercent", "\r  下载 {0}%");
+        StringCatalog.Register("cli.msg.progressError", "  下载错误：{0}");
+        StringCatalog.Register("cli.msg.progressDone", "  完成：{0}/{1} 字节");
+        StringCatalog.Register("cli.msg.reconcileDone", "对账完成：补登 {0}，移除 {1}");
+        StringCatalog.Register("cli.msg.reconcileNoop", "对账完成：无差异");
+        // service 分组（A3 生命周期）
+        StringCatalog.Register("cli.msg.serviceStartUsage", "用法：flyenv service start <module> <version>");
+        StringCatalog.Register("cli.msg.serviceStopUsage", "用法：flyenv service stop <module>");
+        StringCatalog.Register("cli.msg.serviceStarted", "{0} {1} 已启动（pid={2}）");
+        StringCatalog.Register("cli.msg.serviceStopped", "{0} 已停止");
+        StringCatalog.Register("cli.msg.serviceRunning", "{0} 运行中（版本 {1}，pid={2}）");
+        StringCatalog.Register("cli.msg.serviceNotRunning", "{0} 未运行");
+        StringCatalog.Register("cli.msg.serviceFailed", "{0}：{1}");
+        StringCatalog.Register("cli.msg.serviceSwitchUsage", "用法：flyenv service switch <module> <version>");
+        StringCatalog.Register("cli.msg.serviceSwitched", "{0} 已切换到 {1}（pid={2}）");
+        // site 分组（A15 站点全流程）
+        StringCatalog.Register("cli.msg.siteCreateUsage", "用法：flyenv site create <domain> [--root dir] [--port n] [--php 版本] [--ssl] [--alias a1,a2] [--skip-hosts]");
+        StringCatalog.Register("cli.msg.siteDeleteUsage", "用法：flyenv site delete <domain>");
+        // 不写「hosts 已写入」：--skip-hosts 时不写，笼统承诺会变成假消息。
+        StringCatalog.Register("cli.msg.siteCreated", "站点 {0} 已创建 → {1}（conf 已写入，nginx 已 reload）");
+        StringCatalog.Register("cli.msg.siteUpdateUsage", "用法：flyenv site update <domain> [--name 新域名] [--port n] [--root dir] [--type static|php|node] [--php 版本] [--alias a1,a2] [--skip-hosts]");
+        StringCatalog.Register("cli.msg.siteUpdated", "站点 {0} 已更新（端口 {1}，conf 已重渲染并 reload）");
+        StringCatalog.Register("cli.msg.siteRenamed", "站点 {0} 已改名为 {1}（端口 {2}；旧 conf/hosts 行/证书已清理）");
+        StringCatalog.Register("cli.msg.siteDeleted", "站点 {0} 已删除（hosts/conf 已还原）");
+        StringCatalog.Register("cli.msg.siteFailed", "站点 {0}：{1}");
+        StringCatalog.Register("cli.msg.siteListFormat", "  {0,-24} :{1,-6} {2}");
+        StringCatalog.Register("cli.msg.tunnelUsage", "用法：flyenv site tunnel <domain> | flyenv site tunnel-stop <domain>");
+        StringCatalog.Register("cli.msg.tunnelStarted", "站点 {0} 隧道已启动（cloudflared 托管）");
+        StringCatalog.Register("cli.msg.tunnelStopped", "站点 {0} 隧道已停止");
+        // paths 分组（目录清单：只读；把"哪里会写盘、哪些可以清"摆到用户面前）
+        StringCatalog.Register("cli.msg.pathsRunpath", "运行目录：{0}");
+        StringCatalog.Register("cli.msg.pathsDownloads", "下载目录：{0}（{1}）");
+        StringCatalog.Register("cli.msg.pathsOriginDefault", "默认：运行目录下的 downloads");
+        StringCatalog.Register("cli.msg.pathsOriginSettings", "来自 settings.json 的 downloadsDir");
+        StringCatalog.Register("cli.msg.pathsOriginEnvironment", "来自环境变量 FLYENV_DOWNLOADS");
+        StringCatalog.Register("cli.msg.pathsOriginCommandLine", "来自命令行 --downloads");
+        StringCatalog.Register("cli.msg.pathsHeader", "  {0,-22} {1,-8} {2,7} {3,11}  {4}");
+        StringCatalog.Register("cli.msg.pathsRow", "  {0,-22} {1,-8} {2,7} {3,11}  {4}");
+        StringCatalog.Register("cli.msg.pathsPresent", "存在");
+        StringCatalog.Register("cli.msg.pathsAbsent", "不存在");
+        StringCatalog.Register("cli.msg.pathsPartLeft", "下载残片（.part）{0} 个：可安全删除（中断下载留下的）");
+        StringCatalog.Register("cli.msg.pathsNonAscii", "警告：运行目录含非 ASCII 字符，MySQL 在该目录下无法启动（规范 FLY1601），建议换纯英文目录");
+        StringCatalog.Register("cli.msg.pathsHint", "只读命令：不删除任何文件。要清理请按最后一列判断后手动删除子目录（清完可重装/重新下载）。");
+    }
+
+    /// <summary>顶层命令分组名。</summary>
+    public const string GroupPkg = "pkg";
+    /// <summary>service 分组（A3 生命周期仲裁）。</summary>
+    public const string GroupSvc = "service";
+    /// <summary>site 分组（A15 站点全流程）。</summary>
+    public const string GroupSite = "site";
+    /// <summary>paths 分组（目录清单：只读，不删任何文件）。</summary>
+    public const string GroupPaths = "paths";
+
+    /// <summary>分组别名（规范名 → 别名集合）。</summary>
+    public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> GroupAliases = new Dictionary<string, IReadOnlyList<string>>
+    {
+        [GroupPkg] = ["p"],
+        [GroupSvc] = ["svc"],
+        [GroupSite] = [], // 不设短别名：s 与 pkg source 子命令别名冲突
+        [GroupPaths] = ["dirs", "dir"],
+    };
+
+    /// <summary>子命令规范名。</summary>
+    public const string CmdList = "list";
+    public const string CmdFetch = "fetch";
+    public const string CmdInstall = "install";
+    public const string CmdRemove = "remove";
+    public const string CmdSource = "source";
+    public const string CmdReconcile = "reconcile";
+    /// <summary>service 子命令。</summary>
+    public const string CmdStart = "start";
+    public const string CmdStop = "stop";
+    public const string CmdStatus = "status";
+    public const string CmdSwitch = "switch";
+    /// <summary>site 子命令。</summary>
+    public const string CmdCreate = "create";
+    public const string CmdDelete = "delete";
+    /// <summary>site 子命令：修改（改端口/域名/根目录/PHP 版本）。</summary>
+    public const string CmdUpdate = "update";
+    /// <summary>site 子命令：启动隧道（P4 结转）。</summary>
+    public const string CmdTunnel = "tunnel";
+    /// <summary>site 子命令：停止隧道。</summary>
+    public const string CmdTunnelStop = "tunnel-stop";
+
+    /// <summary>子命令别名表（规范名 → 别名集合）。</summary>
+    public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> CommandAliases = new Dictionary<string, IReadOnlyList<string>>
+    {
+        [CmdList] = ["ls", "l"],
+        [CmdFetch] = ["f"],
+        [CmdInstall] = ["i"],
+        [CmdRemove] = ["rm", "r"],
+        [CmdSource] = ["src", "s"],
+        [CmdReconcile] = ["rc"],
+        [CmdStart] = [],
+        [CmdStop] = [],
+        [CmdStatus] = ["st"],
+        [CmdSwitch] = ["sw"],
+        [CmdCreate] = ["mk"],
+        [CmdDelete] = ["del"],
+        [CmdUpdate] = ["up"],
+        [CmdTunnel] = ["tn"],
+        [CmdTunnelStop] = ["tn-stop"],
+    };
+
+    /// <summary>运行目录选项（长/短）。</summary>
+    public const string OptRunPath = "--runpath";
+    public const string OptRunPathShort = "-r";
+
+    /// <summary>下载目录选项（与 FLYENV_DOWNLOADS / settings.json 等价）。</summary>
+    public const string OptDownloads = "--downloads";
+
+    /// <summary>用法标题。</summary>
+    public static string UsageTitle => StringCatalog.Get("cli.usage.title");
+
+    /// <summary>构建用法行（引用命令常量，避免重复硬编码）。</summary>
+    /// <returns>用法行列表。</returns>
+    public static IReadOnlyList<string> UsageLines() => new[]
+    {
+        $"  flyenv {GroupPkg} {CmdList}                      列出已登记包",
+        $"  flyenv {GroupPkg} {CmdFetch} <module>            查询在线版本",
+        $"  flyenv {GroupPkg} {CmdInstall} <module> <ver>    下载并安装",
+        $"  flyenv {GroupPkg} {CmdRemove} <module> <ver>     移除已登记包",
+        $"  flyenv {GroupPkg} {CmdSource}                    列出已注册源",
+        $"  flyenv {GroupPkg} {CmdReconcile}                 对账 modules 目录与索引",
+        $"  flyenv {GroupSvc} {CmdStart} <module> <ver>      启动服务",
+        $"  flyenv {GroupSvc} {CmdStop} <module>             停止服务",
+        $"  flyenv {GroupSvc} {CmdStatus} [<module>]         查询服务状态",
+        $"  flyenv {GroupSvc} {CmdSwitch} <module> <ver>     切换运行版本",
+        $"  flyenv {GroupSite} {CmdCreate} <domain> --root <dir> [--port n] [--ssl] [--tunnel] [--alias a1,a2]  创建站点",
+        $"  flyenv {GroupSite} {CmdUpdate} <domain> [--name 新域名] [--port n] [--root <dir>] [--type t] [--php v]  修改站点",
+        $"  flyenv {GroupSite} {CmdDelete} <domain>          删除站点（hosts/conf 还原）",
+        $"  flyenv {GroupSite} {CmdList}                     列出全部站点",
+        $"  flyenv {GroupSite} {CmdTunnel} <domain>          启动 Cloudflare Tunnel",
+        $"  flyenv {GroupSite} {CmdTunnelStop} <domain>      停止站点隧道",
+        $"  flyenv {GroupPaths}                             列出运行目录与各子目录（占用/可否清理）",
+        $"可选全局参数：{OptRunPathShort} <dir> / {OptRunPath} <dir> 覆盖运行目录；{OptDownloads} <dir> 指定下载目录",
+    };
+
+    /// <summary>提示文案（{n} 为 string.Format 占位符）。</summary>
+    public static string MsgNoPackages => StringCatalog.Get("cli.msg.noPackages");
+    public static string MsgListHeader => StringCatalog.Get("cli.msg.listHeader");
+    public static string MsgRegisteredSources => StringCatalog.Get("cli.msg.registeredSources");
+    public static string MsgFetchHeader => StringCatalog.Get("cli.msg.fetchHeader");
+    public static string MsgInstalling => StringCatalog.Get("cli.msg.installing");
+    public static string MsgInstallDone => StringCatalog.Get("cli.msg.installDone");
+    public static string MsgRemoved => StringCatalog.Get("cli.msg.removed");
+    public static string MsgFetchUsage => StringCatalog.Get("cli.msg.fetchUsage");
+    public static string MsgInstallUsage => StringCatalog.Get("cli.msg.installUsage");
+    public static string MsgRemoveUsage => StringCatalog.Get("cli.msg.removeUsage");
+    public static string MsgVersionNotFound => StringCatalog.Get("cli.msg.versionNotFound");
+    public static string MsgInstallFailed => StringCatalog.Get("cli.msg.installFailed");
+    public static string MsgUnknownSub => StringCatalog.Get("cli.msg.unknownSub");
+    public static string MsgSourceFormat => StringCatalog.Get("cli.msg.sourceFormat");
+    public static string MsgListFormat => StringCatalog.Get("cli.msg.listFormat");
+    public static string MsgFetchFormat => StringCatalog.Get("cli.msg.fetchFormat");
+
+    /// <summary>进度提示（供 ConsoleProgress 使用）。</summary>
+    public static string MsgProgressPercent => StringCatalog.Get("cli.msg.progressPercent");
+    public static string MsgProgressError => StringCatalog.Get("cli.msg.progressError");
+    public static string MsgProgressDone => StringCatalog.Get("cli.msg.progressDone");
+    public static string MsgReconcileDone => StringCatalog.Get("cli.msg.reconcileDone");
+    public static string MsgReconcileNoop => StringCatalog.Get("cli.msg.reconcileNoop");
+
+    /// <summary>service 分组文案。</summary>
+    public static string MsgServiceStartUsage => StringCatalog.Get("cli.msg.serviceStartUsage");
+    public static string MsgServiceStopUsage => StringCatalog.Get("cli.msg.serviceStopUsage");
+    public static string MsgServiceStarted => StringCatalog.Get("cli.msg.serviceStarted");
+    public static string MsgServiceStopped => StringCatalog.Get("cli.msg.serviceStopped");
+    public static string MsgServiceRunning => StringCatalog.Get("cli.msg.serviceRunning");
+    public static string MsgServiceNotRunning => StringCatalog.Get("cli.msg.serviceNotRunning");
+    public static string MsgServiceFailed => StringCatalog.Get("cli.msg.serviceFailed");
+    public static string MsgServiceSwitchUsage => StringCatalog.Get("cli.msg.serviceSwitchUsage");
+    public static string MsgServiceSwitched => StringCatalog.Get("cli.msg.serviceSwitched");
+
+    /// <summary>site 分组文案。</summary>
+    public static string MsgSiteCreateUsage => StringCatalog.Get("cli.msg.siteCreateUsage");
+    public static string MsgSiteDeleteUsage => StringCatalog.Get("cli.msg.siteDeleteUsage");
+    public static string MsgSiteCreated => StringCatalog.Get("cli.msg.siteCreated");
+    public static string MsgSiteUpdateUsage => StringCatalog.Get("cli.msg.siteUpdateUsage");
+    public static string MsgSiteUpdated => StringCatalog.Get("cli.msg.siteUpdated");
+    public static string MsgSiteRenamed => StringCatalog.Get("cli.msg.siteRenamed");
+    public static string MsgSiteDeleted => StringCatalog.Get("cli.msg.siteDeleted");
+    public static string MsgSiteFailed => StringCatalog.Get("cli.msg.siteFailed");
+    public static string MsgSiteListFormat => StringCatalog.Get("cli.msg.siteListFormat");
+    public static string MsgTunnelUsage => StringCatalog.Get("cli.msg.tunnelUsage");
+    public static string MsgTunnelStarted => StringCatalog.Get("cli.msg.tunnelStarted");
+    public static string MsgTunnelStopped => StringCatalog.Get("cli.msg.tunnelStopped");
+
+    /// <summary>paths 分组文案。</summary>
+    public static string MsgPathsRunpath => StringCatalog.Get("cli.msg.pathsRunpath");
+    public static string MsgPathsDownloads => StringCatalog.Get("cli.msg.pathsDownloads");
+    public static string MsgPathsOriginDefault => StringCatalog.Get("cli.msg.pathsOriginDefault");
+    public static string MsgPathsOriginSettings => StringCatalog.Get("cli.msg.pathsOriginSettings");
+    public static string MsgPathsOriginEnvironment => StringCatalog.Get("cli.msg.pathsOriginEnvironment");
+    public static string MsgPathsOriginCommandLine => StringCatalog.Get("cli.msg.pathsOriginCommandLine");
+    public static string MsgPathsHeader => StringCatalog.Get("cli.msg.pathsHeader");
+    public static string MsgPathsRow => StringCatalog.Get("cli.msg.pathsRow");
+    public static string MsgPathsPresent => StringCatalog.Get("cli.msg.pathsPresent");
+    public static string MsgPathsAbsent => StringCatalog.Get("cli.msg.pathsAbsent");
+    public static string MsgPathsPartLeft => StringCatalog.Get("cli.msg.pathsPartLeft");
+    public static string MsgPathsNonAscii => StringCatalog.Get("cli.msg.pathsNonAscii");
+    public static string MsgPathsHint => StringCatalog.Get("cli.msg.pathsHint");
+}

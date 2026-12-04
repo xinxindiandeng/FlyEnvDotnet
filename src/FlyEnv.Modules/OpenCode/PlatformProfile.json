@@ -1,0 +1,28 @@
+{
+  "module": { "app": "opencode", "category": "AiCoding", "displayName": "OpenCode" },
+  "versionProbe": {
+    "command": "opencode",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "opencode" },
+      "binLayout": ["{root}/opencode.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "opencode", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/opencode"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "opencode" },
+      "binLayout": ["{root}/opencode"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "module": { "app": "java", "category": "Language", "displayName": "Java" },
+  "versionProbe": {
+    "command": "java",
+    "arguments": ["-version"],
+    "regex": "\"(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "java" },
+      "binLayout": ["{root}/bin/java.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "java", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/java"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "java" },
+      "binLayout": ["{root}/Contents/Home/bin/java"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

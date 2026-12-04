@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="FlyEnv.Ui.Shell.MainShell">
+  <!--
+    主外壳（声明式四区域）：标题栏（跨两列） / 侧边栏 + 内容区 / 状态栏（跨两列）。
+    区域内容由 code-behind 依赖注入填充（依赖来自组合根），布局本身不再出现在代码里。
+    分隔线只画三条（标题栏下、侧边栏右、状态栏上），避免"每个区块都描边"的表格感。
+  -->
+  <Grid x:Name="Root" RowDefinitions="Auto,*,Auto" ColumnDefinitions="Auto,*"
+        Background="{DynamicResource Brush.WindowBackground}">
+
+    <ContentControl x:Name="TitleBarHost" Grid.Row="0" Grid.ColumnSpan="2" />
+
+    <Border Grid.Row="1" Grid.Column="0"
+            BorderThickness="0,0,1,0" BorderBrush="{DynamicResource Brush.Border}">
+      <ContentControl x:Name="SidebarHost" />
+    </Border>
+
+    <ContentControl x:Name="ContentHost" Grid.Row="1" Grid.Column="1" />
+
+    <ContentControl x:Name="StatusBarHost" Grid.Row="2" Grid.ColumnSpan="2" />
+  </Grid>
+</UserControl>

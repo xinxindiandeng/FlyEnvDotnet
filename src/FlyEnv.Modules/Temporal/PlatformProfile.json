@@ -1,0 +1,28 @@
+{
+  "module": { "app": "temporal", "category": "ServiceGovernance", "displayName": "Temporal" },
+  "versionProbe": {
+    "command": "temporal",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "temporal" },
+      "binLayout": ["{root}/temporal.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "temporal", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/temporal"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "temporal" },
+      "binLayout": ["{root}/temporal"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

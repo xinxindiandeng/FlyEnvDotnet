@@ -1,0 +1,28 @@
+{
+  "module": { "app": "httpserver", "category": "WebServer", "displayName": "HttpServe" },
+  "versionProbe": {
+    "command": "httpserver",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "httpserver" },
+      "binLayout": ["{root}/httpserver.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "httpserver", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/httpserver"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "httpserver" },
+      "binLayout": ["{root}/httpserver"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

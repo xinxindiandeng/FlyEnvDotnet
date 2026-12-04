@@ -1,0 +1,28 @@
+{
+  "module": { "app": "perl", "category": "Language", "displayName": "Perl" },
+  "versionProbe": {
+    "command": "perl",
+    "arguments": ["-v"],
+    "regex": "v(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "perl" },
+      "binLayout": ["{root}/perl.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "perl", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/perl"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "perl" },
+      "binLayout": ["{root}/bin/perl"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

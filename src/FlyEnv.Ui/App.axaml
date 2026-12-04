@@ -1,0 +1,98 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="FlyEnv.Ui.App"
+             RequestedThemeVariant="Default">
+  <!--
+    应用级样式（v2 中性玻璃改版）：
+      具体规则拆到 Styles/{Core,Controls,Surfaces}.axaml，本文件只做装配 + 语义色资源。
+      语义色全部经资源画刷（Application.Resources），由 App.ApplyThemeResources 在启动
+      与 UiTheme.Changed 时同步刷新（DynamicResource 自动跟随深浅色）。
+
+    ⚠ 这里的默认色值必须与 Theme.cs 的浅色常量逐键一致：标签语言在 ApplyThemeResources
+    之前就要解析一遍（否则启动首帧会闪默认色）。ThemeTokenTests 会解析本文件做比对。
+  -->
+  <Application.Styles>
+    <FluentTheme />
+
+    <!-- 配置/日志编辑器主题（AvaloniaEdit 11.2.0，与 Avalonia 同版本线）：
+         提供 TextEditor 的滚动条/选区/行号外观；缺了这行 TextEditor 不渲染。 -->
+    <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+
+    <!-- 顺序有意义：Core（字体/滚动条）→ Controls（控件）→ Surfaces（容器）。
+         后加载的规则在选择器同优先级时覆盖前者，容器类必须最后。 -->
+    <StyleInclude Source="avares://FlyEnv.Ui/Styles/Core.axaml" />
+    <StyleInclude Source="avares://FlyEnv.Ui/Styles/Controls.axaml" />
+    <StyleInclude Source="avares://FlyEnv.Ui/Styles/Surfaces.axaml" />
+
+    <!-- 窗口背板：整窗统一地面色（内容区的卡片靠"更亮一档"浮起来）。 -->
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{DynamicResource Brush.WindowBackground}" />
+    </Style>
+  </Application.Styles>
+
+  <!-- 语义色画刷资源（App.ApplyThemeResources 按 UiTheme 同步刷新） -->
+  <Application.Resources>
+    <!-- 地面 / 表面（层次：WindowBackground < Sidebar < Surface） -->
+    <SolidColorBrush x:Key="Brush.WindowBackground" Color="#FFF4F5F7" />
+    <SolidColorBrush x:Key="Brush.SidebarBackground" Color="#FFFBFCFD" />
+    <SolidColorBrush x:Key="Brush.Surface" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="Brush.SurfaceAlt" Color="#FFF7F8FA" />
+
+    <!-- 文字（三级） -->
+    <SolidColorBrush x:Key="Brush.TextPrimary" Color="#FF17181C" />
+    <SolidColorBrush x:Key="Brush.TextSecondary" Color="#FF5F6672" />
+    <SolidColorBrush x:Key="Brush.TextTertiary" Color="#FF8A919C" />
+
+    <!-- 强调 / 边框 / 交互态 -->
+    <SolidColorBrush x:Key="Brush.Accent" Color="#FF2563EB" />
+    <SolidColorBrush x:Key="Brush.AccentSoft" Color="#1A2563EB" />
+    <SolidColorBrush x:Key="Brush.OnAccent" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="Brush.Border" Color="#FFE4E7EC" />
+    <SolidColorBrush x:Key="Brush.BorderStrong" Color="#FFD5DAE1" />
+    <SolidColorBrush x:Key="Brush.HoverBackground" Color="#0C17181C" />
+    <SolidColorBrush x:Key="Brush.SelectedBackground" Color="#1417181C" />
+
+    <!-- 语义状态 -->
+    <SolidColorBrush x:Key="Brush.Success" Color="#FF0F7B4F" />
+    <SolidColorBrush x:Key="Brush.Danger" Color="#FFC0392B" />
+    <SolidColorBrush x:Key="Brush.DangerSoft" Color="#1AC0392B" />
+    <SolidColorBrush x:Key="Brush.Warning" Color="#FF9A5B00" />
+    <SolidColorBrush x:Key="Brush.Info" Color="#FF1D5FD0" />
+
+    <!-- 玻璃层 -->
+    <SolidColorBrush x:Key="Brush.GlassSurface" Color="#E8FFFFFF" />
+    <SolidColorBrush x:Key="Brush.GlassBorder" Color="#FFFFFFFF" />
+
+    <!-- 徽章成对色：底 + 字必须一起取。深色下白字在亮语义色上只有 2.0:1，
+         故底色/字色分态定义（FLY1502 红线的由来）。 -->
+    <SolidColorBrush x:Key="Brush.BadgeText" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="Brush.BadgeSuccessBackground" Color="#FF12764A" />
+    <SolidColorBrush x:Key="Brush.BadgeSuccessText" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="Brush.BadgeInfoBackground" Color="#FF1D5FD0" />
+    <SolidColorBrush x:Key="Brush.BadgeInfoText" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="Brush.BadgeWarningBackground" Color="#FF8F5500" />
+    <SolidColorBrush x:Key="Brush.BadgeWarningText" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="Brush.BadgeNeutralBackground" Color="#FF5F6672" />
+    <SolidColorBrush x:Key="Brush.BadgeNeutralText" Color="#FFFFFFFF" />
+
+    <!-- Fluent 输入框占位文字：默认灰偏蓝且偏深，与三级文字不一致（深色下尤其突兀）。 -->
+    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#FF8A919C" />
+
+    <!-- Fluent 滚动条（键名取自 Fluent 11.2.0 ScrollBar.xaml 模板，见 App.ApplyThemeResources 的注释）。
+         静止=三级文字 / 悬停·按下·展开=二级文字 / 禁用=强化边框 / 轨道=边框。
+         与上面语义色同值：这些键是"Fluent 的插槽"，不是新色板，故必须与 Theme.cs 逐键一致。 -->
+    <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#FF8A919C" />
+    <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#FF5F6672" />
+    <SolidColorBrush x:Key="ScrollBarThumbFillPressed" Color="#FF5F6672" />
+    <SolidColorBrush x:Key="ScrollBarThumbBackgroundColor" Color="#FF5F6672" />
+    <SolidColorBrush x:Key="ScrollBarThumbFillDisabled" Color="#FFD5DAE1" />
+    <SolidColorBrush x:Key="ScrollBarTrackFill" Color="#FFE4E7EC" />
+    <SolidColorBrush x:Key="ScrollBarTrackFillPointerOver" Color="#FFD5DAE1" />
+    <SolidColorBrush x:Key="ScrollBarTrackStroke" Color="#00000000" />
+    <SolidColorBrush x:Key="ScrollBarBackgroundPointerOver" Color="#FFF7F8FA" />
+
+    <!-- 代码字体默认值（CodeFontManager.Apply 在启动与设置变更时覆盖） -->
+    <FontFamily x:Key="CodeFontFamily">Consolas, Courier New, monospace</FontFamily>
+    <x:Double x:Key="CodeFontSize">12</x:Double>
+  </Application.Resources>
+</Application>

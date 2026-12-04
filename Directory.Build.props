@@ -1,0 +1,24 @@
+<Project>
+  <!--
+    全局构建属性：统一 TargetFramework / 语言版本 / 可空 / AOT 基线。
+    依据：编程规范 §1.2、§11（AOT 约束）、阶段拆分 v2.2 目录结构。
+    说明：IsAotCompatible 默认开启；UI 等不适配项目在各自 csproj 中覆盖为 false。
+          TreatWarningsAsErrors 贯彻 CI 门禁（dotnet build -warnaserror）；
+          NoWarn 仅豁免第三方包在 net10 下的已知良性告警（NU1701/CA1416/IL 裁剪族），
+          AOT 严格性由 S-1 Spike 的 publish 验证闭环，不在日常 build 阻断。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);NU1507;NU1701;CA1416;IL2026;IL3050;IL2091;IL2070;IL2072;SYSLIB0000;CS1591;NU1903</NoWarn>
+    <RootNamespace Condition="$(RootNamespace) == ''">FlyEnv</RootNamespace>
+  </PropertyGroup>
+</Project>

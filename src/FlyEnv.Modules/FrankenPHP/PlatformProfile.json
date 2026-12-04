@@ -1,0 +1,31 @@
+{
+  "module": { "app": "frankenphp", "category": "WebServer", "displayName": "FrankenPHP" },
+  "versionProbe": {
+    "command": "frankenphp",
+    "arguments": ["version"],
+    "regex": "v(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "frankenphp" },
+      "binLayout": ["{root}/frankenphp.exe"],
+      "startTemplate": "run",
+      "ports": [80, 443],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "frankenphp", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/frankenphp"],
+      "startTemplate": "run",
+      "ports": [80, 443],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "frankenphp" },
+      "binLayout": ["{root}/frankenphp"],
+      "startTemplate": "run",
+      "ports": [80, 443],
+      "stopMode": "graceful"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "module": { "app": "codex", "category": "AiCoding", "displayName": "Codex" },
+  "versionProbe": {
+    "command": "codex",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "codex" },
+      "binLayout": ["{root}/codex.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "codex", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/codex"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "codex" },
+      "binLayout": ["{root}/codex"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

@@ -1,0 +1,45 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{csproj,props,targets,json}]
+indent_size = 2
+
+[*.cs]
+# 编码风格（编程规范 §3）
+csharp_style_namespace_declarations = file_scoped:suggestion
+csharp_prefer_braces = false:silent
+csharp_style_var_for_built_in_types = false:suggestion
+csharp_style_var_when_type_is_apparent = false:suggestion
+dotnet_sort_system_directives_first = true
+dotnet_separate_import_directive_groups = true
+
+# 命名约定
+dotnet_naming_rule.interfaces_rule.symbols = interfaces_symbols
+dotnet_naming_rule.interfaces_rule.style = uppercase_i_prefix
+dotnet_naming_symbols.interfaces_symbols.applicable_kinds = interface
+dotnet_naming_symbols.interfaces_symbols.applicable_accessibilities = public, internal, private, protected, private_protected
+dotnet_naming_style.uppercase_i_prefix.required_prefix = I
+dotnet_naming_style.uppercase_i_prefix.capitalization = pascal_case
+
+# 私有字段下划线（编程规范 §3.2）
+dotnet_naming_rule.private_fields_rule.symbols = private_fields_symbols
+dotnet_naming_rule.private_fields_rule.style = underscore_prefix
+dotnet_naming_symbols.private_fields_symbols.applicable_kinds = field
+dotnet_naming_symbols.private_fields_symbols.applicable_accessibilities = private, internal
+dotnet_naming_style.underscore_prefix.required_prefix = _
+dotnet_naming_style.underscore_prefix.capitalization = camel_case
+
+# 禁止 this. 冗余
+dotnet_style_qualification_for_field = false:suggestion
+dotnet_style_qualification_for_property = false:suggestion
+
+# 语言特性
+csharp_style_expression_bodied_methods = true:silent
+csharp_style_expression_bodied_properties = true:silent

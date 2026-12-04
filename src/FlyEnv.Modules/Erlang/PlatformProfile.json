@@ -1,0 +1,28 @@
+{
+  "module": { "app": "erlang", "category": "Language", "displayName": "Erlang" },
+  "versionProbe": {
+    "command": "erl",
+    "arguments": ["+V"],
+    "regex": "OTP (\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "erlang" },
+      "binLayout": ["{root}/erl.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "erlang", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/erl"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "erlang" },
+      "binLayout": ["{root}/bin/erl"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

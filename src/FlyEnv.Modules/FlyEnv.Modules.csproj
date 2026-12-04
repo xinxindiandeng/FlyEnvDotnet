@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FlyEnv.Modules：模块层。承载 M0 模板（[ServiceModule] 特性 + ServiceModuleBase）
+    与官方模块实现（P2+）。本阶段仅含 M0 模板与一个示例模块。
+    依赖：Core（契约/特性）；经 SourceGenerators 源生成模块注册表（X7，P7 单一事实源）。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <RootNamespace>FlyEnv.Modules</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FlyEnv.Core\FlyEnv.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- X7 源生成器：仅作分析器，不引用其程序集（P7 生成注册表） -->
+    <ProjectReference Include="..\FlyEnv.SourceGenerators\FlyEnv.SourceGenerators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 各官方模块平台档案统一收纳到输出 Profiles/ 文件夹（P2 M1）。
+         不再散落在输出根目录；下游工程（ContractTests/Hosts）经引用传递得到同路径副本。
+         排除 bin/obj 避免递归嵌套导致路径超长。 -->
+    <Content Include="**\PlatformProfile.json"
+             Exclude="bin\**;obj\**"
+             Link="Profiles\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

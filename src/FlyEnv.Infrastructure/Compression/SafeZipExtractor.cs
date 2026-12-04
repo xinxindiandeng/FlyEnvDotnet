@@ -1,0 +1,97 @@
+using System.Collections.Generic;
+using System.IO.Compression;
+using System.Text.RegularExpressions;
+
+namespace FlyEnv.Infrastructure.Compression;
+
+/// <summary>
+/// 安全解压（I11 / 验收清单 5）。
+/// 逐条目校验路径落在目标目录内，拦截 zip-slip（../ 或绝对路径）恶意条目。
+/// 若压缩包只有一个顶层目录且无顶层文件，则剥离该目录（拍平），使目标目录即内容根
+/// （与全部 binLayout 的 {root}/... 约定一致；nginx 等官方 zip 自带 nginx-&lt;ver&gt;/ 包裹层）。
+/// 例外：唯一顶层目录为内容结构目录（bin/、pgsql/ 等）时不拍平——这类包本身以内容根平铺，
+/// 拍平会误删真实层级（如 bin/redis-server 被拍成 redis-server、pgsql/bin/pg_ctl 的 pgsql 被剥掉，
+/// 破坏对应 binLayout 命中）。
+/// </summary>
+public sealed class SafeZipExtractor
+{
+    // 版本形态（nginx-1.31.4 / 8.0.40-winx64 / v2.1…）判据：仅此形态的顶层目录视为版本包裹层。
+    private static readonly Regex VersionLikeTopDir =
+        new(@"(?:^|[-_.])(v?\d+\.\d+(?:\.\d+)*)(?:[-_.].*)?$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// 解压到目标目录（路径受控）。
+    /// </summary>
+    /// <param name="zipPath">压缩包路径。</param>
+    /// <param name="destDir">目标目录（paths.modules/&lt;app&gt;/&lt;version&gt;/）。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <exception cref="InvalidOperationException">命中 zip-slip 条目时抛出（fail-closed）。</exception>
+    public void Extract(string zipPath, string destDir, CancellationToken ct)
+    {
+        Directory.CreateDirectory(destDir);
+        // 决策：以目标目录绝对路径为前缀，所有条目必须落入其下（验收清单 5）。
+        var root = Path.GetFullPath(destDir);
+        var prefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+        using var archive = ZipFile.OpenRead(zipPath);
+        // 拍平层前缀（形如 "nginx-1.31.4/"）或 null（顶层为内容目录/多顶层/顶层文件时不拍平）。
+        var wrapperRel = DetermineWrapper(archive.Entries);
+
+        foreach (var entry in archive.Entries)
+        {
+            ct.ThrowIfCancellationRequested();
+            var relName = StripWrapper(entry.FullName, wrapperRel);
+            var full = Path.GetFullPath(Path.Combine(destDir, relName));
+            // 判据：条目必须落在目标目录之内。唯一放行的边界情形是「恰好等于目标目录自身」——
+            // 拍平层自己那条目录条目（"nginx-1.28.3/"）剥离前缀后相对名为空字符串，
+            // 归一化结果就是 destDir（不带尾分隔符），若强行要求 StartsWith(带尾分隔符的前缀)
+            // 必然不成立，会被自家判据当成逃逸拦死。实测官方 nginx 1.28.3 win64 包就带这条条目
+            // （报错「zip-slip 拦截：nginx-1.28.3/」），因此这条放行不是理论洁癖。
+            if (full != root && !full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(string.Format(PackageFileConventions.ZipSlipError, entry.FullName));
+
+            // 目录条目：以分隔符结尾，或剥离后相对名为空（= 拍平层自身，指的就是 destDir）。
+            if (relName.Length == 0 || relName.EndsWith('/') || relName.EndsWith('\\'))
+            {
+                Directory.CreateDirectory(full); // 对 root 幂等（方法开头已创建）
+                continue;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            entry.ExtractToFile(full, overwrite: true);
+        }
+    }
+
+    /// <summary>
+    /// 判定是否需要拍平：仅当 zip 恰好一个顶层目录、无顶层文件、且该目录名为版本包裹形态
+    /// （nginx-1.31.4 等）时返回该目录前缀；bin/、pgsql/ 等内容结构目录与其余情形返回 null。
+    /// </summary>
+    private static string? DetermineWrapper(IEnumerable<ZipArchiveEntry> entries)
+    {
+        string? top = null;
+        foreach (var entry in entries)
+        {
+            var name = entry.FullName.TrimStart('/', '\\');
+            if (name.Length == 0) continue;
+            var sep = name.IndexOfAny(new[] { '/', '\\' });
+            if (sep < 0) return null; // 顶层有文件 → 不拍平
+            var seg = name[..(sep + 1)];
+            if (top is null) top = seg;
+            else if (!string.Equals(top, seg, StringComparison.OrdinalIgnoreCase))
+                return null; // 多个顶层目录 → 不拍平
+        }
+        if (top is null) return null; // 无条目
+
+        // 顶层目录名含语义版本（nginx-1.31.4）→ 版本包裹层，拍平；否则视为内容根结构，保留。
+        return VersionLikeTopDir.IsMatch(top.TrimEnd('/', '\\')) ? top : null;
+    }
+
+    // 条目路径去掉拍平层前缀；wrapperRel 为 null 时原样返回。
+    private static string StripWrapper(string fullName, string? wrapperRel)
+    {
+        if (wrapperRel is null) return fullName;
+        return fullName.StartsWith(wrapperRel, StringComparison.OrdinalIgnoreCase)
+            ? fullName[wrapperRel.Length..]
+            : fullName;
+    }
+}

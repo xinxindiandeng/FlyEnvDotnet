@@ -1,0 +1,31 @@
+{
+  "module": { "app": "qdrant", "category": "DataBaseServer", "displayName": "Qdrant" },
+  "versionProbe": {
+    "command": "qdrant",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "qdrant" },
+      "binLayout": ["{root}/qdrant.exe"],
+      "startTemplate": "run",
+      "ports": [6333, 6334],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "qdrant", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/qdrant"],
+      "startTemplate": "run",
+      "ports": [6333, 6334],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "qdrant" },
+      "binLayout": ["{root}/qdrant"],
+      "startTemplate": "run",
+      "ports": [6333, 6334],
+      "stopMode": "graceful"
+    }
+  }
+}

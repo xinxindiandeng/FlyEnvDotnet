@@ -1,0 +1,28 @@
+{
+  "module": { "app": "zig", "category": "Language", "displayName": "Zig" },
+  "versionProbe": {
+    "command": "zig",
+    "arguments": ["version"],
+    "regex": "(\\d+\\.\\d+(\\.\\d+)?)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "zig" },
+      "binLayout": ["{root}/zig.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "zig", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/zig"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "zig" },
+      "binLayout": ["{root}/zig"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

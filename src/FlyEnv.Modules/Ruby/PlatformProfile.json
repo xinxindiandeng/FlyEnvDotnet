@@ -1,0 +1,28 @@
+{
+  "module": { "app": "ruby", "category": "Language", "displayName": "Ruby" },
+  "versionProbe": {
+    "command": "ruby",
+    "arguments": ["--version"],
+    "regex": "ruby (\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "ruby" },
+      "binLayout": ["{root}/bin/ruby.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "ruby", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/ruby"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "ruby" },
+      "binLayout": ["{root}/bin/ruby"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

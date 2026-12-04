@@ -1,0 +1,31 @@
+{
+  "module": { "app": "ollama", "category": "Ai", "displayName": "Ollama" },
+  "versionProbe": {
+    "command": "ollama",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "ollama" },
+      "binLayout": ["{root}/ollama.exe"],
+      "startTemplate": "run",
+      "ports": [11434],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "ollama", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/ollama"],
+      "startTemplate": "run",
+      "ports": [11434],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "ollama" },
+      "binLayout": ["{root}/ollama"],
+      "startTemplate": "run",
+      "ports": [11434],
+      "stopMode": "graceful"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "module": { "app": "kimi", "category": "AiCoding", "displayName": "Kimi CLI" },
+  "versionProbe": {
+    "command": "kimi",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "kimi" },
+      "binLayout": ["{root}/kimi.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "kimi", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/kimi"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "kimi" },
+      "binLayout": ["{root}/kimi"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FlyEnv.Core：领域层。零依赖（P5 硬约束），仅 BCL。
+    承载 C1–C9 全部契约、值对象、错误模型、领域事件、平台抽象。
+    禁止引用任何 FlyEnv 项目或第三方库（FLY501）。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <RootNamespace>FlyEnv.Core</RootNamespace>
+    <AssemblyName>FlyEnv.Core</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 契约测试需访问内部源生成上下文（FlyEnvJsonContext）等内部契约。 -->
+    <InternalsVisibleTo Include="FlyEnv.Core.Tests" />
+    <InternalsVisibleTo Include="FlyEnv.Application.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FlyEnv.Ui"
+             x:Class="FlyEnv.Ui.Views.UpdateView">
+  <!-- 软件更新页（P8 界面 10）：当前/可用版本 + 检查/更新按钮 + 状态 + 待重启提示。 -->
+  <UserControl.Resources>
+    <ui:UpdateTextConverter x:Key="UpdateText" />
+    <ui:IsNotNullConverter x:Key="NotNull" />
+  </UserControl.Resources>
+
+  <StackPanel Spacing="6" Classes="page">
+    <TextBlock FontSize="14" FontWeight="SemiBold" Margin="0,0,0,4"
+               Text="{Binding CurrentVersion, Converter={StaticResource UpdateText}, ConverterParameter=current}" />
+    <TextBlock Margin="0,0,0,8" TextTrimming="CharacterEllipsis"
+               Text="{Binding AvailableVersion, Converter={StaticResource UpdateText}, ConverterParameter=available}" />
+    <TextBlock Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8"
+               Text="{Binding RestartPendingVersion, Converter={StaticResource UpdateText}, ConverterParameter=pending}" />
+
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <Button Content="{x:Static ui:UiStrings.UpdateBtnCheck}" Command="{Binding CheckCommand}" />
+      <Button Content="{x:Static ui:UiStrings.UpdateBtnInstall}" Command="{Binding InstallCommand}"
+              IsEnabled="{Binding AvailableVersion, Converter={StaticResource NotNull}}" />
+    </StackPanel>
+
+    <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding StatusText}" />
+  </StackPanel>
+</UserControl>

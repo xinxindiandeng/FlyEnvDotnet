@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FlyEnv.Ui.Shots：无显示环境的页面截图工具（渲染 → PNG）。
+    用途：把"页面视觉未人工确认"变成可复现证据——CI/本地一条命令产出真实布局图，
+          评审时直接看 PNG，而不是只看 XAML 编译通过。
+    依赖：Avalonia.Headless（无窗口平台）+ Avalonia.Skia（真渲染，非空壳绘制）。
+          不进产品产物（tools 目录，不参与 Hosts.* 打包）。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>FlyEnv.Ui.Shots</RootNamespace>
+    <!-- 与 FlyEnv.Ui 一致：x:Name 字段由 code-behind 手写 FindControl -->
+    <AvaloniaNameGeneratorIsEnabled>false</AvaloniaNameGeneratorIsEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FlyEnv.Ui\FlyEnv.Ui.csproj" />
+    <!-- 主窗口截图要整套外壳装配：直接复用桌面宿主的 DesktopComposition（与线上同一份实现），
+         而不是在工具里再拼一份"看起来差不多"的依赖图——那正是"截图与线上不同构"的根源。 -->
+    <ProjectReference Include="..\..\src\FlyEnv.Hosts.Desktop\FlyEnv.Hosts.Desktop.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
+  </ItemGroup>
+</Project>

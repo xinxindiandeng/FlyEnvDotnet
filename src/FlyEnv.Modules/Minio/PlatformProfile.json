@@ -1,0 +1,31 @@
+{
+  "module": { "app": "minio", "category": "ObjectStorage", "displayName": "MinIO" },
+  "versionProbe": {
+    "command": "minio",
+    "arguments": ["--version"],
+    "regex": "version\\s+(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "minio" },
+      "binLayout": ["{root}/minio.exe"],
+      "startTemplate": "run",
+      "ports": [9000],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "minio", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/minio"],
+      "startTemplate": "run",
+      "ports": [9000],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "minio" },
+      "binLayout": ["{root}/minio"],
+      "startTemplate": "run",
+      "ports": [9000],
+      "stopMode": "graceful"
+    }
+  }
+}

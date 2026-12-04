@@ -1,0 +1,31 @@
+{
+  "module": { "app": "solr", "category": "SearchEngine", "displayName": "Solr" },
+  "versionProbe": {
+    "command": "solr",
+    "arguments": ["version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "solr" },
+      "binLayout": ["{root}/bin/solr.cmd"],
+      "startTemplate": "run",
+      "ports": [8983],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "solr", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/solr"],
+      "startTemplate": "run",
+      "ports": [8983],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "solr" },
+      "binLayout": ["{root}/bin/solr"],
+      "startTemplate": "run",
+      "ports": [8983],
+      "stopMode": "graceful"
+    }
+  }
+}

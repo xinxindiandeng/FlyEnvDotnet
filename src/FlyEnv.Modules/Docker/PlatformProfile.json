@@ -1,0 +1,31 @@
+{
+  "module": { "app": "docker", "category": "ContainerRuntime", "displayName": "Docker" },
+  "versionProbe": {
+    "command": "docker",
+    "arguments": ["--version"],
+    "regex": "version\\s+([\\d\\.]+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "docker" },
+      "binLayout": ["{root}/docker.exe"],
+      "startTemplate": "run",
+      "ports": [2375],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "docker", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/docker"],
+      "startTemplate": "run",
+      "ports": [2375],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "docker" },
+      "binLayout": ["{root}/docker"],
+      "startTemplate": "run",
+      "ports": [2375],
+      "stopMode": "graceful"
+    }
+  }
+}

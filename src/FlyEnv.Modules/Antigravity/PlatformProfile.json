@@ -1,0 +1,28 @@
+{
+  "module": { "app": "antigravity", "category": "AiCoding", "displayName": "Antigravity" },
+  "versionProbe": {
+    "command": "antigravity",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "antigravity" },
+      "binLayout": ["{root}/antigravity.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "antigravity", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/antigravity"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "antigravity" },
+      "binLayout": ["{root}/antigravity"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "module": { "app": "nginx", "category": "WebServer", "displayName": "Nginx" },
+  "versionProbe": {
+    "command": "nginx",
+    "arguments": ["-v"],
+    "regex": "nginx/(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "nginx" },
+      "binLayout": ["{root}/nginx.exe"],
+      "startTemplate": "run",
+      "startArguments": ["-p", "{root}"],
+      "ports": [80, 443],
+      "stopMode": "graceful",
+      "stopCommand": "{root}/nginx.exe",
+      "stopArguments": ["-s", "quit"]
+    },
+    "linux": {
+      "package": { "app": "nginx", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/sbin/nginx"],
+      "startTemplate": "run",
+      "startArguments": ["-p", "{root}"],
+      "ports": [80, 443],
+      "stopMode": "graceful",
+      "stopCommand": "{root}/sbin/nginx",
+      "stopArguments": ["-s", "quit"]
+    },
+    "macos": {
+      "package": { "app": "nginx" },
+      "binLayout": ["{root}/sbin/nginx"],
+      "startTemplate": "run",
+      "startArguments": ["-p", "{root}"],
+      "ports": [80, 443],
+      "stopMode": "graceful",
+      "stopCommand": "{root}/sbin/nginx",
+      "stopArguments": ["-s", "quit"]
+    }
+  }
+}

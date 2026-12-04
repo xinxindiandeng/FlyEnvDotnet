@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FlyEnv.Ui"
+             xmlns:views="using:FlyEnv.Ui.Views"
+             x:Class="FlyEnv.Ui.Views.PhpExtensionView">
+  <UserControl.Resources>
+    <ui:ExtensionStateBrushConverter x:Key="ExtStateBrush" />
+  </UserControl.Resources>
+  <DockPanel Classes="page">
+
+    <!-- 工具条：版本选择 + 重载 + 保存 + 状态文本 -->
+    <WrapPanel DockPanel.Dock="Top">
+      <TextBlock Text="{x:Static ui:UiStrings.PhpExtVersion}" VerticalAlignment="Center" Margin="0,0,6,0" />
+      <ComboBox Width="150"
+                ItemsSource="{Binding InstalledVersions}"
+                SelectedItem="{Binding SelectedVersion}" />
+      <Button Content="{x:Static ui:UiStrings.PhpExtBtnRefresh}" Command="{Binding RefreshCommand}" />
+      <Button Content="{x:Static ui:UiStrings.PhpExtBtnSave}" Command="{Binding SaveCommand}"
+              IsEnabled="{Binding CanSave}" />
+      <TextBlock Text="{Binding IniPathLabel}" VerticalAlignment="Center" Opacity="0.7"
+                 TextTrimming="CharacterEllipsis" MaxWidth="420" />
+    </WrapPanel>
+
+    <!-- 变更提示条 -->
+    <TextBlock DockPanel.Dock="Top" Text="{Binding StatusText}" Margin="0,8,0,0"
+               Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" />
+
+    <!-- 扩展列表 -->
+    <ListBox Grid.Row="1" Margin="0,8,0,0" ItemsSource="{Binding Items}" MinHeight="120"
+             MaxHeight="420" BorderThickness="0" Background="Transparent"
+             IsVisible="{Binding HasIni}">
+      <ListBox.ItemTemplate>
+        <DataTemplate>
+          <Grid ColumnDefinitions="220,110,90,80" Margin="0,2">
+            <TextBlock Grid.Column="0" Text="{Binding Name}" VerticalAlignment="Center"
+                       FontFamily="Consolas,Menlo,monospace" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="1" Text="{Binding KindText}" VerticalAlignment="Center"
+                       Opacity="0.75" />
+            <TextBlock Grid.Column="2" Text="{Binding StateText}" VerticalAlignment="Center"
+                       Foreground="{Binding Enabled, Converter={StaticResource ExtStateBrush}}" />
+            <Button Grid.Column="3" Content="{Binding ToggleText}" FontSize="12" Padding="10,3"
+                    Command="{Binding DataContext.ToggleCommand, RelativeSource={RelativeSource FindAncestor, AncestorType=views:PhpExtensionView}}"
+                    CommandParameter="{Binding}" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <!-- 空态/提示 -->
+    <TextBlock Margin="0,8,0,0" Text="{x:Static ui:UiStrings.PhpExtHint}"
+               Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" />
+  </DockPanel>
+</UserControl>

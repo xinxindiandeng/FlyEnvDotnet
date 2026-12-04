@@ -1,0 +1,31 @@
+{
+  "module": { "app": "typesense", "category": "SearchEngine", "displayName": "Typesense" },
+  "versionProbe": {
+    "command": "typesense-server",
+    "arguments": ["--version"],
+    "regex": "v(\\d+\\.\\d+(\\.\\d+)?)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "typesense" },
+      "binLayout": ["{root}/typesense-server.exe"],
+      "startTemplate": "run",
+      "ports": [8108],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "typesense", "libcVariants": ["glibc"] },
+      "binLayout": ["{root}/typesense-server"],
+      "startTemplate": "run",
+      "ports": [8108],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "typesense" },
+      "binLayout": ["{root}/typesense-server"],
+      "startTemplate": "run",
+      "ports": [8108],
+      "stopMode": "graceful"
+    }
+  }
+}

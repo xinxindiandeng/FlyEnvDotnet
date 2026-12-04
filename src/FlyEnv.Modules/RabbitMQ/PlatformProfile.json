@@ -1,0 +1,31 @@
+{
+  "module": { "app": "rabbitmq", "category": "CacheAndQueue", "displayName": "RabbitMQ" },
+  "versionProbe": {
+    "command": "rabbitmqctl",
+    "arguments": ["version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "rabbitmq" },
+      "binLayout": ["{root}/sbin/rabbitmq-server.bat"],
+      "startTemplate": "run",
+      "ports": [5672, 15672],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "rabbitmq", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/sbin/rabbitmq-server"],
+      "startTemplate": "run",
+      "ports": [5672, 15672],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "rabbitmq" },
+      "binLayout": ["{root}/sbin/rabbitmq-server"],
+      "startTemplate": "run",
+      "ports": [5672, 15672],
+      "stopMode": "graceful"
+    }
+  }
+}

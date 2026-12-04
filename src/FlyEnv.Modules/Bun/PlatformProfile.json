@@ -1,0 +1,28 @@
+{
+  "module": { "app": "bun", "category": "Language", "displayName": "Bun" },
+  "versionProbe": {
+    "command": "bun",
+    "arguments": ["--version"],
+    "regex": "v?(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "bun" },
+      "binLayout": ["{root}/bun.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "bun", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bun"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "bun" },
+      "binLayout": ["{root}/bun"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

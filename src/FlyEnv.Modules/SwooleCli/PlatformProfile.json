@@ -1,0 +1,28 @@
+{
+  "module": { "app": "swoole-cli", "category": "Language", "displayName": "SwooleCli" },
+  "versionProbe": {
+    "command": "swoole-cli",
+    "arguments": ["-v"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "swoole-cli" },
+      "binLayout": ["{root}/swoole-cli.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "swoole-cli", "libcVariants": ["glibc"] },
+      "binLayout": ["{root}/swoole-cli"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "swoole-cli" },
+      "binLayout": ["{root}/swoole-cli"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+<Project>
+  <!--
+    中央包管理（CPM）：所有 NuGet 版本唯一来源，禁止在 csproj 内写 Version。
+    依据：编程规范 §17.4（新依赖评估四问四过）、阶段拆分 v2.2。
+    选型原则（P12 复用优先）：仅引入开发文档已定选型且通过 AOT 评估的依赖。
+    本阶段引入：Serilog(日志)、Avalonia(UI)、CommunityToolkit.Mvvm(MVVM)、
+                Microsoft.CodeAnalysis.CSharp(源生成器)、xunit 栈(测试)。
+    未引入：MessagePack(用 System.Text.Json 源生成替代)、SharpCompress(留待 P1)、
+            Velopack(P5)、ModelContextProtocol(P6)。
+  -->
+  <ItemGroup>
+    <!-- 日志（开发文档 A9 已定：Serilog 已引入；File sink 用于 desktop 落盘 app.log，P8 诊断） -->
+    <PackageVersion Include="Serilog" Version="4.0.2" />
+    <PackageVersion Include="Serilog.Sinks.Console" Version="6.0.0" />
+
+    <!-- UI（S-1 Spike：Avalonia 最小窗口 Native AOT） -->
+    <PackageVersion Include="Avalonia" Version="11.2.0" />
+    <PackageVersion Include="Avalonia.Desktop" Version="11.2.0" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="11.2.0" />
+    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.3.2" />
+
+    <!-- 配置/日志图形化编辑（E-1）：AvaloniaEdit 11.2.0 与 Avalonia 11.2.0 同版本线，
+         语法高亮/行号/查找均由控件提供，避免自研编辑器（P12 复用优先）。
+         注意：12.x 需要 Avalonia 12（重大迁移），此处锁 11.2.0 与主包严格同版。 -->
+    <PackageVersion Include="Avalonia.AvaloniaEdit" Version="11.2.0" />
+
+    <!-- 源生成器（X7）与 Analyzer：必须 netstandard2.0 + Roslyn 4.8 -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+
+    <!-- 测试（契约测试 / 单元测试） -->
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageVersion Include="xunit" Version="2.9.2" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageVersion Include="FluentAssertions" Version="6.12.0" />
+
+    <!-- 无显示环境渲染（截图链路）：与 Avalonia 同版本线，仅 tools 与测试用，不进产品产物。 -->
+    <PackageVersion Include="Avalonia.Headless" Version="11.2.0" />
+    <PackageVersion Include="Avalonia.Skia" Version="11.2.0" />
+  </ItemGroup>
+</Project>

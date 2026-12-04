@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FlyEnv.Infrastructure.Tests：I 层契约/单元测试（源解析、校验、解压、存储、注册表）。
+    中央包管理：版本见 Directory.Packages.props，禁止写 Version。
+    本工程不挂 X7 红线分析器（测试代码允许 Direct Task 编排，不污染生产红线统计）。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>FlyEnv.Infrastructure.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FlyEnv.Core\FlyEnv.Core.csproj" />
+    <ProjectReference Include="..\..\src\FlyEnv.Infrastructure\FlyEnv.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\FlyEnv.Application\FlyEnv.Application.csproj" />
+    <!-- 回声夹具：只为 stdin 端到端用例提供一个确定性的子进程。
+         ReferenceOutputAssembly=false → 不引用其程序集（避免测试项目依赖夹具代码）；
+         OutputItemType=Content → 仍把夹具主输出（dll，apphost exe 启动时要找它）复制到输出目录。 -->
+    <ProjectReference Include="..\FlyEnv.EchoFixture\FlyEnv.EchoFixture.csproj"
+                      ReferenceOutputAssembly="false"
+                      OutputItemType="Content"
+                      CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="FluentAssertions" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="FluentAssertions" />
+  </ItemGroup>
+</Project>

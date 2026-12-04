@@ -1,0 +1,31 @@
+{
+  "module": { "app": "rustfs", "category": "ObjectStorage", "displayName": "RustFS" },
+  "versionProbe": {
+    "command": "rustfs",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "rustfs" },
+      "binLayout": ["{root}/rustfs.exe"],
+      "startTemplate": "run",
+      "ports": [9000],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "rustfs", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/rustfs"],
+      "startTemplate": "run",
+      "ports": [9000],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "rustfs" },
+      "binLayout": ["{root}/rustfs"],
+      "startTemplate": "run",
+      "ports": [9000],
+      "stopMode": "graceful"
+    }
+  }
+}

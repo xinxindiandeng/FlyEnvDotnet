@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FlyEnv.Ui"
+             xmlns:controls="using:FlyEnv.Ui.Controls"
+             x:Class="FlyEnv.Ui.Views.ServiceManagementView">
+  <!-- 服务管理页：状态灯+运行摘要 → 版本选择 → 信息面板 → 操作列 → 状态。 -->
+  <UserControl.Resources>
+    <ui:RuntimeConverters x:Key="Runtime" />
+  </UserControl.Resources>
+
+  <ScrollViewer Padding="0"><StackPanel Spacing="4" Classes="page">
+    <!-- 顶部摘要 -->
+    <StackPanel Orientation="Horizontal" Spacing="4">
+      <controls:ServiceStatusLightControl VerticalAlignment="Center" State="{Binding Runtime.State}" />
+      <TextBlock VerticalAlignment="Center" Margin="4,0,0,0"
+                 Text="{Binding Runtime, Converter={StaticResource Runtime}, ConverterParameter=summary}" />
+      <TextBlock VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource Brush.TextSecondary}"
+                 Text="{Binding Runtime, Converter={StaticResource Runtime}, ConverterParameter=ports}" />
+    </StackPanel>
+
+    <!-- 版本选择 -->
+    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+      <TextBlock Text="{x:Static ui:UiStrings.TabPackages}" VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" />
+      <ComboBox Width="160" MinWidth="120" ItemsSource="{Binding InstalledVersions}"
+                SelectedItem="{Binding SelectedVersion, Mode=TwoWay}" />
+      <Button Content="{x:Static ui:UiStrings.BtnRefresh}" Command="{Binding RefreshCommand}" />
+    </StackPanel>
+
+    <!-- 信息面板（统一卡片样式类，外观随 App.axaml Border.card） -->
+    <Border Classes="card" Margin="0,10,0,0">
+      <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto">
+        <TextBlock Grid.Row="0" Grid.Column="0" Text="{x:Static ui:UiStrings.StatusOverallHealth}" Margin="0,2,8,2"
+                   Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center" />
+        <TextBlock Grid.Row="0" Grid.Column="1" Margin="0,2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                   Text="{Binding Runtime, Converter={StaticResource Runtime}, ConverterParameter=health}" />
+        <TextBlock Grid.Row="1" Grid.Column="0" Text="PID:" Margin="0,2,8,2"
+                   Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center" />
+        <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                   Text="{Binding Runtime, Converter={StaticResource Runtime}, ConverterParameter=pid}" />
+        <!-- 标签列用"纯名词"键：ui.service.ports 是带 {0} 的内联格式串（给转换器用），
+             直接当标签显示会原样露出 "{0}"（截图实测发现的缺陷）。 -->
+        <TextBlock Grid.Row="2" Grid.Column="0" Text="{x:Static ui:UiStrings.OverviewColPorts}" Margin="0,2,8,2"
+                   Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center" />
+        <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                   Text="{Binding Runtime, Converter={StaticResource Runtime}, ConverterParameter=portsValue}" />
+        <TextBlock Grid.Row="3" Grid.Column="0" Text="{x:Static ui:UiStrings.AboutAppVersion}" Margin="0,2,8,2"
+                   Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center" />
+        <TextBlock Grid.Row="3" Grid.Column="1" Margin="0,2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                   Text="{Binding Runtime, Converter={StaticResource Runtime}, ConverterParameter=version}" />
+      </Grid>
+    </Border>
+
+    <!-- 操作列 -->
+    <WrapPanel Margin="0,12,0,0">
+      <Button Content="{x:Static ui:UiStrings.BtnStart}" Command="{Binding StartCommand}" />
+      <Button Content="{x:Static ui:UiStrings.BtnStop}" Command="{Binding StopCommand}" />
+      <Button Content="{x:Static ui:UiStrings.BtnRestart}" Command="{Binding RestartCommand}" />
+      <Button Content="{x:Static ui:UiStrings.BtnOpenLogsDir}" Command="{Binding OpenLogsDirCommand}" />
+      <Button Content="{x:Static ui:UiStrings.BtnOpenConfigDir}" Command="{Binding OpenConfigDirCommand}" />
+      <Button Content="{x:Static ui:UiStrings.BtnOpenInstallDir}" Command="{Binding OpenInstallDirCommand}" />
+      <Button Content="{x:Static ui:UiStrings.BtnUninstall}" Command="{Binding UninstallCommand}" />
+    </WrapPanel>
+
+    <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding StatusText}" />
+  </StackPanel>
+</ScrollViewer>
+</UserControl>

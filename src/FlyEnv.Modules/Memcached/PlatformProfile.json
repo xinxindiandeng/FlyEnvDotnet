@@ -1,0 +1,31 @@
+{
+  "module": { "app": "memcached", "category": "CacheAndQueue", "displayName": "Memcached" },
+  "versionProbe": {
+    "command": "memcached",
+    "arguments": ["-V"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "memcached" },
+      "binLayout": ["{root}/memcached.exe"],
+      "startTemplate": "run",
+      "ports": [11211],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "memcached", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/memcached"],
+      "startTemplate": "run",
+      "ports": [11211],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "memcached" },
+      "binLayout": ["{root}/memcached"],
+      "startTemplate": "run",
+      "ports": [11211],
+      "stopMode": "graceful"
+    }
+  }
+}

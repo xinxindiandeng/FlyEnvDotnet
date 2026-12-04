@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FlyEnv.Ui"
+             xmlns:controls="using:FlyEnv.Ui.Controls"
+             x:Class="FlyEnv.Ui.Views.PackageManagementView">
+  <!-- 包管理页：版本列表 + 进度 + 安装 + 本地包导入。 -->
+  <ScrollViewer Padding="0"><StackPanel Spacing="8" Classes="page">
+    <WrapPanel>
+      <Button Content="{x:Static ui:UiStrings.BtnRefresh}" Command="{Binding RefreshCommand}" Margin="0,0,0,6" />
+      <Button x:Name="ImportBtn" Content="{x:Static ui:UiStrings.PkgBtnImport}" Margin="0,0,0,6" />
+      <Button Content="{x:Static ui:UiStrings.PkgBtnOpenDownloads}" Command="{Binding OpenDownloadsDirCommand}" Margin="0,0,0,6" />
+    </WrapPanel>
+
+    <!-- 版本列表 + 空态 -->
+    <Grid>
+      <ListBox MinHeight="160" ItemsSource="{Binding Versions}"
+               SelectedItem="{Binding SelectedVersion, Mode=TwoWay}">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <WrapPanel Margin="2">
+              <TextBlock Text="{Binding Version}" VerticalAlignment="Center" />
+              <controls:SourceBadgeControl SourceId="{Binding SourceId}" />
+              <controls:PackageStateBadgeControl State="{Binding State}" />
+            </WrapPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <controls:PlaceholderControl x:Name="Empty" IsVisible="False"
+                                   Text="{x:Static ui:UiStrings.PkgNoVersions}" />
+    </Grid>
+
+    <controls:DownloadProgressControl Margin="0,6,0,6" Percent="{Binding ProgressPercent}" />
+    <Button Content="{x:Static ui:UiStrings.BtnInstall}" Command="{Binding InstallCommand}" />
+    <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding StatusText}" />
+  </StackPanel>
+</ScrollViewer>
+</UserControl>

@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FlyEnv.Ui：X4。最小 Avalonia UI（MainWindow + 侧边栏 + 模块列表占位 + 设置页雏形）。
+    注意：Avalonia 当前不完全 AOT 友好，本工程 IsAotCompatible=false；
+          Native AOT 发布由 S-1 Spike 单独验证（架构 §19 / 阶段 P0 S-1）。
+    依赖：Core（值对象）/Application（编排入口）/CommunityToolkit.Mvvm（MVVM）。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>false</IsAotCompatible>
+    <OutputType>Library</OutputType>
+    <!-- XAML 化：禁用 NameGenerator（x:Name 字段由 code-behind 手写 FindControl 赋值） -->
+    <AvaloniaNameGeneratorIsEnabled>false</AvaloniaNameGeneratorIsEnabled>
+    <RootNamespace>FlyEnv.Ui</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 内部静态工具方法（日志/配置定位）单测访问 -->
+    <InternalsVisibleTo Include="FlyEnv.Ui.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 语言包（i18n 数据：Lang/{culture}.json 编译期内嵌，由 LanguagePacks 读取注册） -->
+    <EmbeddedResource Include="Lang\*.json" />
+    <!-- 窗口/托盘图标（AOT 安全：编译期内嵌资源，经 avares:// 访问） -->
+    <AvaloniaResource Include="Assets\flyenv.ico" />
+    <!-- XAML 视图（显式声明；先 Remove 默认 glob 去重，再 Include 编译生成 x:Class 的 InitializeComponent） -->
+    <AvaloniaXaml Remove="**\*.axaml" />
+    <AvaloniaXaml Include="**\*.axaml" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FlyEnv.Core\FlyEnv.Core.csproj" />
+    <ProjectReference Include="..\FlyEnv.Application\FlyEnv.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.AvaloniaEdit" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- X7 红线分析器：全工程强制 P10 结构化并发 -->
+    <ProjectReference Include="..\FlyEnv.SourceGenerators\FlyEnv.SourceGenerators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

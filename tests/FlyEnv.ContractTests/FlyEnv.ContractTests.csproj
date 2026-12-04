@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FlyEnv.ContractTests：P2 模块契约测试工程（验收清单 7）。
+    每模块断言：Profile 解析合法 / 全平台节齐备 / probe 正则命中 / binLayout 位于安装根 /
+    离线 fetch→download→SHA256→解压→bin 定位 端到端。
+    约定：所有契约测试类带 [Trait("Category","Contract")] → dotnet test filter "Category=Contract" 精确命中。
+    本工程不挂 X7 红线分析器（测试代码不污染生产红线统计，与其它测试工程一致）。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>FlyEnv.ContractTests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FlyEnv.Core\FlyEnv.Core.csproj" />
+    <ProjectReference Include="..\..\src\FlyEnv.Infrastructure\FlyEnv.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\FlyEnv.Application\FlyEnv.Application.csproj" />
+    <ProjectReference Include="..\..\src\FlyEnv.Modules\FlyEnv.Modules.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="FluentAssertions" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 平台档案由 FlyEnv.Modules 统一收纳到 Profiles/<Module>/ 并经引用传递复制到本输出，
+         此处不重复 include（单一事实源，避免散落两套）。 -->
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="FluentAssertions" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 契约测试多为全局状态/时序敏感（端到端下载、档案解析）→ 集合级禁并行（同 Ui.Tests）。
+         xunit 默认自动内嵌 runner.json，仅复制兜底。 -->
+    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

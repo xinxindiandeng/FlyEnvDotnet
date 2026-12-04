@@ -1,0 +1,28 @@
+{
+  "module": { "app": "claudecode", "category": "AiCoding", "displayName": "Claude Code" },
+  "versionProbe": {
+    "command": "claude",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "claudecode" },
+      "binLayout": ["{root}/claude.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "claudecode", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/claude"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "claudecode" },
+      "binLayout": ["{root}/claude"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

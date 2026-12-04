@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FlyEnv.Hosts.Server：H2。无头服务器宿主（预留，P0 仅骨架）。
+    依赖：Core/Application/Infrastructure。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>FlyEnv.Hosts.Server</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FlyEnv.Core\FlyEnv.Core.csproj" />
+    <ProjectReference Include="..\FlyEnv.Infrastructure\FlyEnv.Infrastructure.csproj" />
+    <ProjectReference Include="..\FlyEnv.Application\FlyEnv.Application.csproj" />
+  </ItemGroup>
+</Project>

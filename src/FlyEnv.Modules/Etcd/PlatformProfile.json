@@ -1,0 +1,31 @@
+{
+  "module": { "app": "etcd", "category": "ServiceGovernance", "displayName": "Etcd" },
+  "versionProbe": {
+    "command": "etcd",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "etcd" },
+      "binLayout": ["{root}/etcd.exe"],
+      "startTemplate": "run",
+      "ports": [2379, 2380],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "etcd", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/etcd"],
+      "startTemplate": "run",
+      "ports": [2379, 2380],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "etcd" },
+      "binLayout": ["{root}/etcd"],
+      "startTemplate": "run",
+      "ports": [2379, 2380],
+      "stopMode": "graceful"
+    }
+  }
+}

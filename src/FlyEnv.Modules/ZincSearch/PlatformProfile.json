@@ -1,0 +1,31 @@
+{
+  "module": { "app": "zincsearch", "category": "SearchEngine", "displayName": "ZincSearch" },
+  "versionProbe": {
+    "command": "zinc",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "zincsearch" },
+      "binLayout": ["{root}/zinc.exe"],
+      "startTemplate": "run",
+      "ports": [4080],
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "zincsearch", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/zinc"],
+      "startTemplate": "run",
+      "ports": [4080],
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "zincsearch" },
+      "binLayout": ["{root}/zinc"],
+      "startTemplate": "run",
+      "ports": [4080],
+      "stopMode": "graceful"
+    }
+  }
+}

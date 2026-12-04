@@ -1,0 +1,79 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FlyEnv.Ui"
+             xmlns:vm="using:FlyEnv.Ui.ViewModels"
+             x:Class="FlyEnv.Ui.Views.StartupGroupView"
+             x:DataType="vm:StartupGroupViewModel">
+  <!--
+    启动组管理页（页面骨架示范）：
+      页面头（标题 + 说明 + 右侧主/次操作）→ 卡片列表（整行可点，勾选框即状态）→ 底部状态行。
+    相对 v1：裸 CheckBox 直接排在页面左边缘、按钮沉在列表下方、没有视觉容器。
+    v2 把"选择"这件事收进一张卡片里：行高 44、hover 有底、勾选框统一 16px，
+    操作按钮上移到页面头右侧（符合"动作靠近标题"的阅读习惯）。
+  -->
+  <UserControl.Styles>
+    <Style Selector="Border.pick-row">
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+    </Style>
+
+    <Style Selector="Border.pick-row:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Brush.HoverBackground}" />
+    </Style>
+
+    <!-- 整行可点：CheckBox 撑满行宽，点名字与点方框等价。
+         必须显式压掉 ToggleButton 自带的 BorderThickness/Background：
+         否则 Fluent 模板会在行内画出一条额外边线和一块底色（截图里表现为"每行双线 + 左上白块"）。 -->
+    <Style Selector="Border.pick-row CheckBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid Classes="page" RowDefinitions="Auto,*,Auto">
+
+    <!-- 页面头 -->
+    <Grid Grid.Row="0" Classes="page-header" ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="page-title" Text="{x:Static ui:UiStrings.SiteGroupTitle}" />
+        <TextBlock Classes="page-subtitle" Text="{x:Static ui:UiStrings.SiteGroupHint}" />
+      </StackPanel>
+
+      <StackPanel Grid.Column="1" Classes="page-actions">
+        <Button Classes="primary" Content="{x:Static ui:UiStrings.SiteGroupBtnStart}"
+                Command="{Binding StartGroupCommand}" />
+        <Button Content="{x:Static ui:UiStrings.SiteGroupBtnSave}"
+                Command="{Binding SaveGroupCommand}" />
+      </StackPanel>
+    </Grid>
+
+    <!-- 模块选择卡片 -->
+    <Border Grid.Row="1" Classes="card list" ClipToBounds="True">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding Modules}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:StartupGroupViewModel+ModuleChoice">
+              <Border Classes="pick-row">
+                <CheckBox IsChecked="{Binding Selected, Mode=TwoWay}">
+                  <!-- 10px 间距：CheckBox 的 Padding 已被压成 0（否则 Fluent 会补一条边线和底色），
+                       内容与方框之间就只能靠这里给，否则文字会贴着方框（截图里像"方框压住第一个字"）。 -->
+                  <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                </CheckBox>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Border>
+
+    <!-- 底部状态 -->
+    <TextBlock Grid.Row="2" Text="{Binding StatusText}" Classes="caption" Margin="2,10,0,0"
+               TextWrapping="Wrap" />
+  </Grid>
+</UserControl>

@@ -1,0 +1,38 @@
+{
+  "module": { "app": "mysql", "category": "DataBaseServer", "displayName": "MySQL" },
+  "versionProbe": {
+    "command": "mysqld",
+    "arguments": ["--version"],
+    "regex": "mysqld\\s+Ver\\s+(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "mysql" },
+      "binLayout": ["{root}/bin/mysqld.exe"],
+      "startTemplate": "run",
+      "startArguments": ["--defaults-file={root}/my.ini", "--init-file={root}/flyenv-init.sql"],
+      "ports": [3306],
+      "stopMode": "graceful",
+      "stopCommand": "{root}/bin/mysqladmin.exe",
+      "stopArguments": ["--defaults-file={root}/my.ini", "shutdown"]
+    },
+    "linux": {
+      "package": { "app": "mysql", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/bin/mysqld"],
+      "startTemplate": "run",
+      "ports": [3306],
+      "stopMode": "graceful",
+      "stopCommand": "{root}/bin/mysqladmin",
+      "stopArguments": ["shutdown"]
+    },
+    "macos": {
+      "package": { "app": "mysql" },
+      "binLayout": ["{root}/bin/mysqld"],
+      "startTemplate": "run",
+      "ports": [3306],
+      "stopMode": "graceful",
+      "stopCommand": "{root}/bin/mysqladmin",
+      "stopArguments": ["shutdown"]
+    }
+  }
+}

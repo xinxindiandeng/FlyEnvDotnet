@@ -1,0 +1,28 @@
+{
+  "module": { "app": "deno", "category": "Language", "displayName": "Deno" },
+  "versionProbe": {
+    "command": "deno",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "deno" },
+      "binLayout": ["{root}/deno.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "deno", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/deno"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "deno" },
+      "binLayout": ["{root}/deno"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

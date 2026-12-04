@@ -1,0 +1,28 @@
+{
+  "module": { "app": "hermes", "category": "Ai", "displayName": "Hermes" },
+  "versionProbe": {
+    "command": "hermes",
+    "arguments": ["--version"],
+    "regex": "(\\d+\\.\\d+\\.\\d+)"
+  },
+  "platforms": {
+    "win": {
+      "package": { "app": "hermes" },
+      "binLayout": ["{root}/hermes.exe"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "linux": {
+      "package": { "app": "hermes", "libcVariants": ["glibc", "musl"] },
+      "binLayout": ["{root}/hermes"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    },
+    "macos": {
+      "package": { "app": "hermes" },
+      "binLayout": ["{root}/hermes"],
+      "startTemplate": "run",
+      "stopMode": "graceful"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FlyEnv.Ipc：X1 协议包。承载 ExecRequest/ExecLog/.../ProtocolHello 等
+    跨进程协议类型与帧序列化上下文（System.Text.Json 源生成，AOT 友好）。
+    依赖：仅 Core（协议类型复用核心值对象）。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <RootNamespace>FlyEnv.Ipc</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FlyEnv.Core\FlyEnv.Core.csproj" />
+    <ProjectReference Include="..\FlyEnv.Infrastructure\FlyEnv.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

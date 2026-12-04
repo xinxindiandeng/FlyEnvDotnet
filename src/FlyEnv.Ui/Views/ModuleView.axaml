@@ -1,0 +1,9 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="FlyEnv.Ui.Views.ModuleView">
+  <!-- 模块主视图壳：分段页签（SegmentControl，code-behind 装配）+ 内容宿主。 -->
+  <DockPanel>
+    <ContentControl x:Name="SegmentHost" DockPanel.Dock="Top" />
+    <ContentControl x:Name="ContentHost" Margin="0,4,0,0" />
+  </DockPanel>
+</UserControl>
