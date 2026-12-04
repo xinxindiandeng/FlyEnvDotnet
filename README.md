@@ -78,6 +78,11 @@ dotnet run --project tools/FlyEnv.Ui.Shots -- out/screenshots --lines
 
 工具默认使用系统盘根下的 `flyenv-ui-shots` 作为运行根目录（纯 ASCII），避免中文路径导致 nginx 启动失败。
 
+## 许可证
+
+[MIT](LICENSE)。本项目是参考上游 FlyEnv 设计后的独立 C# 实现；上游许可证情况不明，
+本仓库的授权范围仅以这里的 MIT 声明为准。
+
 ## 文档入口
 
 - 架构总览：`docs/FlyEnv-DotNet-架构设计方案.md`
