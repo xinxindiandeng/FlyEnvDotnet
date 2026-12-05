@@ -59,7 +59,42 @@ public sealed class SafeZipExtractor
 
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             entry.ExtractToFile(full, overwrite: true);
+            ApplyUnixMode(entry, full);
         }
+    }
+
+    /// <summary>
+    /// 解析 zip 条目「外部属性」里的 Unix 权限位（高 16 位；低 9 位为 rwx）。
+    /// 返回 null 表示压缩包没有记录 Unix 权限（典型：在 Windows 上打的包），
+    /// 此时不应臆测权限，保持解压默认值。
+    /// </summary>
+    /// <param name="externalAttributes">ZipArchiveEntry.ExternalAttributes。</param>
+    /// <returns>权限位（仅 rwx 九位）；未记录返回 null。</returns>
+    internal static UnixFileMode? ParseUnixMode(int externalAttributes)
+    {
+        // 高 16 位 = Unix mode（含文件类型位），低 16 位是 DOS 属性。
+        var mode = (externalAttributes >> 16) & 0xFFF; // 0o7777（含 setuid/setgid/sticky）
+        if (mode == 0)
+            return null;
+        return (UnixFileMode)(mode & 0x1FF); // 只保留 rwx 九位
+    }
+
+    // 还原 Unix 可执行位。
+    //
+    // 为什么必须做：Unix 上「文件存在」不等于「能执行」。zip 里记录的可执行位若不还原，
+    // 解压出来的 apphost/脚本就是 0644，Process.Start 直接抛 Permission denied——
+    // 表现为「服务启动失败」，而错误信息只提到进程路径，很难联想到解压环节。
+    // 只在记录了权限时还原（ParseUnixMode 返回 null 就跳过），不猜、不越权。
+    private static void ApplyUnixMode(ZipArchiveEntry entry, string path)
+    {
+        if (OperatingSystem.IsWindows())
+            return; // Windows 无 Unix 权限位；调用会抛 PlatformNotSupportedException
+        var mode = ParseUnixMode(entry.ExternalAttributes);
+        if (mode is null)
+            return;
+        try { File.SetUnixFileMode(path, mode.Value); }
+        catch (IOException) { /* 只读挂载等：权限还原失败不该让整个安装失败 */ }
+        catch (UnauthorizedAccessException) { }
     }
 
     /// <summary>

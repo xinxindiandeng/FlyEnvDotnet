@@ -142,9 +142,18 @@ internal sealed class FlowWorkspace : IAsyncDisposable
                     continue;
 
                 var entry = archive.CreateEntry(wrapper + "/" + Path.GetFileName(file), CompressionLevel.Fastest);
-                using var dst = entry.Open();
-                using var src = File.OpenRead(file);
-                src.CopyTo(dst);
+                using (var dst = entry.Open())
+                using (var src = File.OpenRead(file))
+                    src.CopyTo(dst);
+
+                // Unix 上必须把可执行位写进 zip（高 16 位的 Unix mode）：真实的 Unix 包都带这个信息，
+                // 不带的话解压出来是 0644，进程根本起不来——那测的就不是产品，而是"测试造了个坏包"。
+                // 0x81ED = 0o100755（普通文件 + rwxr-xr-x）；C# 没有八进制字面量，所以写十六进制并注明。
+                if (!OperatingSystem.IsWindows()
+                    && string.Equals(Path.GetFileName(file), binName, StringComparison.OrdinalIgnoreCase))
+                {
+                    entry.ExternalAttributes = 0x81ED << 16;
+                }
             }
 
             // 填充文件：让包体积 > 多个 80KB 读块，下载进度才会出现中间点。

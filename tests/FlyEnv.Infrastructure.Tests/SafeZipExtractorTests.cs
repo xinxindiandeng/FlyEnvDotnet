@@ -169,4 +169,23 @@ public class SafeZipExtractorTests
             Directory.Delete(dest, recursive: true);
         }
     }
+
+    [Theory(DisplayName = "Unix 权限位：从 zip 外部属性高 16 位解析出 rwx（未记录则返回 null）")]
+    [InlineData(0x81ED << 16, (int)UnixFileMode.UserRead | (int)UnixFileMode.UserWrite | (int)UnixFileMode.UserExecute
+        | (int)UnixFileMode.GroupRead | (int)UnixFileMode.GroupExecute
+        | (int)UnixFileMode.OtherRead | (int)UnixFileMode.OtherExecute)] // 0o100755
+    [InlineData(0x81A4 << 16, (int)UnixFileMode.UserRead | (int)UnixFileMode.UserWrite
+        | (int)UnixFileMode.GroupRead | (int)UnixFileMode.OtherRead)] // 0o100644
+    [InlineData(0, 0)] // Windows 打的包：没有记录 → null
+    public void ParseUnixMode_ReadsModeFromExternalAttributes(int externalAttributes, int expected)
+    {
+        // 判据：只有记录了权限才还原。若把"未记录"也当成 0 去 chmod，
+        // 会把 Windows 打的包里的可执行文件变成 000（谁都执行不了），比不还原更糟。
+        var mode = SafeZipExtractor.ParseUnixMode(externalAttributes);
+
+        if (expected == 0)
+            mode.Should().BeNull();
+        else
+            ((int)mode!.Value).Should().Be(expected);
+    }
 }
