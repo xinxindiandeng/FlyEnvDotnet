@@ -46,6 +46,42 @@ internal static class ServiceCommands
         return 0;
     }
 
+    /// <summary>`service pause <module>`：挂起进程（端口不释放、状态不丢）。</summary>
+    public static async Task<int> PauseAsync(ILifecycleCoordinator lifecycle, string[] rest, CancellationToken ct)
+    {
+        if (rest.Length < 1) { Console.Error.WriteLine(CliStrings.MsgServicePauseUsage); return 1; }
+        var flag = new ModuleFlag(rest[0]);
+
+        var result = await lifecycle.PauseAsync(flag, OperationSource.User, ct).ConfigureAwait(false);
+        if (!result.Succeeded)
+        {
+            Console.Error.WriteLine(string.Format(CultureInfo.CurrentCulture, CliStrings.MsgServiceFailed, flag, result.Error!.Message));
+            return 1;
+        }
+
+        var runtime = lifecycle.GetRuntimeState(flag);
+        Console.WriteLine(string.Format(CultureInfo.CurrentCulture, CliStrings.MsgServicePaused, flag, runtime?.Pid));
+        return 0;
+    }
+
+    /// <summary>`service resume <module>`：恢复被挂起的进程。</summary>
+    public static async Task<int> ResumeAsync(ILifecycleCoordinator lifecycle, string[] rest, CancellationToken ct)
+    {
+        if (rest.Length < 1) { Console.Error.WriteLine(CliStrings.MsgServicePauseUsage); return 1; }
+        var flag = new ModuleFlag(rest[0]);
+
+        var result = await lifecycle.ResumeAsync(flag, OperationSource.User, ct).ConfigureAwait(false);
+        if (!result.Succeeded)
+        {
+            Console.Error.WriteLine(string.Format(CultureInfo.CurrentCulture, CliStrings.MsgServiceFailed, flag, result.Error!.Message));
+            return 1;
+        }
+
+        var runtime = lifecycle.GetRuntimeState(flag);
+        Console.WriteLine(string.Format(CultureInfo.CurrentCulture, CliStrings.MsgServiceResumed, flag, runtime?.Pid));
+        return 0;
+    }
+
     /// <summary>`service switch <module> <version>`：经 A3 仲裁切换运行版本（A4）。</summary>
     public static async Task<int> SwitchAsync(ILifecycleCoordinator lifecycle, string[] rest, CancellationToken ct)
     {
@@ -88,6 +124,12 @@ internal static class ServiceCommands
         if (runtime is null)
         {
             Console.WriteLine(string.Format(CultureInfo.CurrentCulture, CliStrings.MsgServiceNotRunning, flag));
+            return 0;
+        }
+        // 暂停与运行必须分开报：两者都是「有登记」，但端口占用与可用性完全不同。
+        if (runtime.State == FlyEnv.Core.Events.ServiceRunState.Paused)
+        {
+            Console.WriteLine(string.Format(CultureInfo.CurrentCulture, CliStrings.MsgServicePaused, flag, runtime.Pid));
             return 0;
         }
         Console.WriteLine(string.Format(CultureInfo.CurrentCulture, CliStrings.MsgServiceRunning, flag, runtime.Version, runtime.Pid));

@@ -1385,6 +1385,12 @@ internal static partial class Program
         public Task<OperationResult> SwitchVersionAsync(ModuleFlag flag, string newVersion, OperationSource source, CancellationToken ct)
             => _inner.SwitchVersionAsync(flag, newVersion, source, ct);
 
+        public Task<OperationResult> PauseAsync(ModuleFlag flag, OperationSource source, CancellationToken ct)
+            => _inner.PauseAsync(flag, source, ct);
+
+        public Task<OperationResult> ResumeAsync(ModuleFlag flag, OperationSource source, CancellationToken ct)
+            => _inner.ResumeAsync(flag, source, ct);
+
         public bool IsBusy(ModuleFlag flag) => _inner.IsBusy(flag);
 
         public IReadOnlyList<OperationSnapshot> ActiveOperations() => _inner.ActiveOperations();

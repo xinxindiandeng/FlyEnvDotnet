@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FlyEnv.FlowTests：全流程端到端测试（真组件装配，不是桩）。
+    覆盖：应用商店增删改查/版本选择/下载进度 → 下载完成通知 + 解压落位
+         → 配置/启动/暂停/重启/停止（进程级监控）→ 环境隔离 → 多服务联调。
+
+    与既有单元测试的区别：这里**不替换**下载器、解压器、包索引、生命周期协调器、命令执行器，
+    只替换「网络对端」（本地 MiniHttpServer）与「被安装的产物」（心跳夹具），
+    因此断言的是真实链路，而不是"桩与桩之间能对话"。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>FlyEnv.FlowTests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FlyEnv.Core\FlyEnv.Core.csproj" />
+    <ProjectReference Include="..\..\src\FlyEnv.Infrastructure\FlyEnv.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\FlyEnv.Application\FlyEnv.Application.csproj" />
+    <!-- 心跳夹具：暂停/恢复要观测"被调度才发生的副作用"，需要一个常驻且可观测的子进程。
+         ReferenceOutputAssembly=false → 不引用夹具代码；OutputItemType=Content → 复制其 dll（apphost 依赖）。 -->
+    <ProjectReference Include="..\FlyEnv.HeartbeatFixture\FlyEnv.HeartbeatFixture.csproj"
+                      ReferenceOutputAssembly="false"
+                      OutputItemType="Content"
+                      CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="Serilog" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="FluentAssertions" />
+  </ItemGroup>
+</Project>

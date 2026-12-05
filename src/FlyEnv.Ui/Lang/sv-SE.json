@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "Kraschad",
   "ui.overview.runState.adopted": "Övertagen",
   "ui.overview.runState.stopped": "Stoppad",
+  "ui.overview.runState.paused": "Pausad",
   "ui.overview.runState.notInstalled": "Inte installerad",
   "ui.phpExt.title": "Tillägg",
   "ui.phpExt.col.name": "Tillägg",

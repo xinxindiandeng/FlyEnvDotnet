@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "Awaria",
   "ui.overview.runState.adopted": "Przejęto",
   "ui.overview.runState.stopped": "Zatrzymano",
+  "ui.overview.runState.paused": "Wstrzymano",
   "ui.overview.runState.notInstalled": "Nie zainstalowano",
   "ui.phpExt.title": "Rozszerzenia",
   "ui.phpExt.col.name": "Rozszerzenie",

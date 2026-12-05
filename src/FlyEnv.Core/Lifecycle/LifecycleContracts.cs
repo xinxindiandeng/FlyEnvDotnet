@@ -18,6 +18,12 @@ public enum ServiceOperationKind
 
     /// <summary>重启服务（= Stop + Start，非幂等，失败只上报）。</summary>
     Restart,
+
+    /// <summary>暂停服务（挂起进程，不释放端口、不丢内存状态）。</summary>
+    Pause,
+
+    /// <summary>恢复服务（从挂起点继续，不重启进程）。</summary>
+    Resume,
 }
 
 /// <summary>
@@ -163,6 +169,29 @@ public interface ILifecycleCoordinator : IRuntimeStateLookup
     /// <param name="ct">取消令牌。</param>
     /// <returns>操作结果（成功=已切换到新版本并运行；失败=未安装/启动异常）。</returns>
     Task<OperationResult> SwitchVersionAsync(ModuleFlag flag, string newVersion, OperationSource source, CancellationToken ct);
+
+    /// <summary>
+    /// 暂停服务（挂起进程树根进程，不释放端口、不丢内存状态）。
+    ///
+    /// 与 <see cref="StopAsync"/> 的区别是**事实**区别：暂停后进程还在（PID 不变），
+    /// 端口仍被占着，恢复后从原处继续；停止后进程消失、端口释放。
+    /// 未运行返回 notRunning；已暂停再暂停返回 alreadyPaused（幂等边界，不重复挂起）。
+    /// </summary>
+    /// <param name="flag">模块标识。</param>
+    /// <param name="source">操作来源。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>操作结果（成功=进程已被挂起并广播 Paused）。</returns>
+    Task<OperationResult> PauseAsync(ModuleFlag flag, OperationSource source, CancellationToken ct);
+
+    /// <summary>
+    /// 恢复服务（从挂起点继续）。
+    /// 未运行返回 notRunning；未暂停返回 notPaused（避免对正常运行的服务发 SIGCONT 这类无意义信号）。
+    /// </summary>
+    /// <param name="flag">模块标识。</param>
+    /// <param name="source">操作来源。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>操作结果（成功=进程已恢复调度并广播 Running）。</returns>
+    Task<OperationResult> ResumeAsync(ModuleFlag flag, OperationSource source, CancellationToken ct);
 
     /// <summary>
     /// 查询某模块是否正忙（存在运行中操作：Starting/Stopping 状态）。

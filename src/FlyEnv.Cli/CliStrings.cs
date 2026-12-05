@@ -38,6 +38,9 @@ internal static class CliStrings
         StringCatalog.Register("cli.msg.serviceStopUsage", "用法：flyenv service stop <module>");
         StringCatalog.Register("cli.msg.serviceStarted", "{0} {1} 已启动（pid={2}）");
         StringCatalog.Register("cli.msg.serviceStopped", "{0} 已停止");
+        StringCatalog.Register("cli.msg.servicePauseUsage", "用法：flyenv service pause <module>");
+        StringCatalog.Register("cli.msg.servicePaused", "{0} 已暂停（pid={1}，端口未释放；用 resume 恢复）");
+        StringCatalog.Register("cli.msg.serviceResumed", "{0} 已恢复（pid={1}）");
         StringCatalog.Register("cli.msg.serviceRunning", "{0} 运行中（版本 {1}，pid={2}）");
         StringCatalog.Register("cli.msg.serviceNotRunning", "{0} 未运行");
         StringCatalog.Register("cli.msg.serviceFailed", "{0}：{1}");
@@ -101,6 +104,8 @@ internal static class CliStrings
     /// <summary>service 子命令。</summary>
     public const string CmdStart = "start";
     public const string CmdStop = "stop";
+    public const string CmdPause = "pause";
+    public const string CmdResume = "resume";
     public const string CmdStatus = "status";
     public const string CmdSwitch = "switch";
     /// <summary>site 子命令。</summary>
@@ -124,6 +129,8 @@ internal static class CliStrings
         [CmdReconcile] = ["rc"],
         [CmdStart] = [],
         [CmdStop] = [],
+        [CmdPause] = ["ps"],
+        [CmdResume] = ["rs"],
         [CmdStatus] = ["st"],
         [CmdSwitch] = ["sw"],
         [CmdCreate] = ["mk"],
@@ -155,6 +162,8 @@ internal static class CliStrings
         $"  flyenv {GroupPkg} {CmdReconcile}                 对账 modules 目录与索引",
         $"  flyenv {GroupSvc} {CmdStart} <module> <ver>      启动服务",
         $"  flyenv {GroupSvc} {CmdStop} <module>             停止服务",
+        $"  flyenv {GroupSvc} {CmdPause} <module>            暂停服务（挂起进程，端口仍占用）",
+        $"  flyenv {GroupSvc} {CmdResume} <module>           恢复服务（从挂起点继续）",
         $"  flyenv {GroupSvc} {CmdStatus} [<module>]         查询服务状态",
         $"  flyenv {GroupSvc} {CmdSwitch} <module> <ver>     切换运行版本",
         $"  flyenv {GroupSite} {CmdCreate} <domain> --root <dir> [--port n] [--ssl] [--tunnel] [--alias a1,a2]  创建站点",
@@ -197,6 +206,9 @@ internal static class CliStrings
     public static string MsgServiceStopUsage => StringCatalog.Get("cli.msg.serviceStopUsage");
     public static string MsgServiceStarted => StringCatalog.Get("cli.msg.serviceStarted");
     public static string MsgServiceStopped => StringCatalog.Get("cli.msg.serviceStopped");
+    public static string MsgServicePauseUsage => StringCatalog.Get("cli.msg.servicePauseUsage");
+    public static string MsgServicePaused => StringCatalog.Get("cli.msg.servicePaused");
+    public static string MsgServiceResumed => StringCatalog.Get("cli.msg.serviceResumed");
     public static string MsgServiceRunning => StringCatalog.Get("cli.msg.serviceRunning");
     public static string MsgServiceNotRunning => StringCatalog.Get("cli.msg.serviceNotRunning");
     public static string MsgServiceFailed => StringCatalog.Get("cli.msg.serviceFailed");

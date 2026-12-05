@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "تعطّل",
   "ui.overview.runState.adopted": "تم التبنّي",
   "ui.overview.runState.stopped": "متوقف",
+  "ui.overview.runState.paused": "متوقف مؤقتًا",
   "ui.overview.runState.notInstalled": "غير مثبّت",
   "ui.phpExt.title": "الإضافات",
   "ui.phpExt.col.name": "الإضافة",

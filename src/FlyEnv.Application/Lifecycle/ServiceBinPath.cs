@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace FlyEnv.Application.Lifecycle;
 
 /// <summary>
@@ -10,11 +12,21 @@ internal static class ServiceBinPath
     /// <summary>
     /// 渲染可执行入口全路径；binLayout 空返回 null。
     /// </summary>
+    /// <remarks>
+    /// 渲染后统一分隔符：档案里写的是 <c>{root}/php-cgi.exe</c>（正斜杠，跨平台书写友好），
+    /// 替换后就成了 <c>C:\...\1.0.0/php-cgi.exe</c> 这种混合分隔符。进程启动能容忍，
+    /// 但 shim 是 <c>.cmd</c> 脚本——cmd.exe 对正斜杠的解析历来是坑（某些位置会被当开关），
+    /// 而且日志/报错里混着两种分隔符也很难排查。所以在 Windows 上统一成正斜杠以外的本机分隔符。
+    /// 只做「/ → 本机分隔符」单向转换：Unix 上文件名里的反斜杠是合法字符，不能反向替换。
+    /// </remarks>
     public static string? Render(string installRoot, IReadOnlyList<string> binLayout)
     {
         if (binLayout.Count == 0)
             return null;
-        return binLayout[0].Replace("{root}", installRoot, StringComparison.OrdinalIgnoreCase);
+        var rendered = binLayout[0].Replace("{root}", installRoot, StringComparison.OrdinalIgnoreCase);
+        return Path.DirectorySeparatorChar == '/'
+            ? rendered
+            : rendered.Replace('/', Path.DirectorySeparatorChar);
     }
 
     /// <summary>

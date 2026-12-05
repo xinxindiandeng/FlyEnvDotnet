@@ -24,6 +24,7 @@ public sealed class OverviewStateBrushConverter : IValueConverter
             ServiceRunState.Running => UiTheme.Success,
             ServiceRunState.Adopted => UiTheme.Info,
             ServiceRunState.Starting or ServiceRunState.Stopping => UiTheme.Warning,
+            ServiceRunState.Paused => UiTheme.Warning,
             ServiceRunState.Crashed => UiTheme.Danger,
             _ => UiTheme.TextSecondary,
         };
@@ -60,6 +61,8 @@ public sealed class OverviewStateTextConverter : IValueConverter
             ServiceRunState.Stopping => UiStrings.OverviewRunStateStopping,
             ServiceRunState.Crashed => UiStrings.OverviewRunStateCrashed,
             ServiceRunState.Adopted => UiStrings.OverviewRunStateAdopted,
+            // 暂停必须有自己的文案：写成「已停止」会让用户以为端口空了、去点启动然后撞端口。
+            ServiceRunState.Paused => UiStrings.OverviewRunStatePaused,
             _ => UiStrings.OverviewRunStateStopped,
         };
     }

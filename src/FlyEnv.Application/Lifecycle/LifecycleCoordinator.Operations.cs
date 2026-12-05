@@ -56,6 +56,17 @@ public sealed partial class LifecycleCoordinator
     private async Task<OperationResult> StopCoreAsync(
         ModuleFlag flag, ServiceRuntimeEntry runtime, PlatformSection? section, CancellationToken ct)
     {
+        // 0. 挂起中的进程收不到 graceful 信号——它根本不在调度里，信号只会排在队列上等它醒。
+        //    不先恢复就去发停止命令，结果是白等满 10s 超时才回退树杀（用户看到「停止中」卡十秒）。
+        //    这里先恢复调度，让 graceful 路径正常工作；恢复失败不致命（后面还有树杀兜底）。
+        if (runtime.State == ServiceRunState.Paused && _suspender is not null)
+        {
+            var resumed = _suspender.Resume(runtime.Pid);
+            if (!resumed.Succeeded)
+                _logger.Warning("停止前恢复挂起进程失败 {Flag} pid={Pid}: {Error}（继续走树杀）",
+                    flag.Name, runtime.Pid, resumed.Error);
+        }
+
         // 1. 尝试 graceful 精确停止（StopMode=graceful 且声明了 StopCommand）。
         if (section is not null
             && string.Equals(section.StopMode, "graceful", StringComparison.OrdinalIgnoreCase)

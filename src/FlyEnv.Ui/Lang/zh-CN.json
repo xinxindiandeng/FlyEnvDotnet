@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "已崩溃",
   "ui.overview.runState.adopted": "已接管",
   "ui.overview.runState.stopped": "已停止",
+  "ui.overview.runState.paused": "已暂停",
   "ui.overview.runState.notInstalled": "未安装",
   "ui.phpExt.title": "扩展",
   "ui.phpExt.col.name": "扩展",

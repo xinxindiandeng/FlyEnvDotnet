@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "Çöktü",
   "ui.overview.runState.adopted": "Devralındı",
   "ui.overview.runState.stopped": "Durduruldu",
+  "ui.overview.runState.paused": "Duraklatıldı",
   "ui.overview.runState.notInstalled": "Yüklü değil",
   "ui.phpExt.title": "Uzantılar",
   "ui.phpExt.col.name": "Uzantı",

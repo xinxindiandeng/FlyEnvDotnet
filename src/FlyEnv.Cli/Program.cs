@@ -10,6 +10,7 @@ using FlyEnv.Application.Events;
 using FlyEnv.Application.Lifecycle;
 using FlyEnv.Application.Lifecycle.Preparers;
 using FlyEnv.Application.Logging;
+using FlyEnv.Application.Notifications;
 using FlyEnv.Application.Packages;
 using FlyEnv.Application.Sites;
 using FlyEnv.Core.Lifecycle;
@@ -62,7 +63,10 @@ public static partial class Program
         if (commandArgs.Length > 0 && Resolve(GroupAliasMap, commandArgs[0]) == CliStrings.GroupPaths)
             return PathCommands.Run(paths);
 
-        using var composition = PackageComposition.Build(paths, events);
+        // 本地通知通道（安装完成/失败、服务暂停/恢复）：与桌面宿主同构。
+        var notifier = new UserNotifier(paths, events, logger);
+
+        using var composition = PackageComposition.Build(paths, events, notifier: notifier);
 
         // 生命周期协调装配（A3）：与桌面宿主同构（KeyedLock + 档案索引 + 执行器 + 环境贡献）。
         var executor = new CommandExecutionService();
@@ -85,7 +89,8 @@ public static partial class Program
         ];
         var lifecycle = new LifecycleCoordinator(
             keyedLock, events, executor, composition.Store, profiles, envContributions, runtimeStore, composition.Platform, logger,
-            paths.Resolve("shims"), livenessWindow: null, preparers: preparers);
+            paths.Resolve("shims"), livenessWindow: null, preparers: preparers,
+            suspender: new ProcessSuspender(), notifier: notifier);
         // A11 启动对账：恢复存活进程运行态，清理孤儿 PID 文件（含端口被抢告警）。
         await lifecycle.ReconcileAsync(CancellationToken.None).ConfigureAwait(false);
 
@@ -202,6 +207,8 @@ public static partial class Program
         {
             CliStrings.CmdStart => await ServiceCommands.StartAsync(lifecycle, rest, ct).ConfigureAwait(false),
             CliStrings.CmdStop => await ServiceCommands.StopAsync(lifecycle, rest, ct).ConfigureAwait(false),
+            CliStrings.CmdPause => await ServiceCommands.PauseAsync(lifecycle, rest, ct).ConfigureAwait(false),
+            CliStrings.CmdResume => await ServiceCommands.ResumeAsync(lifecycle, rest, ct).ConfigureAwait(false),
             CliStrings.CmdStatus => ServiceCommands.Status(lifecycle, rest),
             CliStrings.CmdSwitch => await ServiceCommands.SwitchAsync(lifecycle, rest, ct).ConfigureAwait(false),
             _ => InvalidSubcommand(sub),

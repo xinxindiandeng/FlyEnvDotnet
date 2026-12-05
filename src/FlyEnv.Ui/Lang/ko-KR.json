@@ -216,6 +216,7 @@
   "ui.overview.runState.crashed": "크래시",
   "ui.overview.runState.adopted": "인계됨",
   "ui.overview.runState.stopped": "중지",
+  "ui.overview.runState.paused": "일시 중지됨",
   "ui.overview.runState.notInstalled": "미설치",
   "ui.phpExt.title": "확장",
   "ui.phpExt.col.name": "확장",

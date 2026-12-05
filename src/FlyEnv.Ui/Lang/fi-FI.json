@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "Kaatuu",
   "ui.overview.runState.adopted": "Otettu hallintaan",
   "ui.overview.runState.stopped": "Pysäytetty",
+  "ui.overview.runState.paused": "Keskeytetty",
   "ui.overview.runState.notInstalled": "Ei asennettu",
   "ui.phpExt.title": "Laajennukset",
   "ui.phpExt.col.name": "Laajennus",

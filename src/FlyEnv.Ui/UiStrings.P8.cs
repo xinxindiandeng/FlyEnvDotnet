@@ -211,6 +211,7 @@ internal static partial class UiStrings
     public static string OverviewRunStateCrashed => StringCatalog.Get("ui.overview.runState.crashed");
     public static string OverviewRunStateAdopted => StringCatalog.Get("ui.overview.runState.adopted");
     public static string OverviewRunStateStopped => StringCatalog.Get("ui.overview.runState.stopped");
+    public static string OverviewRunStatePaused => StringCatalog.Get("ui.overview.runState.paused");
     public static string OverviewRunStateNotInstalled => StringCatalog.Get("ui.overview.runState.notInstalled");
 
     // ---- PHP 扩展管理（扩展位 ext:php-ext）----

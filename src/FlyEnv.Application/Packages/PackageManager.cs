@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using FlyEnv.Core.Events;
 using FlyEnv.Core.ExtensionContracts;
 using FlyEnv.Core.ModuleContracts;
+using FlyEnv.Core.Notifications;
 using FlyEnv.Core.PackageContracts;
 using FlyEnv.Core.Platform;
 using FlyEnv.Core.ValueObjects;
@@ -29,6 +31,7 @@ public sealed class PackageManager
     private readonly IPathConfiguration _paths;
     private readonly IEventBus _events;
     private readonly DiffUpdater _diffUpdater;
+    private readonly IUserNotifier? _notifier;
 
     /// <summary>构造软件包管理器（构造快，无 IO）。</summary>
     /// <param name="registry">源注册表。</param>
@@ -38,6 +41,7 @@ public sealed class PackageManager
     /// <param name="paths">路径配置（I3）。</param>
     /// <param name="events">事件总线（A5）。</param>
     /// <param name="diffUpdater">差分更新器（P7，仅拉取差异文件）。</param>
+    /// <param name="notifier">本地通知通道（null=不发通知，等价于接入前行为）。</param>
     public PackageManager(
         ISourceRegistry registry,
         IDownloadService download,
@@ -45,7 +49,8 @@ public sealed class PackageManager
         SafeZipExtractor extractor,
         IPathConfiguration paths,
         IEventBus events,
-        DiffUpdater diffUpdater)
+        DiffUpdater diffUpdater,
+        IUserNotifier? notifier = null)
     {
         _registry = registry;
         _download = download;
@@ -54,6 +59,7 @@ public sealed class PackageManager
         _paths = paths;
         _events = events;
         _diffUpdater = diffUpdater;
+        _notifier = notifier;
     }
 
     /// <summary>查询模块在线版本（合并多源，按 version 去重，首个命中优先）。</summary>
@@ -110,6 +116,9 @@ public sealed class PackageManager
         if (!dl.Succeeded)
         {
             await MarkFailedAsync(identity, ct, dl.Error).ConfigureAwait(false);
+            await NotifyAsync(NotificationLevel.Error, ApplicationStrings.NotifyInstallFailed,
+                flag.Name, item.Version, dl.Error ?? string.Empty, flag,
+                $"pkg.failed:{flag.Name}:{item.Version}", ct).ConfigureAwait(false);
             return new PackageInstallResult { Succeeded = false, Error = dl.Error };
         }
 
@@ -125,6 +134,9 @@ public sealed class PackageManager
         catch (Exception ex)
         {
             await MarkFailedAsync(identity, ct, ex.Message).ConfigureAwait(false);
+            await NotifyAsync(NotificationLevel.Error, ApplicationStrings.NotifyInstallFailed,
+                flag.Name, item.Version, ex.Message, flag,
+                $"pkg.failed:{flag.Name}:{item.Version}", ct).ConfigureAwait(false);
             return new PackageInstallResult { Succeeded = false, Error = ex.Message };
         }
 
@@ -137,6 +149,12 @@ public sealed class PackageManager
             Log.Information(InfrastructureStrings.DefenderFirstScan);
 
         await _events.PublishAsync(new PackageEvent { Kind = PackageEventKinds.Installed, IdentityKey = identity.IdentityKey }, ct).ConfigureAwait(false);
+
+        // 安装完成通知：这是用户唯一「不用盯着界面也知道装好了」的通道。
+        // 放在 Installed 广播之后——先落事实，再通知，避免「通知说装好了但索引还没写」。
+        await NotifyAsync(NotificationLevel.Success, ApplicationStrings.NotifyInstallDone,
+            flag.Name, item.Version, extractDir, flag,
+            $"pkg.installed:{flag.Name}:{item.Version}", ct).ConfigureAwait(false);
         return new PackageInstallResult { Succeeded = true, ExtractDir = extractDir };
     }
 
@@ -205,6 +223,33 @@ public sealed class PackageManager
     /// <param name="ct">取消令牌。</param>
     public Task RemoveAsync(PackageIdentity id, CancellationToken ct)
         => _store.RemoveAsync(id, ct);
+
+    // 发本地通知（未注入通道时静默跳过）。
+    // 决策：通知失败不影响安装结果——事实（包索引）已登记，通知只是告知；
+    // 把通知异常当安装失败会把成功操作误报成失败。
+    private async Task NotifyAsync(
+        NotificationLevel level, string format, string module, string version, string detail,
+        ModuleFlag flag, string key, CancellationToken ct)
+    {
+        if (_notifier is null)
+            return;
+        try
+        {
+            await _notifier.NotifyAsync(new UserNotification
+            {
+                Level = level,
+                Title = level == NotificationLevel.Success ? "安装完成" : "安装失败",
+                Message = string.Format(CultureInfo.CurrentCulture, format, module, version, detail),
+                Flag = flag,
+                Key = key,
+            }, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "安装通知发送失败 {Flag} {Version}", flag.Name, version);
+        }
+    }
 
     private async Task MarkFailedAsync(PackageIdentity id, CancellationToken ct, string? error)
     {

@@ -63,6 +63,7 @@ public sealed class ServiceStatusLightControl : UserControl
             ServiceRunState.Running => "Brush.Success",
             ServiceRunState.Adopted => "Brush.Info",
             ServiceRunState.Starting or ServiceRunState.Stopping => "Brush.Warning",
+            ServiceRunState.Paused => "Brush.Warning",
             ServiceRunState.Crashed => "Brush.Danger",
             _ => "Brush.TextSecondary",
         };

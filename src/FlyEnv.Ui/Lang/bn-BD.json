@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "ক্র্যাশ হয়েছে",
   "ui.overview.runState.adopted": "অধিগ্রহণ করা হয়েছে",
   "ui.overview.runState.stopped": "বন্ধ",
+  "ui.overview.runState.paused": "বিরত",
   "ui.overview.runState.notInstalled": "ইনস্টল হয়নি",
   "ui.phpExt.title": "এক্সটেনশন",
   "ui.phpExt.col.name": "এক্সটেনশন",

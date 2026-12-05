@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "Crash",
   "ui.overview.runState.adopted": "Diadopsi",
   "ui.overview.runState.stopped": "Dihentikan",
+  "ui.overview.runState.paused": "Dijeda",
   "ui.overview.runState.notInstalled": "Belum terpasang",
   "ui.phpExt.title": "Ekstensi",
   "ui.phpExt.col.name": "Ekstensi",

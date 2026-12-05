@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "Összeomlott",
   "ui.overview.runState.adopted": "Átvéve",
   "ui.overview.runState.stopped": "Leállítva",
+  "ui.overview.runState.paused": "Szüneteltetve",
   "ui.overview.runState.notInstalled": "Nincs telepítve",
   "ui.phpExt.title": "Kiterjesztések",
   "ui.phpExt.col.name": "Kiterjesztés",

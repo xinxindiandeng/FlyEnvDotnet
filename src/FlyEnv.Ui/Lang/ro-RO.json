@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "S-a blocat",
   "ui.overview.runState.adopted": "Preluat",
   "ui.overview.runState.stopped": "Oprit",
+  "ui.overview.runState.paused": "În pauză",
   "ui.overview.runState.notInstalled": "Neinstalat",
   "ui.phpExt.title": "Extensii",
   "ui.phpExt.col.name": "Extensie",

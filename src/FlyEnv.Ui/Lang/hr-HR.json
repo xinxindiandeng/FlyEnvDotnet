@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "Srušeno",
   "ui.overview.runState.adopted": "Preuzeto",
   "ui.overview.runState.stopped": "Zaustavljeno",
+  "ui.overview.runState.paused": "Pauzirano",
   "ui.overview.runState.notInstalled": "Nije instalirano",
   "ui.phpExt.title": "Proširenja",
   "ui.phpExt.col.name": "Proširenje",

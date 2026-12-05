@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "Krasjet",
   "ui.overview.runState.adopted": "Overtatt",
   "ui.overview.runState.stopped": "Stoppet",
+  "ui.overview.runState.paused": "Satt på pause",
   "ui.overview.runState.notInstalled": "Ikke installert",
   "ui.phpExt.title": "Utvidelser",
   "ui.phpExt.col.name": "Utvidelse",

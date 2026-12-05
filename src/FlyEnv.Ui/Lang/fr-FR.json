@@ -216,6 +216,7 @@
   "ui.overview.runState.crashed": "Planté",
   "ui.overview.runState.adopted": "Adopté",
   "ui.overview.runState.stopped": "Arrêté",
+  "ui.overview.runState.paused": "En pause",
   "ui.overview.runState.notInstalled": "Non installé",
   "ui.phpExt.title": "Extensions",
   "ui.phpExt.col.name": "Extension",

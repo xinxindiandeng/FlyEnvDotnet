@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "Çökdü",
   "ui.overview.runState.adopted": "İdarəyə götürüldü",
   "ui.overview.runState.stopped": "Dayandırılıb",
+  "ui.overview.runState.paused": "Fasilə verildi",
   "ui.overview.runState.notInstalled": "Quraşdırılmayıb",
   "ui.phpExt.title": "Genişlənmələr",
   "ui.phpExt.col.name": "Genişlənmə",

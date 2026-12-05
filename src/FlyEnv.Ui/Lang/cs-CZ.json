@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "Spadlo",
   "ui.overview.runState.adopted": "Převzato",
   "ui.overview.runState.stopped": "Zastaveno",
+  "ui.overview.runState.paused": "Pozastaveno",
   "ui.overview.runState.notInstalled": "Nenainstalováno",
   "ui.phpExt.title": "Rozšíření",
   "ui.phpExt.col.name": "Rozšíření",

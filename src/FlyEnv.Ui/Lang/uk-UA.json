@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "Аварійно завершився",
   "ui.overview.runState.adopted": "Перейнято",
   "ui.overview.runState.stopped": "Зупинено",
+  "ui.overview.runState.paused": "Призупинено",
   "ui.overview.runState.notInstalled": "Не встановлено",
   "ui.phpExt.title": "Розширення",
   "ui.phpExt.col.name": "Розширення",

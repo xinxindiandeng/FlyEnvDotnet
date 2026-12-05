@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "Đã gặp sự cố",
   "ui.overview.runState.adopted": "Đã tiếp nhận",
   "ui.overview.runState.stopped": "Đã dừng",
+  "ui.overview.runState.paused": "Tạm dừng",
   "ui.overview.runState.notInstalled": "Chưa cài đặt",
   "ui.phpExt.title": "Tiện ích mở rộng",
   "ui.phpExt.col.name": "Tiện ích",

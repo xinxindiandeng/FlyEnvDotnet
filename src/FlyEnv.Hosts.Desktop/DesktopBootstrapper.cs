@@ -13,6 +13,7 @@ using FlyEnv.Application.Lifecycle;
 using FlyEnv.Application.Lifecycle.Preparers;
 using FlyEnv.Application.Logging;
 using FlyEnv.Application.Monitoring;
+using FlyEnv.Application.Notifications;
 using FlyEnv.Application.Orchestration;
 using FlyEnv.Application.Packages;
 using FlyEnv.Application.Registry;
@@ -164,6 +165,9 @@ public sealed partial class DesktopBootstrapper : IAsyncDisposable
         async (pid, ct) => (await hostMetrics.CollectTreeAsync(pid, ct).ConfigureAwait(false))?.RssBytes,
         _audit);
 
+        // 本地通知通道（安装完成/失败、服务暂停/恢复）：事件给 UI 弹提示，JSONL 落盘供事后核对。
+        var notifier = new UserNotifier(_paths, _events, logger);
+
         // 软件包管理装配（与 CLI 共用 PackageComposition，P12 复用）。
         // 本地源兜底：downloads 目录注册为 LocalDir 源（离线链路：本地 zip → file:// → 本地拷贝 → 解压安装）。
         // 线上 OneEnv API 不可达时，包管理仍能列出/安装本地已有的服务包（需求：支持加载本地服务包）。
@@ -175,7 +179,7 @@ public sealed partial class DesktopBootstrapper : IAsyncDisposable
                 Kind = FlyEnv.Core.ExtensionContracts.PackageSourceKind.LocalDir,
                 LocalDir = _paths.DownloadsDir,
             },
-        });
+        }, notifier: notifier);
 
         // 生命周期协调装配（A3）：单飞锁 + 档案索引 + 协调器。
         // 决策：KeyedLock/PlatformProfileIndex 在构造期创建（快，无 IO），
@@ -195,7 +199,10 @@ public sealed partial class DesktopBootstrapper : IAsyncDisposable
                 new NginxStartPreparer(_paths.Resolve("vhost"), logger),
                 new PhpStartPreparer(logger),
                 new MysqlStartPreparer(_executor, logger),
-            ]);
+            ],
+            // 暂停/恢复：跨平台进程挂起（Windows NtSuspendProcess / Unix SIGSTOP）。
+            suspender: new ProcessSuspender(),
+            notifier: notifier);
 
         // 站点协调器装配（A15，与 CLI 同构）：hosts + 证书 + 网关（nginx -t/reload）+ 审计 + vhost 根。
         var siteStore = new SiteStore(_paths.Resolve("sites.json"));

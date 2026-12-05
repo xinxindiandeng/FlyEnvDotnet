@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "Κατέρρευσε",
   "ui.overview.runState.adopted": "Αναλήφθηκε",
   "ui.overview.runState.stopped": "Διακόπηκε",
+  "ui.overview.runState.paused": "Σε παύση",
   "ui.overview.runState.notInstalled": "Δεν έχει εγκατασταθεί",
   "ui.phpExt.title": "Επεκτάσεις",
   "ui.phpExt.col.name": "Επέκταση",

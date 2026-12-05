@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using FlyEnv.Core.ExtensionContracts;
 using FlyEnv.Core.ModuleContracts;
+using FlyEnv.Core.Notifications;
 using FlyEnv.Core.PackageContracts;
 using FlyEnv.Core.Platform;
 using FlyEnv.Core.PlatformProfiles;
@@ -43,6 +44,8 @@ namespace FlyEnv.Core.Json;
 [JsonSerializable(typeof(ExtensionIndexEntry))]
 [JsonSerializable(typeof(ExtensionIndex))]
 [JsonSerializable(typeof(ExtensionRepositoryConfig))]
+[JsonSerializable(typeof(UserNotification))]
+[JsonSerializable(typeof(NotificationLevel))]
 public partial class FlyEnvJsonContext : JsonSerializerContext
 {
 }

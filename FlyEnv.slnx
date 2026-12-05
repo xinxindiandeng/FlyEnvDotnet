@@ -19,8 +19,12 @@
     <Project Path="tests/FlyEnv.Infrastructure.Tests/FlyEnv.Infrastructure.Tests.csproj" />
     <Project Path="tests/FlyEnv.ContractTests/FlyEnv.ContractTests.csproj" />
     <Project Path="tests/FlyEnv.Ui.Tests/FlyEnv.Ui.Tests.csproj" />
+    <!-- 全流程端到端测试（真组件装配：商店→下载→解压→启停→隔离→多服务联调） -->
+    <Project Path="tests/FlyEnv.FlowTests/FlyEnv.FlowTests.csproj" />
     <!-- 测试夹具（非测试工程）：内嵌终端 stdin 端到端验证用的回声子进程 -->
     <Project Path="tests/FlyEnv.EchoFixture/FlyEnv.EchoFixture.csproj" />
+    <!-- 测试夹具（非测试工程）：暂停/恢复与多服务联调用的心跳子进程 -->
+    <Project Path="tests/FlyEnv.HeartbeatFixture/FlyEnv.HeartbeatFixture.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <!-- 页面截图工具（headless + Skia）：用法见 tools/FlyEnv.Ui.Shots/Program.cs 头部注释 -->

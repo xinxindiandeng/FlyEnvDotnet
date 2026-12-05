@@ -7,6 +7,7 @@ using FlyEnv.Core.Errors;
 using FlyEnv.Core.Events;
 using FlyEnv.Core.Lifecycle;
 using FlyEnv.Core.ModuleContracts;
+using FlyEnv.Core.Notifications;
 using FlyEnv.Core.PackageContracts;
 using FlyEnv.Core.Platform;
 using FlyEnv.Core.PlatformProfiles;
@@ -81,6 +82,8 @@ public sealed partial class LifecycleCoordinator : ILifecycleCoordinator
     /// <param name="livenessWindow">启动存活自检窗口（null=默认 500ms；测试传 TimeSpan.Zero 仅复查一次）。</param>
     /// <param name="preparers">模块启动前置准备钩子（null=无，等价于接入前行为）。</param>
     /// <param name="stopExitWindow">graceful 停止后等待进程真退出的窗口（null=默认 5s；测试传 TimeSpan.Zero 跳过）。</param>
+    /// <param name="suspender">进程挂起实现（null=未接入，Pause/Resume 明确失败；见 Pause 分部注释）。</param>
+    /// <param name="notifier">本地通知通道（null=不发通知）。</param>
     public LifecycleCoordinator(
         IKeyedLock gate,
         IEventBus events,
@@ -94,7 +97,9 @@ public sealed partial class LifecycleCoordinator : ILifecycleCoordinator
         string? shimsDir = null,
         TimeSpan? livenessWindow = null,
         IEnumerable<IServiceStartPreparer>? preparers = null,
-        TimeSpan? stopExitWindow = null)
+        TimeSpan? stopExitWindow = null,
+        IProcessSuspender? suspender = null,
+        IUserNotifier? notifier = null)
     {
         _gate = gate;
         _events = events;
@@ -108,6 +113,8 @@ public sealed partial class LifecycleCoordinator : ILifecycleCoordinator
         _shimsDir = shimsDir;
         _livenessWindow = livenessWindow ?? DefaultLivenessWindow;
         _stopExitWindow = stopExitWindow ?? DefaultStopExitWindow;
+        _suspender = suspender;
+        _notifier = notifier;
         // 键统一小写：ModuleFlag 的相等性是否区分大小写不应影响钩子命中（档案里写过 "Mysql"/"mysql"）。
         _preparers = (preparers ?? Enumerable.Empty<IServiceStartPreparer>())
             .GroupBy(p => p.Flag.Name, StringComparer.OrdinalIgnoreCase)

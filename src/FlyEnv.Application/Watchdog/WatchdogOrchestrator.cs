@@ -155,6 +155,12 @@ public sealed partial class WatchdogOrchestrator
         if (entry is null)
             return; // 已手动停止：不复活（防自动重启撞上手动停止）。
 
+        // 暂停中的服务探活必然失败（进程不在调度里，收不到请求也不会应答），
+        // 但那是**用户意图**，不是僵死。少了这一条，看门狗会把「我主动暂停一下」
+        // 当成故障并自动重启——暂停按钮形同虚设，用户还会以为是自己点错了。
+        if (entry.State == ServiceRunState.Paused)
+            return;
+
         if (IsProcessAlive(entry.Pid))
         {
             if (!policy.AutoRestartOnHang)

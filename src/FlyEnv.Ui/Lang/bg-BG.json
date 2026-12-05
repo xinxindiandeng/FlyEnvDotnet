@@ -214,6 +214,7 @@
   "ui.overview.runState.crashed": "Сринат",
   "ui.overview.runState.adopted": "Поет",
   "ui.overview.runState.stopped": "Спряно",
+  "ui.overview.runState.paused": "На пауза",
   "ui.overview.runState.notInstalled": "Не е инсталирано",
   "ui.phpExt.title": "Разширения",
   "ui.phpExt.col.name": "Разширение",

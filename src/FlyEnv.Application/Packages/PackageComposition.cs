@@ -3,6 +3,7 @@ using FlyEnv.Application.Events;
 using FlyEnv.Core.ExtensionContracts;
 using FlyEnv.Core.Json;
 using FlyEnv.Core.ModuleContracts;
+using FlyEnv.Core.Notifications;
 using FlyEnv.Core.PackageContracts;
 using FlyEnv.Core.Platform;
 using FlyEnv.Infrastructure.Compression;
@@ -76,7 +77,8 @@ public sealed class PackageComposition : IDisposable
         IEventBus events,
         IEnumerable<CustomSourceConfig>? customSources = null,
         IEnumerable<ExtensionRepositoryConfig>? extensionRepos = null,
-        IPackageSource? builtinSource = null)
+        IPackageSource? builtinSource = null,
+        IUserNotifier? notifier = null)
     {
         // 决策：共享单一 HttpClient（长生命周期，避免高频新建导致套接字耗尽）。
         var http = new HttpClient();
@@ -107,7 +109,7 @@ public sealed class PackageComposition : IDisposable
         }
         var platform = new DefaultPlatformInfo();
 
-        var manager = new PackageManager(sourceRegistry, download, store, extractor, paths, events, diffUpdater);
+        var manager = new PackageManager(sourceRegistry, download, store, extractor, paths, events, diffUpdater, notifier);
         var reconciler = new PackageReconciler(store, paths, platform);
         return new PackageComposition(http, sourceRegistry, manager, reconciler, store, events, platform);
     }

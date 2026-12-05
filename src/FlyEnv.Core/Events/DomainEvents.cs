@@ -1,5 +1,6 @@
 using FlyEnv.Core.Monitoring;
 using FlyEnv.Core.ModuleContracts;
+using FlyEnv.Core.Notifications;
 using FlyEnv.Core.Platform;
 
 namespace FlyEnv.Core.Events;
@@ -29,6 +30,16 @@ public enum ServiceRunState
 
     /// <summary>已接管（外部已运行进程 Adopt）。</summary>
     Adopted,
+
+    /// <summary>
+    /// 已暂停（进程仍在，但被操作系统挂起、不再调度）。
+    ///
+    /// 与 <see cref="Stopped"/> 的区别是**事实层面**的，不是措辞：Stopped 的进程已不存在，
+    /// 端口已释放；Paused 的进程还在（PID 不变、内存状态完整），只是不再获得 CPU。
+    /// 因此暂停期间监听端口仍被占住，且绝不能被当成「已停止」去重新拉起——
+    /// 那会撞端口，也会让「恢复」变成对着一个已经死掉的 PID 发信号。
+    /// </summary>
+    Paused,
 }
 
 /// <summary>
@@ -135,4 +146,29 @@ public sealed record ServiceAlerted : DomainEvent
 
     /// <summary>机器可读明细（如 "ports=3306,occupierPid=1234"；禁敏感信息，A12 处置链路用）。</summary>
     public string Detail { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// 本地通知事件（A16 包流程 / 生命周期收尾的「告知用户」通道）。
+///
+/// 存在理由：安装完成、启动失败这类结果只写日志等于没告诉用户——日志默认没人看。
+/// 通知做成**事件 + 本地落盘**两路（见 IUserNotifier）：事件给 UI 弹提示，
+/// 落盘给「重启后还能查」与「无 UI 场景（CLI/无人值守）也能验收」。
+/// </summary>
+public sealed record UserNotified : DomainEvent
+{
+    /// <summary>通知级别（决定 UI 配色与是否需要用户介入）。</summary>
+    public NotificationLevel Level { get; init; }
+
+    /// <summary>标题（短句，如「安装完成」）。</summary>
+    public string Title { get; init; } = string.Empty;
+
+    /// <summary>正文（含模块名/版本/失败原因等上下文）。</summary>
+    public string Message { get; init; } = string.Empty;
+
+    /// <summary>关联模块（可空：路径变更等全局通知没有单一归属模块）。</summary>
+    public ModuleFlag? Flag { get; init; }
+
+    /// <summary>去重/归类用的稳定键（如 "pkg.installed:nginx:1.28.3"）。</summary>
+    public string Key { get; init; } = string.Empty;
 }

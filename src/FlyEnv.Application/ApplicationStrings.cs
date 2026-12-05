@@ -38,8 +38,17 @@ internal static class ApplicationStrings
         StringCatalog.Register("app.service.startFailed", "{0} 启动失败：{1}");
         StringCatalog.Register("app.service.exitedAfterStart", "{0} 启动后立即退出（进程未保持运行）");
         StringCatalog.Register("app.service.stopFailed", "{0} 停止失败：{1}");
+        StringCatalog.Register("app.service.alreadyPaused", "{0} 已处于暂停状态");
+        StringCatalog.Register("app.service.notPaused", "{0} 未处于暂停状态");
+        StringCatalog.Register("app.service.pauseFailed", "{0} 暂停失败：{1}");
+        StringCatalog.Register("app.service.resumeFailed", "{0} 恢复失败：{1}");
         StringCatalog.Register("app.service.prepareFailed", "{0} 启动前置准备失败：{1}");
         StringCatalog.Register("app.service.initializeFailed", "{0} 数据目录初始化失败（退出码 {1}）：{2}");
+        // 本地通知（A16 包流程 / 生命周期收尾）
+        StringCatalog.Register("app.notify.installDone", "安装完成：{0} {1} 已解压到 {2}");
+        StringCatalog.Register("app.notify.installFailed", "安装失败：{0} {1} — {2}");
+        StringCatalog.Register("app.notify.servicePaused", "已暂停 {0}（进程 {1} 仍在，端口未释放；恢复后继续）");
+        StringCatalog.Register("app.notify.serviceResumed", "已恢复 {0}（进程 {1}）");
         // 站点（A15）
         StringCatalog.Register("app.site.invalidName", "站点域名无效：{0}");
         StringCatalog.Register("app.site.rootMissing", "站点根目录不存在：{0}");
@@ -202,4 +211,28 @@ internal static class ApplicationStrings
 
     /// <summary>新宿主握手超时（旧实例已保留）。</summary>
     public static string HostNotReady => StringCatalog.Get("app.orchestrator.hostNotReady");
+
+    /// <summary>安装完成通知（{0}=模块，{1}=版本，{2}=解压目录）。</summary>
+    public static string NotifyInstallDone => StringCatalog.Get("app.notify.installDone");
+
+    /// <summary>安装失败通知（{0}=模块，{1}=版本，{2}=原因）。</summary>
+    public static string NotifyInstallFailed => StringCatalog.Get("app.notify.installFailed");
+
+    /// <summary>服务暂停通知（{0}=模块，{1}=PID）。</summary>
+    public static string NotifyServicePaused => StringCatalog.Get("app.notify.servicePaused");
+
+    /// <summary>服务恢复通知（{0}=模块，{1}=PID）。</summary>
+    public static string NotifyServiceResumed => StringCatalog.Get("app.notify.serviceResumed");
+
+    /// <summary>已处于暂停状态（{0}=模块）。</summary>
+    public static string ServiceAlreadyPaused => StringCatalog.Get("app.service.alreadyPaused");
+
+    /// <summary>未处于暂停状态（{0}=模块）。</summary>
+    public static string ServiceNotPaused => StringCatalog.Get("app.service.notPaused");
+
+    /// <summary>暂停失败（{0}=模块，{1}=原因）。</summary>
+    public static string ServicePauseFailed => StringCatalog.Get("app.service.pauseFailed");
+
+    /// <summary>恢复失败（{0}=模块，{1}=原因）。</summary>
+    public static string ServiceResumeFailed => StringCatalog.Get("app.service.resumeFailed");
 }

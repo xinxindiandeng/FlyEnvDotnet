@@ -87,6 +87,14 @@ internal sealed class StubLifecycleCoordinator : ILifecycleCoordinator
         => Task.FromResult(OperationResult.Ok());
 
     /// <inheritdoc />
+    /// <inheritdoc />
+    public Task<OperationResult> PauseAsync(ModuleFlag flag, OperationSource source, CancellationToken ct)
+        => Task.FromResult(OperationResult.Ok());
+
+    /// <inheritdoc />
+    public Task<OperationResult> ResumeAsync(ModuleFlag flag, OperationSource source, CancellationToken ct)
+        => Task.FromResult(OperationResult.Ok());
+
     public bool IsBusy(ModuleFlag flag) => false;
 
     /// <inheritdoc />

@@ -233,6 +233,14 @@ public sealed class SettingsPersistenceTests
             => Task.FromResult(OperationResult.Ok());
         public Task<OperationResult> SwitchVersionAsync(ModuleFlag flag, string newVersion, OperationSource source, CancellationToken ct)
             => Task.FromResult(OperationResult.Ok());
+        /// <inheritdoc />
+        public Task<OperationResult> PauseAsync(ModuleFlag flag, OperationSource source, CancellationToken ct)
+            => Task.FromResult(OperationResult.Ok());
+
+        /// <inheritdoc />
+        public Task<OperationResult> ResumeAsync(ModuleFlag flag, OperationSource source, CancellationToken ct)
+            => Task.FromResult(OperationResult.Ok());
+
         public bool IsBusy(ModuleFlag flag) => false;
         public IReadOnlyList<OperationSnapshot> ActiveOperations() => Array.Empty<OperationSnapshot>();
         public IReadOnlyList<ServiceRuntimeEntry> RunningServices() => Array.Empty<ServiceRuntimeEntry>();
