@@ -36,9 +36,15 @@ public sealed class DownloadServiceTests : IDisposable
         return data;
     }
 
-    private string FileName => "pkg.zip";
-    private string TempPath => Path.Combine(_dir, FileName + PackageFileConventions.PartTempSuffix);
-    private string FinalPath => Path.Combine(_dir, FileName);
+    // 落盘文件名带 URL 短哈希（见 DownloadService.DeriveFileName 注释），
+    // 所以这里必须按同一条规则推导，不能硬编码 "pkg.zip"：
+    // 硬编码会让"预置 .part / 读成品"指向服务根本不会用的路径，
+    // 表现为"续传没发 Range 头""成品不存在"这类假红（加哈希时真实发生过 4 条）。
+    private const string PrimaryUrl = "http://mirror/pkg.zip";
+    private const string BackupUrl = "http://backup/pkg.zip";
+    private static string Name => DownloadService.DeriveFileName(PrimaryUrl);
+    private string TempPath => Path.Combine(_dir, Name + PackageFileConventions.PartTempSuffix);
+    private string FinalPath => Path.Combine(_dir, Name);
 
     private DownloadRequest Request(string url, string? sha = null, string? failover = null)
         => new()
@@ -100,7 +106,7 @@ public sealed class DownloadServiceTests : IDisposable
         var handler = Handler(206, data[prefix..], prefix);
         var service = Service(handler, new StubVerifier { Result = true });
 
-        var result = await service.DownloadAsync(Request("http://mirror/" + FileName), null, CancellationToken.None);
+        var result = await service.DownloadAsync(Request(PrimaryUrl), null, CancellationToken.None);
 
         result.Succeeded.Should().BeTrue();
         _requests.ToString().Should().Contain("206|bytes=400-"); // Range 头从断点起始
@@ -114,7 +120,7 @@ public sealed class DownloadServiceTests : IDisposable
         var data = AllData();
         var service = Service(Handler(200, data, null), new StubVerifier { Result = true });
 
-        var result = await service.DownloadAsync(Request("http://mirror/" + FileName), null, CancellationToken.None);
+        var result = await service.DownloadAsync(Request(PrimaryUrl), null, CancellationToken.None);
 
         result.Succeeded.Should().BeTrue();
         _requests.ToString().Should().Contain("200|");           // 无 Range 头（全量）
@@ -129,7 +135,7 @@ public sealed class DownloadServiceTests : IDisposable
         var data = AllData();
         var service = Service(Handler(200, data, null), new StubVerifier { Result = false });
 
-        var result = await service.DownloadAsync(Request("http://mirror/" + FileName, "deadbeef"), null, CancellationToken.None);
+        var result = await service.DownloadAsync(Request(PrimaryUrl, "deadbeef"), null, CancellationToken.None);
 
         result.Succeeded.Should().BeFalse();
         result.Error.Should().Be(PackageFileConventions.Sha256Mismatch);
@@ -144,7 +150,7 @@ public sealed class DownloadServiceTests : IDisposable
     {
         var service = Service(Handler(404, Array.Empty<byte>(), null), new StubVerifier { Result = true });
 
-        var result = await service.DownloadAsync(Request("http://mirror/" + FileName), null, CancellationToken.None);
+        var result = await service.DownloadAsync(Request(PrimaryUrl), null, CancellationToken.None);
 
         result.Succeeded.Should().BeFalse();
         result.Error!.Should().Contain("404");
@@ -178,6 +184,39 @@ public sealed class DownloadServiceTests : IDisposable
 
         tasks.Should().OnlyContain(t => t.Result.Succeeded);
         peak.Should().BeLessThanOrEqualTo(3); // 全局并发闸限制 3
+    }
+
+    // ---------------- 同一 URL 并发（流水线预取与安装重叠） ----------------
+
+    [Fact]
+    public async Task SameUrl_Concurrent_Should_Serialize_And_ReuseResult()
+    {
+        // 真实形态：商店遍历的流水线里"测本批"与"预取下一批"会同时要同一个 URL
+        // （同名版本包，或两个模块共用同一个发布物）。两条流各自打开同一个 .part
+        // （FileShare.None），若没有"按目标文件串行"，后到的那条必然抛
+        // "The process cannot access the file ... because it is being used by another process"。
+        //
+        // 延迟 80ms 是刻意的：不制造重叠窗口的话，两次下载可能天然错开，
+        // 这条用例就会变成"看运气通过"，起不到门禁作用（第一版就吃了这个亏）。
+        var data = AllData();
+        var served = 0;
+        var handler = new AsyncStubHandler(async _ =>
+        {
+            Interlocked.Increment(ref served);
+            await Task.Delay(80);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(data) };
+        });
+        var service = Service(handler, new StubVerifier { Result = true });
+
+        var tasks = Enumerable.Range(0, 4)
+            .Select(_ => service.DownloadAsync(Request(PrimaryUrl, "deadbeef"), null, CancellationToken.None))
+            .ToArray();
+        var results = await Task.WhenAll(tasks);
+
+        results.Should().OnlyContain(r => r.Succeeded, string.Join("; ", results.Select(r => r.Error)));
+        File.ReadAllBytes(FinalPath).Should().Equal(data);
+        // 串行 + 成品复用：只有第一个真的走网络，其余命中已校验过的成品。
+        Volatile.Read(ref served).Should().Be(1);
     }
 
     // ---------------- file:// 本地源 ----------------
@@ -240,7 +279,7 @@ public sealed class DownloadServiceTests : IDisposable
         var service = Service(handler, new StubVerifier { Result = true });
 
         var result = await service.DownloadAsync(
-            Request("http://mirror/" + FileName, failover: "http://backup/" + FileName), null, CancellationToken.None);
+            Request(PrimaryUrl, failover: BackupUrl), null, CancellationToken.None);
 
         result.Succeeded.Should().BeTrue();
         handler.Urls.Should().Equal("http://mirror/pkg.zip", "http://backup/pkg.zip"); // 主失败后切备
@@ -257,7 +296,7 @@ public sealed class DownloadServiceTests : IDisposable
         var service = Service(handler, new StubVerifier());
 
         var result = await service.DownloadAsync(
-            Request("http://mirror/" + FileName, failover: "http://backup/" + FileName), null, CancellationToken.None);
+            Request(PrimaryUrl, failover: BackupUrl), null, CancellationToken.None);
 
         result.Succeeded.Should().BeFalse();
         handler.Urls.Should().HaveCount(2); // 主备均尝试
@@ -281,7 +320,7 @@ public sealed class DownloadServiceTests : IDisposable
         var service = Service(handler, new StubVerifier { Result = true });
 
         var result = await service.DownloadAsync(
-            Request("http://mirror/" + FileName, failover: "http://backup/" + FileName), null, CancellationToken.None);
+            Request(PrimaryUrl, failover: BackupUrl), null, CancellationToken.None);
 
         result.Succeeded.Should().BeTrue();
         File.ReadAllBytes(FinalPath).Should().Equal(data); // 主镜像残留 .part + 备镜像续传 = 全量

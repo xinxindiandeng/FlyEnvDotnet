@@ -18,6 +18,7 @@
       "binLayout": ["{root}/bin/httpd"],
       "startTemplate": "run",
       "ports": [80, 443],
+      "privileges": "net.bind.privileged",
       "stopMode": "graceful"
     },
     "macos": {
@@ -25,6 +26,7 @@
       "binLayout": ["{root}/bin/httpd"],
       "startTemplate": "run",
       "ports": [80, 443],
+      "privileges": "net.bind.privileged",
       "stopMode": "graceful"
     }
   }

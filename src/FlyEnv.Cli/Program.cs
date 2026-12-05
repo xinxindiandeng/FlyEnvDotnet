@@ -20,6 +20,7 @@ using FlyEnv.Core.Platform;
 using FlyEnv.Infrastructure.Concurrency;
 using FlyEnv.Infrastructure.Execution;
 using FlyEnv.Infrastructure.Platform;
+using FlyEnv.Infrastructure.Privileges;
 using FlyEnv.Infrastructure.Runtime;
 using FlyEnv.Infrastructure.Sites;
 using FlyEnv.Modules.Contributions;
@@ -78,6 +79,8 @@ public static partial class Program
         envContributions.Register(ModuleEnvironmentContributions.All);
         // 运行态存储（A11）：PID 文件持久化。
         var runtimeStore = new RuntimeStore(paths);
+        // 端口特权探针（Linux rootless）：桌面宿主与 CLI 共用同一实现，判定无副作用。
+        var portPrivileges = new LinuxPortPrivilegeProbe(executor);
         // 模块启动前置准备（对齐上游 FlyEnv）：nginx 注入 vhost include、php 生成 php.ini、
         // mysql 生成 my.ini 并首次初始化数据目录。未注册的模块行为不变。
         var vhostRoot = paths.Resolve("vhost");
@@ -90,7 +93,10 @@ public static partial class Program
         var lifecycle = new LifecycleCoordinator(
             keyedLock, events, executor, composition.Store, profiles, envContributions, runtimeStore, composition.Platform, logger,
             paths.Resolve("shims"), livenessWindow: null, preparers: preparers,
-            suspender: new ProcessSuspender(), notifier: notifier);
+            suspender: new ProcessSuspender(), notifier: notifier,
+            // 端口特权门禁（Linux rootless）：80/443/53/21 这类声明端口在普通用户下绑不上，
+            // 提前拦下并给出 setcap 命令，而不是让服务秒退。
+            portPrivileges: portPrivileges);
         // A11 启动对账：恢复存活进程运行态，清理孤儿 PID 文件（含端口被抢告警）。
         await lifecycle.ReconcileAsync(CancellationToken.None).ConfigureAwait(false);
 
@@ -106,7 +112,8 @@ public static partial class Program
 
         try
         {
-            return await RunAsync(commandArgs, composition, lifecycle, sites, tunnels, CancellationToken.None).ConfigureAwait(false);
+            return await RunAsync(commandArgs, composition, lifecycle, sites, tunnels,
+                profiles, portPrivileges, paths, logger, CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
@@ -148,7 +155,9 @@ public static partial class Program
 
     /// <summary>按别名解析后的规范子命令分派。</summary>
     private static async Task<int> RunAsync(string[] args, PackageComposition composition,
-        ILifecycleCoordinator lifecycle, SiteCoordinator sites, TunnelCoordinator tunnels, CancellationToken ct)
+        ILifecycleCoordinator lifecycle, SiteCoordinator sites, TunnelCoordinator tunnels,
+        PlatformProfileIndex profiles, LinuxPortPrivilegeProbe portPrivileges,
+        IPathConfiguration paths, ILogger logger, CancellationToken ct)
     {
         // 至少需顶层分组；缺省或非法打印用法。
         if (args.Length < 1)
@@ -164,9 +173,58 @@ public static partial class Program
             return await RunSvcAsync(args, lifecycle, ct).ConfigureAwait(false);
         if (group == CliStrings.GroupSite)
             return await RunSiteAsync(args, sites, tunnels, ct).ConfigureAwait(false);
+        if (group == CliStrings.GroupPrivilege)
+            return await RunPrivilegeAsync(args, composition, profiles, portPrivileges, ct).ConfigureAwait(false);
+        if (group == CliStrings.GroupStore)
+            return await RunStoreAsync(args, composition, profiles, lifecycle, paths, logger, ct).ConfigureAwait(false);
 
         PrintUsage();
         return 1;
+    }
+
+    /// <summary>privilege 分组分派（Linux 特权端口判定与一次性授权；处理器见 PrivilegeCommands）。</summary>
+    private static async Task<int> RunPrivilegeAsync(string[] args, PackageComposition composition,
+        PlatformProfileIndex profiles, LinuxPortPrivilegeProbe portPrivileges, CancellationToken ct)
+    {
+        if (args.Length < 2)
+        {
+            Console.Error.WriteLine(CliStrings.MsgPrivilegeStatusUsage);
+            return 1;
+        }
+
+        var sub = Resolve(SubAliasMap, args[1]);
+        var rest = args.Skip(2).ToArray();
+        return sub switch
+        {
+            CliStrings.CmdStatus => await PrivilegeCommands.StatusAsync(
+                profiles, composition.Platform, portPrivileges, composition.Store, rest, ct).ConfigureAwait(false),
+            CliStrings.CmdGrant => await PrivilegeCommands.GrantAsync(
+                profiles, composition.Platform, portPrivileges, composition.Store, rest, ct).ConfigureAwait(false),
+            CliStrings.CmdRevoke => await PrivilegeCommands.RevokeAsync(
+                profiles, composition.Platform, portPrivileges, composition.Store, rest, ct).ConfigureAwait(false),
+            _ => InvalidSubcommand(sub),
+        };
+    }
+
+    /// <summary>store 分组分派（商店全量遍历；处理器见 SweepCommands）。</summary>
+    private static async Task<int> RunStoreAsync(string[] args, PackageComposition composition,
+        PlatformProfileIndex profiles, ILifecycleCoordinator lifecycle, IPathConfiguration paths,
+        ILogger logger, CancellationToken ct)
+    {
+        if (args.Length < 2)
+        {
+            Console.Error.WriteLine(CliStrings.MsgSweepUsage);
+            return 1;
+        }
+
+        var sub = Resolve(SubAliasMap, args[1]);
+        var rest = args.Skip(2).ToArray();
+        return sub switch
+        {
+            CliStrings.CmdSweep => await SweepCommands.SweepAsync(
+                composition, profiles, lifecycle, paths, logger, rest, ct).ConfigureAwait(false),
+            _ => InvalidSubcommand(sub),
+        };
     }
 
     /// <summary>pkg 分组分派。</summary>

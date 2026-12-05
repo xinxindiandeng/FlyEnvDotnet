@@ -1,5 +1,6 @@
 using System.Text.Json;
 using FlyEnv.Infrastructure.Json;
+using FlyEnv.Infrastructure.Security;
 
 namespace FlyEnv.Infrastructure.Elevation;
 
@@ -33,6 +34,35 @@ public static class ElevationProtocol
     /// <summary>一次性令牌文件（主进程写、helper 读；与命令行参数里的 token 互为校验）。</summary>
     public const string TokenFileName = "token";
 
+    /// <summary>
+    /// 请求/结果文件的读取上限（字节）。
+    /// </summary>
+    /// <remarks>
+    /// 存在的理由：结果文件由**提权进程**写出，主进程无条件读。若不加限制，
+    /// 一个异常庞大的 result.json（子进程刷了 GB 级输出、或文件被替换）会把主进程直接 OOM。
+    /// 1 MiB 远大于正常需要：helper 侧输出本来就截断在 64 KiB。
+    /// </remarks>
+    public const long MaxPayloadBytes = 1024 * 1024;
+
+    /// <summary>
+    /// 禁止随提权请求注入的环境变量（Unix 动态加载器注入面）。
+    /// </summary>
+    /// <remarks>
+    /// 这些变量的作用是"让进程加载任意共享库/审计模块"，一旦能以管理员身份生效，
+    /// 等于把"执行一条白名单命令"变成"执行任意代码"。提权通道的授权来自用户点 UAC，
+    /// 用户同意的是**跑那个模块的命令**，不是同意换掉动态加载器。
+    /// Windows 上对应的劫持面是 <c>AppInit_DLLs</c> 等注册表项，不是环境变量，故不在此列。
+    /// </remarks>
+    private static readonly string[] DeniedEnvironmentKeys =
+    [
+        "LD_PRELOAD",
+        "LD_LIBRARY_PATH",
+        "LD_AUDIT",
+        "DYLD_INSERT_LIBRARIES",
+        "DYLD_LIBRARY_PATH",
+        "DYLD_FRAMEWORK_PATH",
+    ];
+
     /// <summary>原子写请求（`.tmp` → rename）。</summary>
     /// <param name="path">请求文件路径。</param>
     /// <param name="request">请求内容。</param>
@@ -52,6 +82,7 @@ public static class ElevationProtocol
     {
         if (!File.Exists(path))
             return null;
+        EnsurePayloadSize(path);
         var text = File.ReadAllText(path);
         var request = JsonSerializer.Deserialize(text, InfrastructureJsonContext.Default.ElevationRequest);
         if (request is null)
@@ -68,6 +99,7 @@ public static class ElevationProtocol
     {
         if (!File.Exists(path))
             return null;
+        EnsurePayloadSize(path);
         var text = File.ReadAllText(path);
         var result = JsonSerializer.Deserialize(text, InfrastructureJsonContext.Default.ElevationResult);
         if (result is null)
@@ -77,12 +109,50 @@ public static class ElevationProtocol
         return result;
     }
 
+    /// <summary>
+    /// 校验随请求注入的环境变量是否可接受。
+    /// </summary>
+    /// <param name="environment">请求携带的环境变量。</param>
+    /// <returns>null=可接受；否则为拒绝原因（人读）。</returns>
+    /// <remarks>
+    /// 只拦"能改变进程加载行为"的那几个键，不做通用白名单——
+    /// 通用白名单会把 PHP/MySQL 需要的 <c>PHPRC</c>、<c>MYSQL_HOME</c> 之类一并拦掉，
+    /// 逼着以后每个模块都来改这张表。精确拦住真正的提权面，比一张永远不完整的白名单可靠。
+    /// </remarks>
+    public static string? ValidateEnvironment(IReadOnlyDictionary<string, string>? environment)
+    {
+        if (environment is null || environment.Count == 0)
+            return null;
+
+        foreach (var key in environment.Keys)
+        {
+            foreach (var denied in DeniedEnvironmentKeys)
+            {
+                if (string.Equals(key, denied, StringComparison.OrdinalIgnoreCase))
+                    return InfrastructureStrings.ElevationEnvDenied(key);
+            }
+        }
+        return null;
+    }
+
+    // 大小上限：见 MaxPayloadBytes 注释（防提权进程写出巨型结果把主进程 OOM）。
+    private static void EnsurePayloadSize(string path)
+    {
+        var length = new FileInfo(path).Length;
+        if (length > MaxPayloadBytes)
+            throw new InvalidOperationException(InfrastructureStrings.ElevationPayloadTooLarge(length, MaxPayloadBytes));
+    }
+
     // 原子写：同目录 `.tmp` 写完再 Move（Move 覆盖语义由 File.Move(overwrite) 保证）。
+    // 用 SecureFile 而不是 File.WriteAllText：request.json 里带着注入子进程的环境变量，
+    // result.json 可能含命令输出，都不该同机可读（0600）。
     private static void WriteAtomic(string path, string json)
     {
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, json);
+        SecureFile.WriteAllText(tmp, json);
         File.Move(tmp, path, overwrite: true);
+        // Move 保留了 tmp 的权限位，但某些文件系统上 rename 会重置 ACL，补一刀更稳。
+        SecureFile.RestrictFile(path);
     }
 }
 

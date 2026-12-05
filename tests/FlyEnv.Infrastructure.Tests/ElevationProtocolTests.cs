@@ -141,4 +141,80 @@ public class ElevationProtocolTests : IDisposable
         ElevationProtocol.WriteRequest(path, request);
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(path)!, ElevationProtocol.TokenFileName), fileToken);
     }
+
+    // ---- 安全加固：环境变量注入面 / 载荷上限 ----
+
+    [Theory(DisplayName = "环境变量：动态加载器注入键一律拒绝（大小写不敏感）")]
+    [InlineData("LD_PRELOAD")]
+    [InlineData("ld_preload")]
+    [InlineData("LD_LIBRARY_PATH")]
+    [InlineData("LD_AUDIT")]
+    [InlineData("DYLD_INSERT_LIBRARIES")]
+    public void ValidateEnvironment_DeniesLoaderInjection(string key)
+    {
+        var env = new Dictionary<string, string> { [key] = "/tmp/evil.so" };
+        ElevationProtocol.ValidateEnvironment(env).Should().NotBeNull().And.Contain(key);
+    }
+
+    [Theory(DisplayName = "环境变量：模块真正需要的键必须放行（否则每次提权都被误拒）")]
+    [InlineData("PHPRC")]
+    [InlineData("MYSQL_HOME")]
+    [InlineData("PATH")]
+    [InlineData("TEMP")]
+    public void ValidateEnvironment_AllowsModuleKeys(string key)
+    {
+        var env = new Dictionary<string, string> { [key] = "x" };
+        ElevationProtocol.ValidateEnvironment(env).Should().BeNull();
+    }
+
+    [Fact(DisplayName = "环境变量：空/缺省环境视为合法")]
+    public void ValidateEnvironment_NullOrEmpty_Allowed()
+    {
+        ElevationProtocol.ValidateEnvironment(null).Should().BeNull();
+        ElevationProtocol.ValidateEnvironment(new Dictionary<string, string>()).Should().BeNull();
+    }
+
+    [Fact(DisplayName = "载荷上限：超过 1 MiB 的结果文件拒绝读取（防主进程被 OOM）")]
+    public void ReadResult_TooLarge_Throws()
+    {
+        var path = Path.Combine(_dir, ElevationProtocol.ResultFileName);
+        // 写一个超过上限的文件（内容不必是合法 JSON——大小检查在解析之前）。
+        using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write))
+            stream.SetLength(ElevationProtocol.MaxPayloadBytes + 1);
+
+        FluentActions.Invoking(() => ElevationProtocol.ReadResult(path))
+            .Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact(DisplayName = "载荷上限：请求文件同样受限")]
+    public void ReadRequest_TooLarge_Throws()
+    {
+        var path = Path.Combine(_dir, ElevationProtocol.RequestFileName);
+        using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write))
+            stream.SetLength(ElevationProtocol.MaxPayloadBytes + 1);
+
+        FluentActions.Invoking(() => ElevationProtocol.ReadRequest(path))
+            .Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact(DisplayName = "helper：请求注入 LD_PRELOAD → 拒绝执行并回写错误（退出码 6）")]
+    public async Task Host_RejectsLoaderInjection()
+    {
+        var requestPath = Path.Combine(_dir, ElevationProtocol.RequestFileName);
+        ElevationProtocol.WriteRequest(requestPath, new ElevationRequest
+        {
+            Token = "tok",
+            Mode = "run",
+            FileName = "definitely-not-a-real-command",
+            Environment = new Dictionary<string, string> { ["LD_PRELOAD"] = "/tmp/evil.so" },
+        });
+        File.WriteAllText(Path.Combine(_dir, ElevationProtocol.TokenFileName), "tok");
+
+        var exitCode = await ElevatedCommandHost.RunAsync(_dir, "tok");
+
+        exitCode.Should().Be(6);
+        var result = ElevationProtocol.ReadResult(Path.Combine(_dir, ElevationProtocol.ResultFileName));
+        result!.ExitCode.Should().Be(-1);
+        result.Error.Should().Contain("LD_PRELOAD");
+    }
 }

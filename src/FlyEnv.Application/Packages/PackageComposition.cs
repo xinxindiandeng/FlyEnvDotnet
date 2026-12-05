@@ -1,5 +1,6 @@
 using System.Net.Http;
 using FlyEnv.Application.Events;
+using FlyEnv.Application.Packages.Sweep;
 using FlyEnv.Core.ExtensionContracts;
 using FlyEnv.Core.Json;
 using FlyEnv.Core.ModuleContracts;
@@ -44,6 +45,9 @@ public sealed class PackageComposition : IDisposable
     /// <summary>源注册表（内置 OneEnv + 自定义源）。</summary>
     public ISourceRegistry Registry => _sourceRegistry;
 
+    /// <summary>包体积探针（商店全量遍历按体积分批用；与下载共用同一 HttpClient）。</summary>
+    public IPackageSizeProbe SizeProbe { get; }
+
     // 私有构造，经 Build 创建；持有具体 SourceRegistry 以支持只读枚举。
     private PackageComposition(
         HttpClient http,
@@ -52,7 +56,8 @@ public sealed class PackageComposition : IDisposable
         PackageReconciler reconciler,
         IPackageStore store,
         IEventBus events,
-        IPlatformInfo platform)
+        IPlatformInfo platform,
+        IPackageSizeProbe sizeProbe)
     {
         _http = http;
         _sourceRegistry = sourceRegistry;
@@ -61,6 +66,7 @@ public sealed class PackageComposition : IDisposable
         Store = store;
         Events = events;
         Platform = platform;
+        SizeProbe = sizeProbe;
     }
 
     /// <summary>
@@ -111,7 +117,9 @@ public sealed class PackageComposition : IDisposable
 
         var manager = new PackageManager(sourceRegistry, download, store, extractor, paths, events, diffUpdater, notifier);
         var reconciler = new PackageReconciler(store, paths, platform);
-        return new PackageComposition(http, sourceRegistry, manager, reconciler, store, events, platform);
+        return new PackageComposition(
+            http, sourceRegistry, manager, reconciler, store, events, platform,
+            new HttpPackageSizeProbe(http));
     }
 
     /// <summary>只读枚举全部已注册源（供 CLI `pkg source` 查看）。</summary>

@@ -13,6 +13,7 @@ using FlyEnv.Core.Platform;
 using FlyEnv.Core.PlatformProfiles;
 using FlyEnv.Infrastructure.Execution;
 using FlyEnv.Infrastructure.Platform;
+using FlyEnv.Infrastructure.Privileges;
 using Serilog;
 
 namespace FlyEnv.Application.Lifecycle;
@@ -51,6 +52,10 @@ public sealed partial class LifecycleCoordinator : ILifecycleCoordinator
     // 模块特有的启动前置准备（按 Flag 索引；未注册的模块跳过，行为与接入前完全一致）。
     private readonly IReadOnlyDictionary<string, IServiceStartPreparer> _preparers;
 
+    // 端口特权探针（Linux rootless）：启动前判定能否绑定档案声明的特权端口。
+    // null = 不判定（既有行为）；宿主装配见 DesktopBootstrapper / CLI Program。
+    private readonly IPortPrivilegeProbe? _portPrivileges;
+
     // 启动存活自检窗口（FUNC-01）：SpawnTree 后等待该窗口再复查根进程存活。
     // 秒退/路径错的服务在此被识别，杜绝「UI 显示运行中但真实进程不在」。
     // 测试注入 TimeSpan.Zero 跳过等待（仅复查一次）；null=默认 500ms。
@@ -84,6 +89,7 @@ public sealed partial class LifecycleCoordinator : ILifecycleCoordinator
     /// <param name="stopExitWindow">graceful 停止后等待进程真退出的窗口（null=默认 5s；测试传 TimeSpan.Zero 跳过）。</param>
     /// <param name="suspender">进程挂起实现（null=未接入，Pause/Resume 明确失败；见 Pause 分部注释）。</param>
     /// <param name="notifier">本地通知通道（null=不发通知）。</param>
+    /// <param name="portPrivileges">端口特权探针（null=不做特权端口判定，等价于接入前行为）。</param>
     public LifecycleCoordinator(
         IKeyedLock gate,
         IEventBus events,
@@ -99,7 +105,8 @@ public sealed partial class LifecycleCoordinator : ILifecycleCoordinator
         IEnumerable<IServiceStartPreparer>? preparers = null,
         TimeSpan? stopExitWindow = null,
         IProcessSuspender? suspender = null,
-        IUserNotifier? notifier = null)
+        IUserNotifier? notifier = null,
+        IPortPrivilegeProbe? portPrivileges = null)
     {
         _gate = gate;
         _events = events;
@@ -115,6 +122,7 @@ public sealed partial class LifecycleCoordinator : ILifecycleCoordinator
         _stopExitWindow = stopExitWindow ?? DefaultStopExitWindow;
         _suspender = suspender;
         _notifier = notifier;
+        _portPrivileges = portPrivileges;
         // 键统一小写：ModuleFlag 的相等性是否区分大小写不应影响钩子命中（档案里写过 "Mysql"/"mysql"）。
         _preparers = (preparers ?? Enumerable.Empty<IServiceStartPreparer>())
             .GroupBy(p => p.Flag.Name, StringComparer.OrdinalIgnoreCase)
@@ -189,6 +197,22 @@ public sealed partial class LifecycleCoordinator : ILifecycleCoordinator
 
         // 3b. 渲染启动参数（{root} 占位符），与 binLayout 同一套渲染语义。
         var startArgs = ServiceBinPath.RenderArguments(entry.ExtractDir, section.StartArguments);
+
+        // 3c. 端口特权门禁（Linux rootless）：档案声明了 &lt; ip_unprivileged_port_start 的端口时，
+        //     普通用户 bind() 直接 EACCES。不拦的话表现是「进程秒退 + 一行 bind() failed」，
+        //     与「配置写错」几乎无法区分——这正是把它前移到启动前的原因。
+        //     判定无副作用（只读 sysctl 与文件能力位），因此可以每次都跑。
+        if (_portPrivileges is not null)
+        {
+            var decision = _portPrivileges.Evaluate(section.Ports, binPath);
+            if (!decision.CanStart)
+            {
+                _logger.Warning("端口特权不足 {Flag} 端口={Ports} 分界线={Start}: {Detail}",
+                    flag.Name, string.Join(",", decision.PrivilegedPorts), decision.UnprivilegedPortStart, decision.Detail);
+                return Fail("app.service.privilegedPortNeedsGrant", ApplicationStrings.ServicePrivilegedPortNeedsGrant,
+                    flag.Name, string.Join(", ", decision.PrivilegedPorts), decision.SuggestedCommand ?? string.Empty);
+            }
+        }
 
         // 4. 渲染环境注入（I5）：模块 PATH 段前置 + 私有变量注入子进程。
         var env = EnvRenderer.Render(_envContributions.Resolve(flag), entry.ExtractDir);

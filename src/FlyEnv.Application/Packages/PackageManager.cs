@@ -96,23 +96,64 @@ public sealed class PackageManager
     [System.Diagnostics.Conditional("DEBUG")]
     private static void TraceDebug(string message) => Serilog.Log.Debug("{Msg}", message);
 
+    /// <summary>
+    /// 只下载、不解压、**不改索引**（供流水线预取：测当前服务的同时把下一个包拉下来）。
+    /// </summary>
+    /// <param name="item">待下载的在线版本项。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>预取结果（成功时 <see cref="PackagePrefetchResult.LocalPath"/> 可直接交给 <see cref="InstallAsync"/>）。</returns>
+    /// <remarks>
+    /// 为什么不复用 <see cref="InstallAsync"/> 做预取：安装会读改写 PackageIndex，
+    /// 而索引的读改写**没有加锁**（PackageStore 是"读全量 → 改 → 写全量"）。
+    /// 两个安装并发执行会互相覆盖条目，表现为"装成功了但列表里少一个"。
+    /// 下载则不同：不同 URL 落到不同文件名，天然可以并行。所以预取只做下载这一半。
+    /// </remarks>
+    public async Task<PackagePrefetchResult> PrefetchAsync(OnlineVersionItem item, CancellationToken ct)
+    {
+        var request = new DownloadRequest { Item = item, DestinationDir = _paths.DownloadsDir };
+        var dl = await _download.DownloadAsync(request, null, ct).ConfigureAwait(false);
+        return dl.Succeeded
+            ? new PackagePrefetchResult { Succeeded = true, LocalPath = dl.LocalPath }
+            : new PackagePrefetchResult { Error = dl.Error ?? string.Empty };
+    }
+
     /// <summary>安装流程（状态机：Downloading→Downloaded→Installed / Failed）。</summary>
     /// <param name="item">待安装在线版本项。</param>
     /// <param name="flag">模块标识。</param>
     /// <param name="platform">当前平台信息。</param>
     /// <param name="progress">下载进度推送。</param>
     /// <param name="ct">取消令牌。</param>
+    /// <param name="localPackagePath">
+    /// 已下载好的本地压缩包（<see cref="PrefetchAsync"/> 的产物）。非空且文件存在时跳过网络下载，
+    /// 直接进入解压。用于「测试当前服务的同时预取下一个包」的流水线——见 <c>StoreSweepRunner</c>。
+    /// </param>
     /// <returns>安装结果。</returns>
     public async Task<PackageInstallResult> InstallAsync(
         OnlineVersionItem item, ModuleFlag flag, IPlatformInfo platform,
-        IProgress<DownloadProgress>? progress, CancellationToken ct)
+        IProgress<DownloadProgress>? progress, CancellationToken ct, string? localPackagePath = null)
     {
         var identity = BuildIdentity(item, flag, platform);
         await _store.RegisterAsync(State(identity, PackageState.Downloading, item.Url, null, null), ct).ConfigureAwait(false);
         await _events.PublishAsync(new PackageEvent { Kind = PackageEventKinds.Downloading, IdentityKey = identity.IdentityKey }, ct).ConfigureAwait(false);
 
-        var request = new DownloadRequest { Item = item, DestinationDir = _paths.DownloadsDir };
-        var dl = await _download.DownloadAsync(request, progress, ct).ConfigureAwait(false);
+        DownloadResult dl;
+        if (!string.IsNullOrWhiteSpace(localPackagePath) && File.Exists(localPackagePath))
+        {
+            // 预取命中：不再走网络。这里刻意不重新校验哈希——预取用的就是同一个
+            // DownloadService（含校验），重复校验只是把几 GB 的包再算一遍 SHA256。
+            var size = new FileInfo(localPackagePath).Length;
+            progress?.Report(new DownloadProgress
+            {
+                Url = item.Url, ReceivedBytes = size, TotalBytes = size, Completed = true,
+            });
+            dl = new DownloadResult { LocalPath = localPackagePath, Succeeded = true };
+        }
+        else
+        {
+            var request = new DownloadRequest { Item = item, DestinationDir = _paths.DownloadsDir };
+            dl = await _download.DownloadAsync(request, progress, ct).ConfigureAwait(false);
+        }
+
         if (!dl.Succeeded)
         {
             await MarkFailedAsync(identity, ct, dl.Error).ConfigureAwait(false);

@@ -74,6 +74,35 @@ internal static class CliStrings
         StringCatalog.Register("cli.msg.pathsPartLeft", "下载残片（.part）{0} 个：可安全删除（中断下载留下的）");
         StringCatalog.Register("cli.msg.pathsNonAscii", "警告：运行目录含非 ASCII 字符，MySQL 在该目录下无法启动（规范 FLY1601），建议换纯英文目录");
         StringCatalog.Register("cli.msg.pathsHint", "只读命令：不删除任何文件。要清理请按最后一列判断后手动删除子目录（清完可重装/重新下载）。");
+        // privilege 分组（Linux rootless：特权端口判定与一次性授权）
+        StringCatalog.Register("cli.msg.privilegeHeader", "需要特权端口的模块（判定依据：ip_unprivileged_port_start / 文件能力 / 是否真实 root）：");
+        StringCatalog.Register("cli.msg.privilegeRow", "  {0,-14} 端口 {1,-12} {2,-12} {3}");
+        StringCatalog.Register("cli.msg.privilegeSuggest", "      授权命令：{0}");
+        StringCatalog.Register("cli.msg.privilegeNone", "  （没有模块声明特权端口）");
+        StringCatalog.Register("cli.msg.privilegeBlocked", "共 {0} 个模块缺少绑定能力——按上面的命令授权一次即可（升级覆盖二进制后需重新授权）。");
+        StringCatalog.Register("cli.msg.privilegeStatusUsage", "用法：flyenv privilege status [module]");
+        StringCatalog.Register("cli.msg.privilegeGrantUsage", "用法：flyenv privilege grant <module>（需 root；否则会给出 sudo 命令）");
+        StringCatalog.Register("cli.msg.privilegeRevokeUsage", "用法：flyenv privilege revoke <module>（需 root）");
+        StringCatalog.Register("cli.msg.privilegeNoSection", "模块 {0} 在当前平台没有档案节，无法定位可执行文件");
+        StringCatalog.Register("cli.msg.privilegeNoInstall", "模块 {0} 尚未安装，请先 flyenv pkg install 再授权（授权作用于具体文件）");
+        StringCatalog.Register("cli.msg.privilegeFailed", "授权失败：{0}");
+        StringCatalog.Register("cli.msg.privilegeAfter", "复判结果：{0}（{1}）");
+        StringCatalog.Register("cli.msg.privilegeStateNotRequired", "无需特权");
+        StringCatalog.Register("cli.msg.privilegeStatePermitted", "已可绑定");
+        StringCatalog.Register("cli.msg.privilegeStateNeedsGrant", "缺少能力");
+        StringCatalog.Register("cli.msg.privilegeStateUnsupported", "不判定");
+        // store 分组（商店全量遍历：下载 → 安装 → 启动 → 探活 → 停止 → 清理）
+        StringCatalog.Register("cli.msg.sweepUsage",
+            "用法：flyenv store sweep [module...] [--small N] [--large-mb N] [--disk-mb N] [--liveness N] [--keep] [--only-small|--only-large] [--dry-run] [--json <path>]");
+        StringCatalog.Register("cli.msg.sweepDiscover", "遍历商店服务：发现 {0} 个模块，正在查询在线版本与包体积 ...");
+        StringCatalog.Register("cli.msg.sweepPlan", "计划：{0} 个目标 → {1} 批（小批并发 {2}，大服务阈值 {3} MB）");
+        StringCatalog.Register("cli.msg.sweepPlanRow", "  {0,-16} {1,-12} {2,-10} {3}");
+        StringCatalog.Register("cli.msg.sweepResultRow", "{0} {1,-16} {2,-12} {3,-14} {4,7} ms  {5}");
+        StringCatalog.Register("cli.msg.sweepSummary", "遍历完成：通过 {0}/{1}");
+        StringCatalog.Register("cli.msg.sweepSummaryGroup", "  {0}（{1}）：{2}");
+        StringCatalog.Register("cli.msg.sweepJson", "JSONL 报告：{0}");
+        StringCatalog.Register("cli.msg.sweepCanceled", "遍历已取消（已完成的结论仍可在日志中查看）");
+        StringCatalog.Register("cli.msg.sweepUnknownOption", "未知选项：{0}");
     }
 
     /// <summary>顶层命令分组名。</summary>
@@ -84,6 +113,10 @@ internal static class CliStrings
     public const string GroupSite = "site";
     /// <summary>paths 分组（目录清单：只读，不删任何文件）。</summary>
     public const string GroupPaths = "paths";
+    /// <summary>privilege 分组（Linux 特权端口判定与一次性授权）。</summary>
+    public const string GroupPrivilege = "privilege";
+    /// <summary>store 分组（商店全量遍历）。</summary>
+    public const string GroupStore = "store";
 
     /// <summary>分组别名（规范名 → 别名集合）。</summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> GroupAliases = new Dictionary<string, IReadOnlyList<string>>
@@ -92,6 +125,8 @@ internal static class CliStrings
         [GroupSvc] = ["svc"],
         [GroupSite] = [], // 不设短别名：s 与 pkg source 子命令别名冲突
         [GroupPaths] = ["dirs", "dir"],
+        [GroupPrivilege] = ["priv", "cap"],
+        [GroupStore] = ["shop"],
     };
 
     /// <summary>子命令规范名。</summary>
@@ -117,6 +152,12 @@ internal static class CliStrings
     public const string CmdTunnel = "tunnel";
     /// <summary>site 子命令：停止隧道。</summary>
     public const string CmdTunnelStop = "tunnel-stop";
+    /// <summary>privilege 子命令：授予文件能力。</summary>
+    public const string CmdGrant = "grant";
+    /// <summary>privilege 子命令：撤销文件能力。</summary>
+    public const string CmdRevoke = "revoke";
+    /// <summary>store 子命令：全量遍历（下载→安装→启动→探活→停止→清理）。</summary>
+    public const string CmdSweep = "sweep";
 
     /// <summary>子命令别名表（规范名 → 别名集合）。</summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> CommandAliases = new Dictionary<string, IReadOnlyList<string>>
@@ -138,6 +179,9 @@ internal static class CliStrings
         [CmdUpdate] = ["up"],
         [CmdTunnel] = ["tn"],
         [CmdTunnelStop] = ["tn-stop"],
+        [CmdGrant] = ["gr"],
+        [CmdRevoke] = ["rv"],
+        [CmdSweep] = [],
     };
 
     /// <summary>运行目录选项（长/短）。</summary>
@@ -173,6 +217,10 @@ internal static class CliStrings
         $"  flyenv {GroupSite} {CmdTunnel} <domain>          启动 Cloudflare Tunnel",
         $"  flyenv {GroupSite} {CmdTunnelStop} <domain>      停止站点隧道",
         $"  flyenv {GroupPaths}                             列出运行目录与各子目录（占用/可否清理）",
+        $"  flyenv {GroupPrivilege} {CmdStatus} [<module>]        检查特权端口绑定能力（Linux rootless）",
+        $"  flyenv {GroupPrivilege} {CmdGrant} <module>            授予 cap_net_bind_service（需 root）",
+        $"  flyenv {GroupPrivilege} {CmdRevoke} <module>           撤销 cap_net_bind_service（需 root）",
+        $"  flyenv {GroupStore} {CmdSweep} [module...]         遍历商店服务：下载→安装→启动→探活→停止→清理",
         $"可选全局参数：{OptRunPathShort} <dir> / {OptRunPath} <dir> 覆盖运行目录；{OptDownloads} <dir> 指定下载目录",
     };
 
@@ -243,4 +291,34 @@ internal static class CliStrings
     public static string MsgPathsPartLeft => StringCatalog.Get("cli.msg.pathsPartLeft");
     public static string MsgPathsNonAscii => StringCatalog.Get("cli.msg.pathsNonAscii");
     public static string MsgPathsHint => StringCatalog.Get("cli.msg.pathsHint");
+
+    /// <summary>privilege 分组文案。</summary>
+    public static string MsgPrivilegeHeader => StringCatalog.Get("cli.msg.privilegeHeader");
+    public static string MsgPrivilegeRow => StringCatalog.Get("cli.msg.privilegeRow");
+    public static string MsgPrivilegeSuggest => StringCatalog.Get("cli.msg.privilegeSuggest");
+    public static string MsgPrivilegeNone => StringCatalog.Get("cli.msg.privilegeNone");
+    public static string MsgPrivilegeBlocked => StringCatalog.Get("cli.msg.privilegeBlocked");
+    public static string MsgPrivilegeStatusUsage => StringCatalog.Get("cli.msg.privilegeStatusUsage");
+    public static string MsgPrivilegeGrantUsage => StringCatalog.Get("cli.msg.privilegeGrantUsage");
+    public static string MsgPrivilegeRevokeUsage => StringCatalog.Get("cli.msg.privilegeRevokeUsage");
+    public static string MsgPrivilegeNoSection => StringCatalog.Get("cli.msg.privilegeNoSection");
+    public static string MsgPrivilegeNoInstall => StringCatalog.Get("cli.msg.privilegeNoInstall");
+    public static string MsgPrivilegeFailed => StringCatalog.Get("cli.msg.privilegeFailed");
+    public static string MsgPrivilegeAfter => StringCatalog.Get("cli.msg.privilegeAfter");
+    public static string MsgPrivilegeStateNotRequired => StringCatalog.Get("cli.msg.privilegeStateNotRequired");
+    public static string MsgPrivilegeStatePermitted => StringCatalog.Get("cli.msg.privilegeStatePermitted");
+    public static string MsgPrivilegeStateNeedsGrant => StringCatalog.Get("cli.msg.privilegeStateNeedsGrant");
+    public static string MsgPrivilegeStateUnsupported => StringCatalog.Get("cli.msg.privilegeStateUnsupported");
+
+    /// <summary>store 分组文案（全量遍历）。</summary>
+    public static string MsgSweepUsage => StringCatalog.Get("cli.msg.sweepUsage");
+    public static string MsgSweepDiscover => StringCatalog.Get("cli.msg.sweepDiscover");
+    public static string MsgSweepPlan => StringCatalog.Get("cli.msg.sweepPlan");
+    public static string MsgSweepPlanRow => StringCatalog.Get("cli.msg.sweepPlanRow");
+    public static string MsgSweepResultRow => StringCatalog.Get("cli.msg.sweepResultRow");
+    public static string MsgSweepSummary => StringCatalog.Get("cli.msg.sweepSummary");
+    public static string MsgSweepSummaryGroup => StringCatalog.Get("cli.msg.sweepSummaryGroup");
+    public static string MsgSweepJson => StringCatalog.Get("cli.msg.sweepJson");
+    public static string MsgSweepCanceled => StringCatalog.Get("cli.msg.sweepCanceled");
+    public static string MsgSweepUnknownOption => StringCatalog.Get("cli.msg.sweepUnknownOption");
 }

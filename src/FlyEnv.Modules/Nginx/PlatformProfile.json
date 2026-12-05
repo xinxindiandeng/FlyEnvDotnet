@@ -22,6 +22,7 @@
       "startTemplate": "run",
       "startArguments": ["-p", "{root}"],
       "ports": [80, 443],
+      "privileges": "net.bind.privileged",
       "stopMode": "graceful",
       "stopCommand": "{root}/sbin/nginx",
       "stopArguments": ["-s", "quit"]
@@ -32,6 +33,7 @@
       "startTemplate": "run",
       "startArguments": ["-p", "{root}"],
       "ports": [80, 443],
+      "privileges": "net.bind.privileged",
       "stopMode": "graceful",
       "stopCommand": "{root}/sbin/nginx",
       "stopArguments": ["-s", "quit"]

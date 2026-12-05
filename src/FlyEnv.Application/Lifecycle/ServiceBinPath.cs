@@ -7,7 +7,14 @@ namespace FlyEnv.Application.Lifecycle;
 /// binLayout[0] 的 {root} 占位符替换为安装根；生命周期与站点网关共用。
 /// ponytail: 多 bin 服务按 startTemplate 选择留后续（当前全部服务单 bin 入口）。
 /// </summary>
-internal static class ServiceBinPath
+/// <remarks>
+/// 公开（而非 internal）的理由：宿主层要「在启动之前」回答"这个模块的可执行文件在哪"——
+/// CLI 的 <c>privilege status/grant</c> 要给 <c>setcap</c> 的目标路径，
+/// 商店全量遍历要判特权端口。这些调用都发生在 <c>LifecycleCoordinator</c> 之外，
+/// 若各自复制一遍 <c>{root}</c> 渲染规则，分隔符统一那个坑（见 <see cref="Render"/>）
+/// 迟早会在某个复制品里丢掉。
+/// </remarks>
+public static class ServiceBinPath
 {
     /// <summary>
     /// 渲染可执行入口全路径；binLayout 空返回 null。

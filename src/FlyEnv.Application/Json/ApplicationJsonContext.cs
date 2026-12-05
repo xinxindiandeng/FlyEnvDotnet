@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using FlyEnv.Application.Logging;
+using FlyEnv.Application.Packages.Sweep;
 using FlyEnv.Application.Snapshot;
 
 namespace FlyEnv.Application.Json;
@@ -12,6 +13,8 @@ namespace FlyEnv.Application.Json;
 [JsonSerializable(typeof(AuditEvent))]
 [JsonSerializable(typeof(ConfigSnapshot))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
+// 商店遍历报告（JSONL）：每行一个 SweepResult，供 CI 汇总与人工排查。
+[JsonSerializable(typeof(SweepResult))]
 public partial class ApplicationJsonContext : JsonSerializerContext
 {
 }

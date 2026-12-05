@@ -31,6 +31,7 @@ using FlyEnv.Infrastructure.Concurrency;
 using FlyEnv.Infrastructure.Execution;
 using FlyEnv.Infrastructure.Monitoring;
 using FlyEnv.Infrastructure.Platform;
+using FlyEnv.Infrastructure.Privileges;
 using FlyEnv.Infrastructure.Runtime;
 using FlyEnv.Infrastructure.Sites;
 using FlyEnv.Infrastructure.Storage;
@@ -202,7 +203,10 @@ public sealed partial class DesktopBootstrapper : IAsyncDisposable
             ],
             // 暂停/恢复：跨平台进程挂起（Windows NtSuspendProcess / Unix SIGSTOP）。
             suspender: new ProcessSuspender(),
-            notifier: notifier);
+            notifier: notifier,
+            // 端口特权门禁（Linux rootless）：判定当前身份能否绑定档案声明的 80/443/53/21，
+            // 不足时给出 setcap 一次性授权命令（Windows/macOS 上恒为"不判定"）。
+            portPrivileges: new LinuxPortPrivilegeProbe(_executor));
 
         // 站点协调器装配（A15，与 CLI 同构）：hosts + 证书 + 网关（nginx -t/reload）+ 审计 + vhost 根。
         var siteStore = new SiteStore(_paths.Resolve("sites.json"));

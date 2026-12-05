@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using FlyEnv.Core.Lifecycle;
 using FlyEnv.Core.ModuleContracts;
 using FlyEnv.Infrastructure.Platform;
+using FlyEnv.Infrastructure.Security;
 
 namespace FlyEnv.Infrastructure.Runtime;
 
@@ -41,7 +42,9 @@ public sealed class RuntimeStore : IRuntimeStore
         // 决策：目录由 PathConfiguration.Ensure 惰性创建，此处不重复。
         var path = GetFilePath(entry.Flag);
         var json = JsonSerializer.Serialize(entry, JsonOptions);
-        await File.WriteAllTextAsync(path, json, ct).ConfigureAwait(false);
+        // 0600：运行态文件含安装绝对路径，且它是"服务是否在跑"的事实源——
+        // 同机可写会让人能伪造运行态，同机可读会泄露目录结构。两者都不必付出代价。
+        await SecureFile.WriteAllTextAsync(path, json, ct).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

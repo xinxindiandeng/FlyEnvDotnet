@@ -74,6 +74,16 @@ public static class ElevatedCommandHost
             return 4;
         }
 
+        // 环境变量注入面检查（LD_PRELOAD 一族）：令牌校验通过只证明"请求是我们发的"，
+        // 不证明"请求内容是安全的"——helper 以管理员身份执行，这里必须自己再挡一道。
+        var envDenied = ElevationProtocol.ValidateEnvironment(request.Environment);
+        if (envDenied is not null)
+        {
+            WriteResult(resultPath, new ElevationResult { ExitCode = -1, Error = envDenied });
+            Console.Error.WriteLine(envDenied);
+            return 6;
+        }
+
         try
         {
             var result = request.Mode.Equals("spawn", StringComparison.OrdinalIgnoreCase)

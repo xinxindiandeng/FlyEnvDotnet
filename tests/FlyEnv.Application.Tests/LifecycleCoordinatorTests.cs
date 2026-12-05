@@ -17,6 +17,7 @@ using FlyEnv.Core.PackageContracts;
 using FlyEnv.Infrastructure.Concurrency;
 using FlyEnv.Infrastructure.Execution;
 using FlyEnv.Infrastructure.Platform;
+using FlyEnv.Infrastructure.Privileges;
 using FlyEnv.Infrastructure.Runtime;
 using FlyEnv.Modules.Contributions;
 using Serilog;
@@ -509,7 +510,9 @@ public partial class LifecycleCoordinatorTests
         /// graceful 停止后的等退出窗口。默认 TimeSpan.Zero（Stub 的 WaitForExitAsync 是常驻语义，
         /// 等不到真退出，跳过等待才能让既有用例语义不变）；测「等真退出」的用例显式传正数。
         /// </param>
-        public static async Task<TestFixture> BuildAsync(TimeSpan? stopExitWindow = null)
+        /// <param name="portPrivileges">端口特权探针（null=不判定，等价于接入前行为）。</param>
+        public static async Task<TestFixture> BuildAsync(
+            TimeSpan? stopExitWindow = null, IPortPrivilegeProbe? portPrivileges = null)
         {
             var root = Path.Combine(Path.GetTempPath(), "flyenv-lc-" + System.Guid.NewGuid().ToString("N"));
             var logger = LoggingBootstrapper.Configure();
@@ -557,7 +560,8 @@ public partial class LifecycleCoordinatorTests
             var coordinator = new LifecycleCoordinator(
                 keyedLock, events, executor, composition.Store, profiles, envContributions, runtimeStore, composition.Platform, logger, shimsDir,
                 livenessWindow: TimeSpan.Zero, // 测试：跳过存活等待（Stub 以 ProcessAlive 可控）
-                stopExitWindow: stopExitWindow ?? TimeSpan.Zero);
+                stopExitWindow: stopExitWindow ?? TimeSpan.Zero,
+                portPrivileges: portPrivileges);
 
             return new TestFixture(root, composition, coordinator, executor, events, runtimeStore, shimsDir);
         }

@@ -1,0 +1,287 @@
+using System.Net;
+using System.Net.Sockets;
+using FlyEnv.Core.Lifecycle;
+using FlyEnv.Core.ModuleContracts;
+using FlyEnv.Core.PackageContracts;
+using FlyEnv.Core.Platform;
+using FlyEnv.Core.PlatformProfiles;
+using FlyEnv.Infrastructure.Platform;
+using Serilog;
+
+namespace FlyEnv.Application.Packages.Sweep;
+
+/// <summary>
+/// 真实遍历执行器：装 → 起 → 探 → 停 → 拆。
+///
+/// <para><b>"探活"探的是什么</b>：不是"进程还在"就算过。一个只会打印用法就退出的
+/// 可执行文件（典型的 <c>php.exe</c> 裸跑）也能"启动成功"一瞬间，然后退出；
+/// 一个监听端口写错的服务进程活着但不服务。所以判定要两条：</para>
+/// <list type="number">
+/// <item>跨过观察窗口后进程仍存活（排除秒退）；</item>
+/// <item>档案声明的端口**确实在 listen**（排除"活着但不干活"）。</item>
+/// </list>
+/// <para>第二条只在档案声明了端口时检查——没声明端口的模块（CLI 型工具）没有可探的端口。</para>
+///
+/// <para><b>为什么安装/移除要串行</b>：包索引是"读全量 → 改 → 写全量"且没有锁
+/// （<c>PackageStore</c>）。同一批里 3 个服务并发安装会互相覆盖条目。下载可以并发，
+/// 索引写入不行，所以这里用 <see cref="_indexGate"/> 把"安装"和"移除"这两段串起来。</para>
+/// </summary>
+public sealed class ServiceSweepExecutor : ISweepExecutor, IDisposable
+{
+    private readonly PackageManager _manager;
+    private readonly ILifecycleCoordinator _lifecycle;
+    private readonly PlatformProfileIndex _profiles;
+    private readonly IPlatformInfo _platform;
+    private readonly ILogger _logger;
+    private readonly SweepOptions _options;
+    private readonly PlatformProfileResolver _resolver = new();
+
+    // 索引读改写无锁 → 安装/移除必须串行（见类注释）。
+    private readonly SemaphoreSlim _indexGate = new(1, 1);
+
+    /// <summary>构造执行器。</summary>
+    /// <param name="manager">包管理器。</param>
+    /// <param name="lifecycle">生命周期协调器。</param>
+    /// <param name="profiles">平台档案索引。</param>
+    /// <param name="platform">当前平台。</param>
+    /// <param name="options">遍历参数。</param>
+    /// <param name="logger">日志。</param>
+    public ServiceSweepExecutor(
+        PackageManager manager,
+        ILifecycleCoordinator lifecycle,
+        PlatformProfileIndex profiles,
+        IPlatformInfo platform,
+        SweepOptions options,
+        ILogger logger)
+    {
+        _manager = manager;
+        _lifecycle = lifecycle;
+        _profiles = profiles;
+        _platform = platform;
+        _options = options;
+        _logger = logger;
+    }
+
+    /// <inheritdoc />
+    public Task<PackagePrefetchResult> PrefetchAsync(SweepTarget target, CancellationToken ct)
+        => target.Item is null
+            ? Task.FromResult(new PackagePrefetchResult { Error = "缺少在线版本项" })
+            : _manager.PrefetchAsync(target.Item, ct);
+
+    /// <inheritdoc />
+    public async Task<SweepResult> RunAsync(SweepTarget target, string? localPackagePath, CancellationToken ct)
+    {
+        var flag = new ModuleFlag(target.Flag);
+        if (target.Item is null || string.IsNullOrWhiteSpace(target.Version))
+            return Fail(target, SweepOutcome.NoVersion, "源里没有可用版本");
+
+        var ports = ResolvePorts(flag);
+
+        // 1. 安装（索引写入串行）
+        PackageInstallResult install;
+        await _indexGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            install = await _manager
+                .InstallAsync(target.Item, flag, _platform, null, ct, localPackagePath)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _indexGate.Release();
+        }
+
+        if (!install.Succeeded)
+            return Fail(target, SweepOutcome.InstallFailed, install.Error ?? "安装失败", ports);
+
+        try
+        {
+            // 工具型模块（git/composer/mkcert…）：装得上、解得开就算通过。
+            // 启动它们只会得到"打印用法后退出"，那是一条**假失败**——
+            // 把假失败塞进报告，会让真正的问题被淹没。
+            if (!target.IsService)
+            {
+                return new SweepResult
+                {
+                    Flag = target.Flag,
+                    Version = target.Version,
+                    Outcome = SweepOutcome.Passed,
+                    Detail = "工具型：仅验证下载与解压（不启动）",
+                    Bytes = target.Bytes ?? 0,
+                    Ports = ports,
+                };
+            }
+
+            // 2. 启动
+            var start = await _lifecycle
+                .StartAsync(flag, target.Version, OperationSource.User, ct)
+                .ConfigureAwait(false);
+            if (!start.Succeeded)
+                return Fail(target, SweepOutcome.StartFailed, start.Error?.Message ?? "启动失败", ports);
+
+            // 3. 探活：跨过观察窗口 + 端口在听
+            if (_options.LivenessSeconds > 0)
+                await Task.Delay(TimeSpan.FromSeconds(_options.LivenessSeconds), ct).ConfigureAwait(false);
+
+            var runtime = _lifecycle.GetRuntimeState(flag);
+            if (runtime is null)
+                return Fail(target, SweepOutcome.ProbeFailed, "启动后进程已退出（观察窗口内）", ports);
+
+            if (ports.Count > 0)
+            {
+                var listening = await AnyPortListeningAsync(ports, ct).ConfigureAwait(false);
+                if (!listening)
+                    return Fail(target, SweepOutcome.ProbeFailed,
+                        $"进程存活（pid={runtime.Pid}）但端口 {string.Join(",", ports)} 均未监听", ports);
+            }
+
+            // 4. 停止（失败也算遍历失败：停不掉的服务在真实使用里同样不可接受）
+            var stop = await _lifecycle.StopAsync(flag, OperationSource.User, ct).ConfigureAwait(false);
+            if (!stop.Succeeded)
+                return Fail(target, SweepOutcome.ProbeFailed, stop.Error?.Message ?? "停止失败", ports);
+
+            return new SweepResult
+            {
+                Flag = target.Flag,
+                Version = target.Version,
+                Outcome = SweepOutcome.Passed,
+                Bytes = target.Bytes ?? 0,
+                Ports = ports,
+            };
+        }
+        finally
+        {
+            // 5. 清理：无论成功失败都把产物拆掉，否则跑几十个服务必然撑爆 runner 磁盘。
+            await CleanupAsync(flag, target, ct).ConfigureAwait(false);
+        }
+    }
+
+    // 档案声明的端口（未声明/档案缺失 → 空，表示"没有可探的端口"）。
+    private IReadOnlyList<int> ResolvePorts(ModuleFlag flag)
+    {
+        var profile = _profiles.TryResolve(flag);
+        if (profile is null)
+            return Array.Empty<int>();
+        var section = _resolver.Resolve(profile, _platform, out _);
+        return section?.Ports ?? Array.Empty<int>();
+    }
+
+    // 端口探活：连得上就算在听。逐端口短超时（500ms），任一成功即通过。
+    private static async Task<bool> AnyPortListeningAsync(IReadOnlyList<int> ports, CancellationToken ct)
+    {
+        foreach (var port in ports)
+        {
+            try
+            {
+                using var client = new TcpClient();
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(TimeSpan.FromMilliseconds(500));
+                await client.ConnectAsync(IPAddress.Loopback, port, timeout.Token).ConfigureAwait(false);
+                return true;
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // 单端口超时 → 试下一个（不是整体取消）
+            }
+            catch (SocketException)
+            {
+                // 连不上 → 试下一个
+            }
+        }
+        return false;
+    }
+
+    // 拆产物：先删索引条目（串行），再删磁盘（解压目录 + 压缩包）。
+    private async Task CleanupAsync(ModuleFlag flag, SweepTarget target, CancellationToken ct)
+    {
+        var entries = await _manager.ListAsync(flag, ct).ConfigureAwait(false);
+        var mine = entries
+            .Where(e => string.Equals(e.Identity.Version, target.Version, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        await _indexGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            foreach (var entry in mine)
+                await _manager.RemoveAsync(entry.Identity, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "遍历清理：移除索引条目失败 {Flag}", flag.Name);
+        }
+        finally
+        {
+            _indexGate.Release();
+        }
+
+        if (_options.KeepArtifacts)
+            return;
+
+        foreach (var entry in mine)
+        {
+            DeleteDirectory(entry.ExtractDir, flag.Name);
+            DeleteFile(entry.ZipPath, flag.Name);
+        }
+    }
+
+    // 删除目录：刚停下的进程可能还持有文件句柄（Windows 尤其），给 3 次短重试。
+    private void DeleteDirectory(string path, string flag)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
+            return;
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                Directory.Delete(path, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 2)
+            {
+                Thread.Sleep(200);
+            }
+            catch (IOException ex)
+            {
+                _logger.Warning("遍历清理：删除解压目录失败 {Flag} {Path}: {Error}", flag, path, ex.Message);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                _logger.Warning("遍历清理：删除解压目录被拒绝 {Flag} {Path}: {Error}", flag, path, ex.Message);
+                return;
+            }
+        }
+    }
+
+    private void DeleteFile(string path, string flag)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return;
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException ex)
+        {
+            _logger.Warning("遍历清理：删除压缩包失败 {Flag} {Path}: {Error}", flag, path, ex.Message);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            _logger.Warning("遍历清理：删除压缩包被拒绝 {Flag} {Path}: {Error}", flag, path, ex.Message);
+        }
+    }
+
+    private static SweepResult Fail(
+        SweepTarget target, SweepOutcome outcome, string detail, IReadOnlyList<int>? ports = null)
+        => new()
+        {
+            Flag = target.Flag,
+            Version = target.Version,
+            Outcome = outcome,
+            Detail = detail,
+            Bytes = target.Bytes ?? 0,
+            Ports = ports ?? Array.Empty<int>(),
+        };
+
+    /// <inheritdoc />
+    public void Dispose() => _indexGate.Dispose();
+}

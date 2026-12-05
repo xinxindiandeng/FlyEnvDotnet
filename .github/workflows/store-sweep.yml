@@ -1,0 +1,227 @@
+name: store-sweep
+
+# 商店全量遍历：把商店里的每个服务真的装一遍、起一遍、停一遍。
+#
+# 为什么单独一个 workflow 而不是塞进 ci.yml：
+#   ① 它跑得久（几十个服务 × 下载+启动+观察窗口），放进 PR 门禁会把每次提交都拖慢；
+#   ② 它依赖外网（GitHub Releases），外网抖动时不该让代码门禁变红；
+#   ③ 它需要"清磁盘"这类破坏性前置步骤，不该出现在普通构建里。
+#
+# 分批策略（对应 runner 的 4 核 / 16GB 内存 / ~14GB 可用磁盘）：
+#   - 小体积（< 80MB）3 个一批并发跑：实测 25 个模块合计 ~750MB；
+#   - 大体积（>= 80MB）一个一个跑：实测 15 个模块合计 ~5.4GB，其中 ollama 单包 1.66GB；
+#   - 每个服务测完立刻删除产物，所以峰值 ≈ 单批而不是全量；
+#   - 下载在测试当前批的同时预取下一批（见 StoreSweepRunner）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: '跑哪一档：small / large / all'
+        required: false
+        default: 'all'
+      modules:
+        description: '只跑指定模块（空格分隔；留空=全部）'
+        required: false
+        default: ''
+  schedule:
+    # 每周日 18:00 UTC（= 周一 02:00 CST），错开工作日的高峰。
+    - cron: '0 18 * * 0'
+  push:
+    # 只在**遍历自身**发生变化时自校验一次：改了分批策略/参数，得有人证明它还跑得起来。
+    # 故意不挂全部源码路径——那样每次提交都要吃掉 1~2 小时 Actions 额度。
+    branches: [ci]
+    paths:
+      - '.github/workflows/store-sweep.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  # 小体积：并发 3，两个平台都跑（Windows 阻塞、Linux 探索）。
+  sweep-small:
+    name: sweep small (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # Linux 腿仍是探索性的（rootless 端口、hosts 写入等路径尚未在开发机验证），
+    # 与 ci.yml 的口径保持一致：失败不挡主线，但要把失败用例写进 annotation。
+    continue-on-error: ${{ matrix.os == 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # 磁盘清理：runner 预装了 Android SDK / Java / CodeQL 等大件，
+      # 与本项目无关却占掉数 GB。清掉它们，遍历才有余量装 mysql/mongodb 这类大包。
+      - name: Free disk (linux)
+        if: runner.os == 'Linux'
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/swift /opt/ghc /usr/local/.ghcup \
+                      /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          sudo apt-get clean
+          df -h /
+
+      - name: Free disk (windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-PSDrive C | Select-Object Used,Free
+          foreach ($p in @("$env:ProgramFiles\Android", "$env:ProgramFiles\Java",
+                           "C:\hostedtoolcache\windows\Java_11*", "C:\hostedtoolcache\windows\Java_17*")) {
+            if (Test-Path $p) { Remove-Item -Recurse -Force $p -ErrorAction SilentlyContinue }
+          }
+          Get-PSDrive C | Select-Object Used,Free
+
+      # Linux：让普通用户也能绑 80/443。
+      # 这是 Podman 文档里明确给出的 rootless 前置（net.ipv4.ip_unprivileged_port_start=0）。
+      # 之所以在 CI 里直接改 sysctl：runner 是一次性容器，改完即弃；
+      # 而应用自身**绝不**做这件事（那会污染用户机器的全局状态），
+      # 应用只负责判定并给出 setcap 命令（见 flyenv privilege status）。
+      - name: Allow unprivileged low ports (linux)
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
+
+      - name: Install font dependencies (linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1 fonts-dejavu-core
+
+      - name: Restore + build CLI
+        run: |
+          dotnet restore src/FlyEnv.Cli/FlyEnv.Cli.csproj
+          dotnet build src/FlyEnv.Cli/FlyEnv.Cli.csproj -c Release --no-restore
+
+      - name: Sweep (small)
+        shell: bash
+        env:
+          # 触发方式决定跑多大范围：
+          #   workflow_dispatch → 按 inputs.scope（默认 all）
+          #   schedule          → all（每周一次，允许长）
+          #   push              → 只跑 small：目的是"证明流水线还活着"，不是吃掉 1~2 小时额度
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SCOPE: ${{ inputs.scope }}
+          INPUT_MODULES: ${{ inputs.modules }}
+        run: |
+          set +e
+          MODULES="$INPUT_MODULES"
+          SCOPE="$INPUT_SCOPE"
+          if [ "$EVENT_NAME" = "push" ]; then SCOPE="small"; fi
+          if [ -z "$SCOPE" ]; then SCOPE="all"; fi
+          if [ "$SCOPE" != "all" ] && [ "$SCOPE" != "small" ]; then
+            echo "scope=$SCOPE 时跳过 small 腿"; exit 0
+          fi
+          dotnet run --project src/FlyEnv.Cli/FlyEnv.Cli.csproj -c Release --no-build -- \
+            store sweep $MODULES --only-small --small 3 --disk-mb 3000 \
+            --json store-sweep-small.jsonl 2>&1 | tee sweep-small.log
+          code=${PIPESTATUS[0]}
+          fails=$(grep -E '^FAIL ' sweep-small.log | head -30 | paste -sd ' | ' -)
+          if [ -n "$fails" ]; then
+            echo "::error title=商店遍历失败（小体积）::${fails:0:900}"
+          fi
+          exit "$code"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-sweep-small-${{ matrix.os }}
+          path: |
+            store-sweep-small.jsonl
+            sweep-small.log
+          if-no-files-found: ignore
+
+  # 大体积：一个一个跑（各自独占一批），与小体积分开成独立 job —— 
+  # 这样即使大服务把磁盘吃紧，也不会影响小服务那批的结论。
+  sweep-large:
+    name: sweep large (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Free disk (linux)
+        if: runner.os == 'Linux'
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/swift /opt/ghc /usr/local/.ghcup \
+                      /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          sudo apt-get clean
+          df -h /
+
+      - name: Free disk (windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-PSDrive C | Select-Object Used,Free
+          foreach ($p in @("$env:ProgramFiles\Android", "$env:ProgramFiles\Java",
+                           "C:\hostedtoolcache\windows\Java_11*", "C:\hostedtoolcache\windows\Java_17*")) {
+            if (Test-Path $p) { Remove-Item -Recurse -Force $p -ErrorAction SilentlyContinue }
+          }
+          Get-PSDrive C | Select-Object Used,Free
+
+      - name: Allow unprivileged low ports (linux)
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
+
+      - name: Install font dependencies (linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1 fonts-dejavu-core
+
+      - name: Restore + build CLI
+        run: |
+          dotnet restore src/FlyEnv.Cli/FlyEnv.Cli.csproj
+          dotnet build src/FlyEnv.Cli/FlyEnv.Cli.csproj -c Release --no-restore
+
+      - name: Sweep (large)
+        shell: bash
+        env:
+          # 大体积腿只在 workflow_dispatch(scope=all|large) 与 schedule 跑。
+          # push 触发（自校验）刻意跳过：单包 1.66GB 的 ollama 不适合当"提交后顺手跑一下"。
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SCOPE: ${{ inputs.scope }}
+          INPUT_MODULES: ${{ inputs.modules }}
+        run: |
+          set +e
+          MODULES="$INPUT_MODULES"
+          SCOPE="$INPUT_SCOPE"
+          if [ -z "$SCOPE" ]; then SCOPE="all"; fi
+          if [ "$EVENT_NAME" = "push" ]; then
+            echo "push 触发只跑 small 腿，跳过 large"; exit 0
+          fi
+          if [ "$SCOPE" != "all" ] && [ "$SCOPE" != "large" ]; then
+            echo "scope=$SCOPE 时跳过 large 腿"; exit 0
+          fi
+          dotnet run --project src/FlyEnv.Cli/FlyEnv.Cli.csproj -c Release --no-build -- \
+            store sweep $MODULES --only-large --small 1 --disk-mb 4000 \
+            --json store-sweep-large.jsonl 2>&1 | tee sweep-large.log
+          code=${PIPESTATUS[0]}
+          fails=$(grep -E '^FAIL ' sweep-large.log | head -30 | paste -sd ' | ' -)
+          if [ -n "$fails" ]; then
+            echo "::error title=商店遍历失败（大体积）::${fails:0:900}"
+          fi
+          exit "$code"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-sweep-large-${{ matrix.os }}
+          path: |
+            store-sweep-large.jsonl
+            sweep-large.log
+          if-no-files-found: ignore

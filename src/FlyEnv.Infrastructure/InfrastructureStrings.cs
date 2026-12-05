@@ -44,6 +44,20 @@ public static class InfrastructureStrings
         StringCatalog.Register("infra.elevation.unsupported", "当前平台不支持单次提权");
         StringCatalog.Register("infra.elevation.hostFailed", "提权进程执行失败：{0}");
         StringCatalog.Register("infra.elevation.outputTruncated", "…输出已截断");
+        StringCatalog.Register("infra.elevation.envDenied", "提权请求试图注入环境变量 {0}（可改变动态加载行为），已拒绝执行");
+        StringCatalog.Register("infra.elevation.payloadTooLarge", "提权载荷过大（{0} 字节 > 上限 {1}），已拒绝读取");
+        // 端口特权（Linux rootless）
+        StringCatalog.Register("infra.privilege.notLinux", "当前平台不做端口特权判定（仅 Linux 存在 <1024 端口限制）");
+        StringCatalog.Register("infra.privilege.noLowPort", "声明端口均不低于 {0}，普通用户可直接绑定");
+        StringCatalog.Register("infra.privilege.runningAsRoot", "以 root 运行，可直接绑定特权端口");
+        StringCatalog.Register("infra.privilege.capabilityPresent", "可执行文件已带 cap_net_bind_service 有效位");
+        StringCatalog.Register("infra.privilege.missingCapability", "端口 {0} 低于特权分界线 {1}，当前身份无 CAP_NET_BIND_SERVICE");
+        StringCatalog.Register("infra.privilege.binaryUnreadable", "可执行文件路径不可用，无法读取能力位");
+        StringCatalog.Register("infra.privilege.binaryMissing", "可执行文件不存在：{0}");
+        StringCatalog.Register("infra.privilege.granted", "已授予 cap_net_bind_service：{0}");
+        StringCatalog.Register("infra.privilege.revoked", "已撤销文件能力：{0}");
+        StringCatalog.Register("infra.privilege.setCapMissing", "setcap 不可用（Debian/Ubuntu 需安装 libcap2-bin）：{0}");
+        StringCatalog.Register("infra.privilege.setCapExitCode", "setcap 退出码 {0}");
     }
 
     /// <summary>命令文件名不能为空。</summary>
@@ -142,4 +156,83 @@ public static class InfrastructureStrings
             System.Globalization.CultureInfo.CurrentCulture,
             StringCatalog.Get("infra.elevation.hostFailed"),
             reason);
+
+    /// <summary>提权请求注入了被禁止的环境变量（{0}=变量名）。</summary>
+    public static string ElevationEnvDenied(string key)
+        => string.Format(
+            System.Globalization.CultureInfo.CurrentCulture,
+            StringCatalog.Get("infra.elevation.envDenied"),
+            key);
+
+    /// <summary>提权载荷超过读取上限（{0}=实际字节数，{1}=上限）。</summary>
+    public static string ElevationPayloadTooLarge(long actual, long limit)
+        => string.Format(
+            System.Globalization.CultureInfo.CurrentCulture,
+            StringCatalog.Get("infra.elevation.payloadTooLarge"),
+            actual,
+            limit);
+
+    // ---- 端口特权（Linux rootless）：判定与授权 ----
+
+    /// <summary>非 Linux 不做端口特权判定。</summary>
+    public static string PrivilegeNotLinux => StringCatalog.Get("infra.privilege.notLinux");
+
+    /// <summary>声明端口全部在特权区间之外（{0}=特权分界线）。</summary>
+    public static string PrivilegeNoLowPort(int unprivilegedPortStart)
+        => string.Format(
+            System.Globalization.CultureInfo.CurrentCulture,
+            StringCatalog.Get("infra.privilege.noLowPort"),
+            unprivilegedPortStart);
+
+    /// <summary>以真实 root 运行，天然满足。</summary>
+    public static string PrivilegeRunningAsRoot => StringCatalog.Get("infra.privilege.runningAsRoot");
+
+    /// <summary>可执行文件已带 cap_net_bind_service 有效位。</summary>
+    public static string PrivilegeCapabilityPresent => StringCatalog.Get("infra.privilege.capabilityPresent");
+
+    /// <summary>缺少文件能力（{0}=端口列表，{1}=特权分界线）。</summary>
+    public static string PrivilegeMissingCapability(string ports, int unprivilegedPortStart)
+        => string.Format(
+            System.Globalization.CultureInfo.CurrentCulture,
+            StringCatalog.Get("infra.privilege.missingCapability"),
+            ports,
+            unprivilegedPortStart);
+
+    /// <summary>可执行文件路径不可用，无法读取能力位。</summary>
+    public static string PrivilegeBinaryUnreadable => StringCatalog.Get("infra.privilege.binaryUnreadable");
+
+    /// <summary>可执行文件不存在（{0}=路径）。</summary>
+    public static string PrivilegeBinaryMissing(string path)
+        => string.Format(
+            System.Globalization.CultureInfo.CurrentCulture,
+            StringCatalog.Get("infra.privilege.binaryMissing"),
+            path);
+
+    /// <summary>已授予文件能力（{0}=路径）。</summary>
+    public static string PrivilegeGranted(string path)
+        => string.Format(
+            System.Globalization.CultureInfo.CurrentCulture,
+            StringCatalog.Get("infra.privilege.granted"),
+            path);
+
+    /// <summary>已撤销文件能力（{0}=路径）。</summary>
+    public static string PrivilegeRevoked(string path)
+        => string.Format(
+            System.Globalization.CultureInfo.CurrentCulture,
+            StringCatalog.Get("infra.privilege.revoked"),
+            path);
+
+    /// <summary>setcap 不可用（{0}=异常消息）。</summary>
+    public static string PrivilegeSetCapMissing(string reason)
+        => string.Format(
+            System.Globalization.CultureInfo.CurrentCulture,
+            StringCatalog.Get("infra.privilege.setCapMissing"),
+            reason);
+
+    /// <summary>setcap 非 0 退出且无输出（{0}=退出码）。</summary>
+    public static string PrivilegeSetCapExitCode(int exitCode)
+        => string.Format(
+            System.Globalization.CultureInfo.CurrentCulture,
+            StringCatalog.Get("infra.privilege.setCapExitCode"),
+            exitCode);
 }

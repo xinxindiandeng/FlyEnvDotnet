@@ -37,6 +37,10 @@ internal static class ApplicationStrings
         StringCatalog.Register("app.service.profileMissing", "{0} 缺少平台档案");
         StringCatalog.Register("app.service.startFailed", "{0} 启动失败：{1}");
         StringCatalog.Register("app.service.exitedAfterStart", "{0} 启动后立即退出（进程未保持运行）");
+        // Linux rootless：特权端口授权缺失时给「可执行的一步」，而不是一句"权限不足"。
+        // {0}=模块标识，{1}=端口列表，{2}=建议命令（可能为空）。
+        StringCatalog.Register("app.service.privilegedPortNeedsGrant",
+            "{0} 需要绑定特权端口 {1}，当前用户没有 CAP_NET_BIND_SERVICE。请执行一次授权后重试：{2}");
         StringCatalog.Register("app.service.stopFailed", "{0} 停止失败：{1}");
         StringCatalog.Register("app.service.alreadyPaused", "{0} 已处于暂停状态");
         StringCatalog.Register("app.service.notPaused", "{0} 未处于暂停状态");
@@ -141,6 +145,9 @@ internal static class ApplicationStrings
 
     /// <summary>启动后立即退出（{0}=模块标识：进程未跨过存活窗口）。</summary>
     public static string ServiceExitedAfterStart => StringCatalog.Get("app.service.exitedAfterStart");
+
+    /// <summary>特权端口缺少绑定能力（{0}=模块标识，{1}=端口列表，{2}=建议授权命令）。</summary>
+    public static string ServicePrivilegedPortNeedsGrant => StringCatalog.Get("app.service.privilegedPortNeedsGrant");
 
     /// <summary>停止失败（{0}=模块名，{1}=异常消息）。</summary>
     public static string ServiceStopFailed => StringCatalog.Get("app.service.stopFailed");

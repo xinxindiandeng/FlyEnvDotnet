@@ -1,11 +1,11 @@
 using System.IO;
-using System.Text;
 using System.Text.Json;
 using FlyEnv.Application.Events;
 using FlyEnv.Core.Events;
 using FlyEnv.Core.Json;
 using FlyEnv.Core.Notifications;
 using FlyEnv.Infrastructure.Platform;
+using FlyEnv.Infrastructure.Security;
 using Serilog;
 
 namespace FlyEnv.Application.Notifications;
@@ -83,8 +83,9 @@ public sealed class UserNotifier : IUserNotifier
             await _writeLock.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(_logPath)!);
-                await File.AppendAllTextAsync(_logPath, line + "\n", Encoding.UTF8, ct).ConfigureAwait(false);
+                // 0600：通知里会带安装失败的完整 URL 与本地绝对路径，不该同机可读
+                //（SecureFile 的注释里说明了为什么不能"先写再 chmod"）。
+                await SecureFile.AppendLineAsync(_logPath, line, ct).ConfigureAwait(false);
             }
             finally { _writeLock.Release(); }
         }

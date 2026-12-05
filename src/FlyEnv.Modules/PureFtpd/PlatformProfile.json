@@ -18,6 +18,7 @@
       "binLayout": ["{root}/pure-ftpd"],
       "startTemplate": "run",
       "ports": [21],
+      "privileges": "net.bind.privileged",
       "stopMode": "graceful"
     },
     "macos": {
@@ -25,6 +26,7 @@
       "binLayout": ["{root}/pure-ftpd"],
       "startTemplate": "run",
       "ports": [21],
+      "privileges": "net.bind.privileged",
       "stopMode": "graceful"
     }
   }

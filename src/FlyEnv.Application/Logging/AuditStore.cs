@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using FlyEnv.Application.Json;
+using FlyEnv.Infrastructure.Security;
 using Serilog;
 
 namespace FlyEnv.Application.Logging;
@@ -51,7 +52,8 @@ public sealed class AuditStore : IAuditSink, IAuditQuery
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            await File.AppendAllTextAsync(_filePath, line + System.Environment.NewLine, Encoding.UTF8, ct).ConfigureAwait(false);
+            // 0600：审计行含执行过的命令与路径，属"不该同机可读"的一类（见 SecureFile 注释）。
+            await SecureFile.AppendLineAsync(_filePath, line, ct).ConfigureAwait(false);
         }
         finally
         {

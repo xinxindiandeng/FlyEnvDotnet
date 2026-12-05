@@ -5,6 +5,7 @@ using System.Security.Principal;
 using FlyEnv.Infrastructure;
 using FlyEnv.Infrastructure.Elevation;
 using FlyEnv.Infrastructure.Execution;
+using FlyEnv.Infrastructure.Security;
 
 namespace FlyEnv.Application.Execution;
 
@@ -142,11 +143,14 @@ public sealed class WindowsElevationService : IElevationService
         var workDir = Path.Combine(_rootDir, token);
         try
         {
-            Directory.CreateDirectory(workDir);
+            // 目录 0700：这一层防的是"同机其他用户"——token 是提权请求的授权凭据，
+            // 默认 umask 建出来的 0755 目录 + 0644 token 在 Linux 上等于公开。
+            // （Windows 上 %LOCALAPPDATA% 已按用户隔离，SecureFile 在那边是空操作。）
+            SecureFile.EnsurePrivateDirectory(workDir);
             var requestPath = Path.Combine(workDir, ElevationProtocol.RequestFileName);
 
-            // 令牌先落盘（helper 会三方比对：文件 / 请求体 / 命令行参数）。
-            File.WriteAllText(Path.Combine(workDir, ElevationProtocol.TokenFileName), token);
+            // 令牌先落盘（helper 会三方比对：文件 / 请求体 / 命令行参数）。文件本身 0600。
+            SecureFile.WriteAllText(Path.Combine(workDir, ElevationProtocol.TokenFileName), token);
             ElevationProtocol.WriteRequest(requestPath, new ElevationRequest
             {
                 Token = token,
