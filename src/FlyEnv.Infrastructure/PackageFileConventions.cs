@@ -16,6 +16,12 @@ public static class PackageFileConventions
         StringCatalog.Register("infra.package.sha256Mismatch", "SHA256 校验失败");
         StringCatalog.Register("infra.package.localSourceMissing", "本地源文件不存在");
         StringCatalog.Register("infra.package.zipSlip", "zip-slip 拦截：{0}");
+        // tar.xz：.NET 无内置 xz 解码器。明确说"不支持 + 是什么格式"，
+        // 比让它落到 zip 解析器报 "End of Central Directory record could not be found" 好得多。
+        StringCatalog.Register("infra.package.archiveXzUnsupported",
+            "该安装包是 tar.xz，当前不支持（缺少 xz 解码器）；请改用 tar.gz 或 zip 包");
+        StringCatalog.Register("infra.package.archiveUnknownFormat",
+            "无法识别的安装包格式（文件头 {0}）；支持 zip 与 tar.gz");
     }
 
     /// <summary>自定义源本地目录扫描的压缩包模式。</summary>
@@ -44,4 +50,10 @@ public static class PackageFileConventions
 
     /// <summary>zip-slip 拦截错误模板（{0}=恶意条目名）。</summary>
     public static string ZipSlipError => StringCatalog.Get("infra.package.zipSlip");
+
+    /// <summary>tar.xz 不支持（.NET 无内置 xz 解码器）。</summary>
+    public static string ArchiveXzUnsupported => StringCatalog.Get("infra.package.archiveXzUnsupported");
+
+    /// <summary>无法识别的压缩包格式（{0}=文件头十六进制）。</summary>
+    public static string ArchiveUnknownFormat => StringCatalog.Get("infra.package.archiveUnknownFormat");
 }

@@ -194,7 +194,7 @@ public class PackageManagerDiffTests
                 new SourceRegistry(new StubSource(), Array.Empty<CustomSourceConfig>()),
                 new StubDownloadService(),
                 store,
-                new SafeZipExtractor(),
+                new SafeArchiveExtractor(),
                 paths,
                 events,
                 new DiffUpdater(new ManifestDiffProvider(), new StubDownloadService()));

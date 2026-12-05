@@ -100,8 +100,10 @@ internal static class SweepCommands
             Console.WriteLine(string.Format(CultureInfo.CurrentCulture, CliStrings.MsgSweepJson, jsonPath));
         }
 
-        // 只有"通过"才算成功；跳过（磁盘不足/无版本）也算未覆盖，必须让 CI 看见。
-        return results.All(r => r.Passed) ? 0 : 1;
+        // 只有**缺陷**才让门禁变红。未覆盖（当前平台无版本 / 磁盘不足）必须打印出来，
+        // 但不能算失败——只发 Linux 的包在 Windows runner 上查不到版本是正常事实，
+        // 把它算红，门禁就常年红着，等于没有信号（见 SweepResult.IsDefect 注释）。
+        return results.Any(r => r.IsDefect) ? 1 : 0;
     }
 
     private static (SweepOptions Options, List<string> Modules, string? JsonPath, bool DryRun) Parse(
@@ -208,25 +210,30 @@ internal static class SweepCommands
 
     private static void PrintResult(SweepResult result)
     {
+        // 三态而不是两态：SKIP 表示"没测到"（无版本/磁盘不足），
+        // 与 FAIL（产品缺陷）在日志里必须一眼可分——CI 的 `grep '^FAIL '` 只抓真缺陷。
+        var label = result.Passed ? "PASS" : result.IsDefect ? "FAIL" : "SKIP";
         var line = string.Format(
             CultureInfo.CurrentCulture, CliStrings.MsgSweepResultRow,
-            result.Passed ? "PASS" : "FAIL",
+            label,
             result.Flag,
             result.Version ?? "-",
             result.Outcome,
             result.ElapsedMs,
             result.Detail);
-        if (result.Passed)
-            Console.WriteLine(line);
-        else
+        if (result.IsDefect)
             Console.Error.WriteLine(line);
+        else
+            Console.WriteLine(line);
     }
 
     private static void PrintSummary(IReadOnlyList<SweepResult> results)
     {
         var passed = results.Count(r => r.Outcome == SweepOutcome.Passed);
+        var defects = results.Count(r => r.IsDefect);
+        var uncovered = results.Count - passed - defects;
         Console.WriteLine(string.Format(
-            CultureInfo.CurrentCulture, CliStrings.MsgSweepSummary, passed, results.Count));
+            CultureInfo.CurrentCulture, CliStrings.MsgSweepSummary, passed, results.Count, defects, uncovered));
 
         foreach (var group in results
                      .Where(r => !r.Passed)

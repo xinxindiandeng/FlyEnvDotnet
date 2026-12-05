@@ -120,9 +120,11 @@ jobs:
             store sweep $MODULES --only-small --small 3 --disk-mb 3000 \
             --json store-sweep-small.jsonl 2>&1 | tee sweep-small.log
           code=${PIPESTATUS[0]}
-          fails=$(grep -E '^FAIL ' sweep-small.log | head -30 | paste -sd ' | ' -)
+          # 注解截断放宽到 8000 字符：900 字符只够放 4~5 条，而第一轮真实跑出来
+          # 有十几条缺陷，看不到全貌就只能一条条重跑。GitHub 单条注解上限约 64KB，够用。
+          fails=$(grep -E '^FAIL ' sweep-small.log | head -40 | paste -sd ' | ' -)
           if [ -n "$fails" ]; then
-            echo "::error title=商店遍历失败（小体积）::${fails:0:900}"
+            echo "::error title=商店遍历失败（小体积）::${fails:0:8000}"
           fi
           exit "$code"
 
@@ -210,9 +212,9 @@ jobs:
             store sweep $MODULES --only-large --small 1 --disk-mb 4000 \
             --json store-sweep-large.jsonl 2>&1 | tee sweep-large.log
           code=${PIPESTATUS[0]}
-          fails=$(grep -E '^FAIL ' sweep-large.log | head -30 | paste -sd ' | ' -)
+          fails=$(grep -E '^FAIL ' sweep-large.log | head -40 | paste -sd ' | ' -)
           if [ -n "$fails" ]; then
-            echo "::error title=商店遍历失败（大体积）::${fails:0:900}"
+            echo "::error title=商店遍历失败（大体积）::${fails:0:8000}"
           fi
           exit "$code"
 

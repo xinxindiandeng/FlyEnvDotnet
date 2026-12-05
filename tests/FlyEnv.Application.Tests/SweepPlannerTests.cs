@@ -98,4 +98,17 @@ public class SweepPlannerTests
         var target = Target("x", bytes: bytes);
         SweepPlanner.Classify(target, 80L * 1024 * 1024).Should().Be(expected);
     }
+
+    // ---------------- 门禁判据：什么才算"缺陷" ----------------
+
+    [Theory(DisplayName = "IsDefect：只有装了起不来/起了探不到才算缺陷；无版本与磁盘不足属于没测到")]
+    [InlineData(SweepOutcome.InstallFailed, true)]
+    [InlineData(SweepOutcome.StartFailed, true)]
+    [InlineData(SweepOutcome.ProbeFailed, true)]
+    [InlineData(SweepOutcome.Passed, false)]
+    [InlineData(SweepOutcome.NoVersion, false)]      // 只发 Linux 的包在 Windows 上查不到版本：正常
+    [InlineData(SweepOutcome.SkippedNoDisk, false)]  // 磁盘不足：没测到，不是测坏了
+    [InlineData(SweepOutcome.Canceled, false)]
+    public void IsDefect_SeparatesDefectsFromUncovered(SweepOutcome outcome, bool expected)
+        => new SweepResult { Outcome = outcome }.IsDefect.Should().Be(expected);
 }

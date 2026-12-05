@@ -481,6 +481,7 @@ public partial class LifecycleCoordinatorTests
         private readonly string _root;
         private readonly PackageComposition _composition;
         private readonly RuntimeStore _runtimeStore;
+        private readonly PlatformProfileIndex _profiles;
 
         public LifecycleCoordinator Coordinator { get; }
         public StubCommandExecutor Executor { get; }
@@ -492,10 +493,11 @@ public partial class LifecycleCoordinatorTests
 
         private TestFixture(string root, PackageComposition composition,
             LifecycleCoordinator coordinator, StubCommandExecutor executor, IEventBus bus,
-            RuntimeStore runtimeStore, string shimsDir)
+            RuntimeStore runtimeStore, string shimsDir, PlatformProfileIndex profiles)
         {
             _root = root;
             _composition = composition;
+            _profiles = profiles;
             Coordinator = coordinator;
             Executor = executor;
             _runtimeStore = runtimeStore;
@@ -563,7 +565,7 @@ public partial class LifecycleCoordinatorTests
                 stopExitWindow: stopExitWindow ?? TimeSpan.Zero,
                 portPrivileges: portPrivileges);
 
-            return new TestFixture(root, composition, coordinator, executor, events, runtimeStore, shimsDir);
+            return new TestFixture(root, composition, coordinator, executor, events, runtimeStore, shimsDir, profiles);
         }
 
         /// <summary>在索引中登记一个 Installed 包条目（模拟已安装）。</summary>
@@ -571,6 +573,13 @@ public partial class LifecycleCoordinatorTests
         {
             var extractDir = Path.Combine(_root, "modules", app, version);
             Directory.CreateDirectory(extractDir);
+
+            // 造出「已安装」必然具备的可执行文件。
+            // 为什么必须造：启动前会校验 binLayout 指向的文件真实存在（不存在时报错会带上实际布局）。
+            // 只建空目录的话，这条校验会把所有既有用例变成「可执行文件不存在」——
+            // 那不是产品回归，而是夹具不忠实：真实的 Installed 条目一定是解压出了二进制的。
+            CreateBinPlaceholder(app, extractDir);
+
             var id = PackageManager.BuildIdentity(new ModuleFlag(app), version, _composition.Platform);
             return _composition.Store.RegisterAsync(new PackageIndexEntry
             {
@@ -580,6 +589,24 @@ public partial class LifecycleCoordinatorTests
                 ZipPath = string.Empty,
                 Url = string.Empty,
             }, CancellationToken.None);
+        }
+
+        // 按档案的 binLayout 造一个空的可执行文件（Unix 上给 0755）。
+        private void CreateBinPlaceholder(string app, string extractDir)
+        {
+            var profile = _profiles.TryResolve(new ModuleFlag(app));
+            if (profile is null)
+                return;
+            var section = new PlatformProfileResolver().Resolve(profile, _composition.Platform, out _);
+            var binPath = section is null ? null : ServiceBinPath.Render(extractDir, section.BinLayout);
+            if (binPath is null)
+                return;
+
+            Directory.CreateDirectory(Path.GetDirectoryName(binPath)!);
+            File.WriteAllText(binPath, string.Empty);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(binPath,
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 
         public async ValueTask DisposeAsync()

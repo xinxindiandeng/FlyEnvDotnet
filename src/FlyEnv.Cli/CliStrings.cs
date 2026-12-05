@@ -98,7 +98,7 @@ internal static class CliStrings
         StringCatalog.Register("cli.msg.sweepPlan", "计划：{0} 个目标 → {1} 批（小批并发 {2}，大服务阈值 {3} MB）");
         StringCatalog.Register("cli.msg.sweepPlanRow", "  {0,-16} {1,-12} {2,-10} {3}");
         StringCatalog.Register("cli.msg.sweepResultRow", "{0} {1,-16} {2,-12} {3,-14} {4,7} ms  {5}");
-        StringCatalog.Register("cli.msg.sweepSummary", "遍历完成：通过 {0}/{1}");
+        StringCatalog.Register("cli.msg.sweepSummary", "遍历完成：通过 {0}/{1}，缺陷 {2}，未覆盖 {3}");
         StringCatalog.Register("cli.msg.sweepSummaryGroup", "  {0}（{1}）：{2}");
         StringCatalog.Register("cli.msg.sweepJson", "JSONL 报告：{0}");
         StringCatalog.Register("cli.msg.sweepCanceled", "遍历已取消（已完成的结论仍可在日志中查看）");

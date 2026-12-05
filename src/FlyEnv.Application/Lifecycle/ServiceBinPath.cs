@@ -50,4 +50,67 @@ public static class ServiceBinPath
             rendered[i] = startArguments[i].Replace("{root}", installRoot, StringComparison.OrdinalIgnoreCase);
         return rendered;
     }
+
+    /// <summary>
+    /// 描述安装目录的实际布局（相对路径，目录带尾斜杠），用于「可执行文件不存在」时的诊断。
+    /// </summary>
+    /// <param name="installRoot">安装根目录。</param>
+    /// <param name="maxEntries">最多列出多少条（防止巨型包把日志冲爆）。</param>
+    /// <param name="maxDepth">向下展开的层数。</param>
+    /// <returns>逗号分隔的相对路径；目录为空或不存在时返回提示语。</returns>
+    /// <remarks>
+    /// 存在的理由很具体：包内布局与档案的 <c>binLayout</c> 不一致时，原来的报错只有
+    /// <c>Process.Start</c> 抛的 "The system cannot find the file specified"——
+    /// 既没说缺的是哪个文件，也没说实际有什么。商店全量遍历一跑就是几十条这种报错，
+    /// 每条都要重新下载几十 MB 的包才能查明布局，成本高到不可接受。
+    /// 把实际布局写进错误，报告本身就成了修复依据。
+    /// </remarks>
+    public static string DescribeLayout(string installRoot, int maxEntries = 24, int maxDepth = 2)
+    {
+        if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot))
+            return "(安装目录不存在)";
+
+        var items = new List<string>();
+        Collect(installRoot, installRoot, 0, maxDepth, maxEntries, items);
+        if (items.Count == 0)
+            return "(安装目录为空)";
+        return string.Join(", ", items);
+    }
+
+    private static void Collect(string root, string dir, int depth, int maxDepth, int maxEntries, List<string> items)
+    {
+        if (depth >= maxDepth || items.Count >= maxEntries)
+            return;
+
+        string[] entries;
+        try
+        {
+            entries = Directory.GetFileSystemEntries(dir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return; // 读不到就跳过这一层，诊断信息不完整好过抛异常
+        }
+
+        Array.Sort(entries, StringComparer.OrdinalIgnoreCase);
+        foreach (var path in entries)
+        {
+            if (items.Count >= maxEntries)
+            {
+                items.Add("…");
+                return;
+            }
+
+            var rel = Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
+            if (Directory.Exists(path))
+            {
+                items.Add(rel + "/");
+                Collect(root, path, depth + 1, maxDepth, maxEntries, items);
+            }
+            else
+            {
+                items.Add(rel);
+            }
+        }
+    }
 }

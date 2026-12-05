@@ -550,6 +550,7 @@ public class SiteCoordinatorTests
     {
         private readonly string _root;
         private readonly PackageComposition _composition;
+        private readonly PlatformProfileIndex _profiles;
 
         public SiteCoordinator Sites { get; }
         public LifecycleCoordinator Coordinator { get; }
@@ -562,10 +563,11 @@ public class SiteCoordinatorTests
         public required string AuditPath { get; init; }
 
         private SiteFixture(string root, PackageComposition composition, SiteCoordinator sites,
-            LifecycleCoordinator coordinator, StubCommandExecutor executor)
+            LifecycleCoordinator coordinator, StubCommandExecutor executor, PlatformProfileIndex profiles)
         {
             _root = root;
             _composition = composition;
+            _profiles = profiles;
             Sites = sites;
             Coordinator = coordinator;
             Executor = executor;
@@ -611,7 +613,7 @@ public class SiteCoordinatorTests
                 new HostsFileService(hostsPath), new CertificateService(), gateway,
                 new AuditStore(auditPath), vhostRoot, logger);
 
-            var fx = new SiteFixture(root, composition, sites, coordinator, executor)
+            var fx = new SiteFixture(root, composition, sites, coordinator, executor, profiles)
             {
                 HostsPath = hostsPath,
                 VhostRoot = vhostRoot,
@@ -635,6 +637,23 @@ public class SiteCoordinatorTests
         {
             var extractDir = Path.Combine(_root, "modules", app, version);
             Directory.CreateDirectory(extractDir);
+
+            // 造出 binLayout 指向的可执行文件：启动前会校验它真实存在（见 LifecycleCoordinator 3-pre）。
+            // 只建空目录的夹具在真实的 Installed 条目里不存在——安装必然解压出了二进制。
+            var profile = _profiles.TryResolve(new ModuleFlag(app));
+            var section = profile is null
+                ? null
+                : new PlatformProfileResolver().Resolve(profile, _composition.Platform, out _);
+            var binPath = section is null ? null : ServiceBinPath.Render(extractDir, section.BinLayout);
+            if (binPath is not null)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(binPath)!);
+                File.WriteAllText(binPath, string.Empty);
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(binPath,
+                        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
             var id = PackageManager.BuildIdentity(new ModuleFlag(app), version, _composition.Platform);
             return _composition.Store.RegisterAsync(new PackageIndexEntry
             {

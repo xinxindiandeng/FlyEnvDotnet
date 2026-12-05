@@ -27,7 +27,7 @@ public sealed class PackageManager
     private readonly ISourceRegistry _registry;
     private readonly IDownloadService _download;
     private readonly IPackageStore _store;
-    private readonly SafeZipExtractor _extractor;
+    private readonly SafeArchiveExtractor _extractor;
     private readonly IPathConfiguration _paths;
     private readonly IEventBus _events;
     private readonly DiffUpdater _diffUpdater;
@@ -46,7 +46,7 @@ public sealed class PackageManager
         ISourceRegistry registry,
         IDownloadService download,
         IPackageStore store,
-        SafeZipExtractor extractor,
+        SafeArchiveExtractor extractor,
         IPathConfiguration paths,
         IEventBus events,
         DiffUpdater diffUpdater,

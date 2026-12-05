@@ -92,6 +92,20 @@ public sealed record SweepResult
 
     /// <summary>是否通过。</summary>
     public bool Passed => Outcome == SweepOutcome.Passed;
+
+    /// <summary>
+    /// 是否为**产品缺陷**（决定 CI 门禁红不红）。
+    /// </summary>
+    /// <remarks>
+    /// <para>为什么不能"不是 Passed 就算失败"：模块在当前平台根本没有构建（<see cref="SweepOutcome.NoVersion"/>）
+    /// 是**正常事实**——只发 Linux 的包在 Windows runner 上当然查不到版本。若把它算红，
+    /// 门禁在任何平台上都会常年失败，等于没有信号。</para>
+    /// <para>同理 <see cref="SweepOutcome.SkippedNoDisk"/> 是"没测到"，不是"测坏了"。</para>
+    /// <para>这三类必须红：装了起不来、起了探不到、探到了停不掉——都是用户会真实撞上的问题。</para>
+    /// </remarks>
+    public bool IsDefect => Outcome is SweepOutcome.InstallFailed
+        or SweepOutcome.StartFailed
+        or SweepOutcome.ProbeFailed;
 }
 
 /// <summary>遍历参数（全部可配，默认值面向 GitHub Actions 的 14GB 磁盘 / 7GB 内存）。</summary>

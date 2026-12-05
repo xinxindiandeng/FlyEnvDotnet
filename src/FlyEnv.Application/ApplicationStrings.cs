@@ -42,6 +42,11 @@ internal static class ApplicationStrings
         StringCatalog.Register("app.service.privilegedPortNeedsGrant",
             "{0} 需要绑定特权端口 {1}，当前用户没有 CAP_NET_BIND_SERVICE。请执行一次授权后重试：{2}");
         StringCatalog.Register("app.service.stopFailed", "{0} 停止失败：{1}");
+        // 可执行文件不存在时把「实际布局」一并给出：只报 Process.Start 的
+        // "cannot find the file specified" 无法定位是档案写错还是包内布局不同。
+        // {0}=模块标识，{1}=期望路径，{2}=安装目录实际内容。
+        StringCatalog.Register("app.service.binMissing",
+            "{0} 的可执行文件不存在：{1}\n安装目录实际内容：{2}\n（多为 binLayout 与包内实际布局不一致；请对照实际内容修正 PlatformProfile.json）");
         StringCatalog.Register("app.service.alreadyPaused", "{0} 已处于暂停状态");
         StringCatalog.Register("app.service.notPaused", "{0} 未处于暂停状态");
         StringCatalog.Register("app.service.pauseFailed", "{0} 暂停失败：{1}");
@@ -151,6 +156,9 @@ internal static class ApplicationStrings
 
     /// <summary>停止失败（{0}=模块名，{1}=异常消息）。</summary>
     public static string ServiceStopFailed => StringCatalog.Get("app.service.stopFailed");
+
+    /// <summary>可执行文件不存在（{0}=模块名，{1}=期望路径，{2}=安装目录实际内容）。</summary>
+    public static string ServiceBinMissing => StringCatalog.Get("app.service.binMissing");
 
     /// <summary>启动前置准备失败（{0}=模块名，{1}=原因）。</summary>
     public static string ServicePrepareFailed => StringCatalog.Get("app.service.prepareFailed");

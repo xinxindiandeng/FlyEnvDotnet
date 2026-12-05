@@ -97,7 +97,7 @@ public sealed class PackageComposition : IDisposable
         var indexPath = paths.Resolve(PackageConventions.IndexFileName);
         var store = new PackageStore(atomic, indexPath, FlyEnvJsonContext.Default);
 
-        var extractor = new SafeZipExtractor();
+        var extractor = new SafeArchiveExtractor();
         var builtin = builtinSource ?? new OneEnvSource(http);
         var sourceRegistry = new SourceRegistry(builtin, customSources ?? Array.Empty<CustomSourceConfig>());
 

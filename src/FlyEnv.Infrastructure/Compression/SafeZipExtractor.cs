@@ -35,7 +35,7 @@ public sealed class SafeZipExtractor
 
         using var archive = ZipFile.OpenRead(zipPath);
         // 拍平层前缀（形如 "nginx-1.31.4/"）或 null（顶层为内容目录/多顶层/顶层文件时不拍平）。
-        var wrapperRel = DetermineWrapper(archive.Entries);
+        var wrapperRel = DetermineWrapper(archive.Entries.Select(static e => e.FullName));
 
         foreach (var entry in archive.Entries)
         {
@@ -98,15 +98,20 @@ public sealed class SafeZipExtractor
     }
 
     /// <summary>
-    /// 判定是否需要拍平：仅当 zip 恰好一个顶层目录、无顶层文件、且该目录名为版本包裹形态
+    /// 判定是否需要拍平：仅当压缩包恰好一个顶层目录、无顶层文件、且该目录名为版本包裹形态
     /// （nginx-1.31.4 等）时返回该目录前缀；bin/、pgsql/ 等内容结构目录与其余情形返回 null。
     /// </summary>
-    private static string? DetermineWrapper(IEnumerable<ZipArchiveEntry> entries)
+    /// <remarks>
+    /// 入参是**条目名序列**而不是 zip 条目：tar.gz 走同一套判定，
+    /// 两处各写一份的话，拍平规则迟早会分叉（一个拍平一个不拍平，同一个模块在
+    /// Windows 和 Linux 上布局不同——这正是最难查的那类问题）。
+    /// </remarks>
+    internal static string? DetermineWrapper(IEnumerable<string> entryNames)
     {
         string? top = null;
-        foreach (var entry in entries)
+        foreach (var entryName in entryNames)
         {
-            var name = entry.FullName.TrimStart('/', '\\');
+            var name = entryName.TrimStart('/', '\\');
             if (name.Length == 0) continue;
             var sep = name.IndexOfAny(new[] { '/', '\\' });
             if (sep < 0) return null; // 顶层有文件 → 不拍平
@@ -122,7 +127,7 @@ public sealed class SafeZipExtractor
     }
 
     // 条目路径去掉拍平层前缀；wrapperRel 为 null 时原样返回。
-    private static string StripWrapper(string fullName, string? wrapperRel)
+    internal static string StripWrapper(string fullName, string? wrapperRel)
     {
         if (wrapperRel is null) return fullName;
         return fullName.StartsWith(wrapperRel, StringComparison.OrdinalIgnoreCase)
