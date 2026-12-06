@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:ae="clr-namespace:AvaloniaEdit;assembly=AvaloniaEdit"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
              xmlns:ui="using:FlyEnv.Ui"
              x:Class="FlyEnv.Ui.Views.CustomerModuleView">
   <!-- 自定义模块页：执行项 / 配置 / 日志 三页签（对齐 demo CustomerModule/Index.vue）。 -->
@@ -94,7 +94,8 @@
                     SelectedItem="{Binding SelectedConfig, Mode=TwoWay}"
                     DisplayMemberBinding="{Binding Display}" />
           <Button Content="{x:Static ui:UiStrings.BtnLoadConfig}" Command="{Binding LoadConfigCommand}" />
-          <Button Content="{x:Static ui:UiStrings.BtnSaveConfig}" Command="{Binding SaveConfigCommand}" />
+          <Button Content="{x:Static ui:UiStrings.BtnSaveConfig}"
+                  Command="{Binding SaveConfigCommand}" />
           <Button Content="{x:Static ui:UiStrings.BtnRevert}" Command="{Binding RevertConfigCommand}" />
           <TextBlock Text="{Binding ConfigInfo}" VerticalAlignment="Center" FontSize="11"
                      Foreground="{DynamicResource Brush.TextSecondary}" />
@@ -114,14 +115,14 @@
 
         <Border Grid.Row="3" Margin="0,8,0,0" BorderThickness="1"
                 BorderBrush="{DynamicResource Brush.Border}" CornerRadius="6">
-          <ae:TextEditor x:Name="ConfigEditor" MinHeight="260"
-                         FontFamily="{DynamicResource CodeFontFamily}"
-                         FontSize="{DynamicResource CodeFontSize}"
-                         IsReadOnly="{Binding !IsConfigEditable}"
-                         ShowLineNumbers="True" WordWrap="False"
-                         HorizontalScrollBarVisibility="Auto"
-                         VerticalScrollBarVisibility="Auto"
-                         />
+          <arc:CodeEditor MinHeight="260"
+                          FontFamily="{DynamicResource CodeFontFamily}"
+                          FontSize="{DynamicResource CodeFontSize}"
+                          Text="{Binding ConfigText, Mode=TwoWay}"
+                          LanguageId="{Binding ConfigLanguage}"
+                          IsReadOnly="{Binding !IsConfigEditable}"
+                          ShowLineNumbers="True" WordWrap="False"
+                          ShowMinimap="False" />
         </Border>
       </Grid>
     </TabItem>
@@ -139,13 +140,13 @@
 
         <Border Grid.Row="1" Margin="0,8,0,0" BorderThickness="1"
                 BorderBrush="{DynamicResource Brush.Border}" CornerRadius="6">
-          <ae:TextEditor x:Name="LogEditor" MinHeight="260" IsReadOnly="True"
-                         FontFamily="{DynamicResource CodeFontFamily}"
-                         FontSize="{DynamicResource CodeFontSize}"
-                         ShowLineNumbers="True" WordWrap="False"
-                         HorizontalScrollBarVisibility="Auto"
-                         VerticalScrollBarVisibility="Auto"
-                         />
+          <arc:CodeEditor MinHeight="260" IsReadOnly="True"
+                          FontFamily="{DynamicResource CodeFontFamily}"
+                          FontSize="{DynamicResource CodeFontSize}"
+                          Text="{Binding LogText, Mode=OneWay}"
+                          LanguageId="plaintext"
+                          ShowLineNumbers="True" WordWrap="False"
+                          ShowMinimap="False" />
         </Border>
       </Grid>
     </TabItem>

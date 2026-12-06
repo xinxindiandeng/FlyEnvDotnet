@@ -255,7 +255,7 @@ internal static class FrameDiff
             for (var y = 0; y < height; y++)
                 Marshal.Copy(pixels, y * stride, IntPtr.Add(frame.Address, y * frame.RowBytes), Math.Min(stride, frame.RowBytes));
         }
-        bitmap.Save(path);
+        bitmap.Save(path, PngBitmapEncoderOptions.Default);
     }
 
     private static int Total(this FramePixels frame) => frame.Width * frame.Height;

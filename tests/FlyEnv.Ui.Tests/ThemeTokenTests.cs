@@ -135,7 +135,7 @@ public class ThemeTokenTests
     }
 
     private static Color ColorOf(object brush)
-        => brush is SolidColorBrush solid
+        => brush is ISolidColorBrush solid
             ? solid.Color
             : throw new Xunit.Sdk.XunitException($"期望实色画刷，实际 {brush.GetType().Name}");
 }

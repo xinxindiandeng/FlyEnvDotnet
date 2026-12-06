@@ -19,6 +19,7 @@ using FlyEnv.Application.Terminal;
 using FlyEnv.Core.Errors;
 using FlyEnv.Core.Events;
 using FlyEnv.Core.Lifecycle;
+using FlyEnv.Core.Localization;
 using FlyEnv.Core.ModuleContracts;
 using FlyEnv.Core.Monitoring;
 using FlyEnv.Core.PackageContracts;
@@ -30,6 +31,10 @@ using FlyEnv.Ui.Controls;
 using FlyEnv.Ui.Navigation;
 using FlyEnv.Ui.ViewModels;
 using FlyEnv.Ui.Views;
+using TKCode.Arc;
+
+// TKCode.Arc 也导出了同名 Button：页面装配/断言用的是 Avalonia 原控件，显式钉住。
+using Button = Avalonia.Controls.Button;
 
 namespace FlyEnv.Ui.Shots;
 
@@ -55,6 +60,22 @@ internal static partial class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // 截图与断言都必须先钉住 UI culture（与 tests/FlyEnv.Ui.Tests/TestCulture.cs 同一条理由）。
+        // 页签标题来自 UiStrings → StringCatalog.Get(key) → 当前 UI culture；en-US 语言包里
+        // ui.tab.service = "Services"。本工具的断言写的是中文页签名，基线也是中文画的，
+        // 所以不钉住就等于"拿中文判据去考英文界面"：
+        // 2026-12-06 实测 GitHub 的 windows runner（en-US）上 --smoke 直接崩在
+        // 「模块页 module:nginx 上没有名为「服务管理」的页签」，而本机（zh-CN）37/37 通过。
+        // 这是工具对宿主语言的隐式依赖，不是界面缺陷——钉住 culture 才是正确的修复方向。
+        LanguagePacks.Apply(StringCatalog.DefaultCulture);
+        if (!string.Equals(CultureInfo.CurrentUICulture.Name, StringCatalog.DefaultCulture, StringComparison.OrdinalIgnoreCase))
+        {
+            // Apply 对非法 culture 是静默保持原状的：真没钉住就要喊出来，
+            // 否则下一个红又会是"页签不存在"这种把人带偏的错误。
+            Console.Error.WriteLine(
+                $"[shots] 警告：UI culture 未钉住为 {StringCatalog.DefaultCulture}（当前 {CultureInfo.CurrentUICulture.Name}），页签断言可能失效");
+        }
+
         var options = Options.Parse(args);
         Directory.CreateDirectory(options.OutDir);
 
@@ -66,6 +87,9 @@ internal static partial class Program
         AppBuilder.Configure<App>()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
             .UseSkia()
+            // 与桌面宿主同构：CodeEditor 依赖 Arc 注册；截图必须画的是线上同款编辑器。
+            .UseArc(arc => arc.UseArcControls().UseArcCodeEditor()
+                .WithTheme(t => t.Appearance(ArcAppearance.System).Accent(ArcAccentPreset.Neutral)))
             .With(new FontManagerOptions
             {
                 // 中文必须有 CJK 字体，否则整屏方框——截图就失去验证意义。
@@ -162,12 +186,24 @@ internal static partial class Program
             main.Navigate(pageId);
             Pump(Task.CompletedTask);
             var host = main.GetVisualDescendants().OfType<Views.ModuleView>().FirstOrDefault();
-            var button = host?.GetVisualDescendants().OfType<Button>()
+            // 页签按钮在 SegmentControl 里：只在这个控件内部找，避免把模块页里
+            // 「启动/停止」这类普通按钮也当成页签（它们的 Content 同样是字符串）。
+            var segment = host?.GetVisualDescendants().OfType<SegmentControl>().FirstOrDefault();
+            var tabs = (segment?.GetVisualDescendants().OfType<Button>() ?? Enumerable.Empty<Button>())
+                .Select(b => b.Content as string)
+                .OfType<string>()
+                .ToList();
+            var button = segment?.GetVisualDescendants().OfType<Button>()
                 .FirstOrDefault(b => string.Equals(b.Content as string, tabTitle, StringComparison.Ordinal));
             if (button is null)
             {
                 // 页签没出现就直接判红：静默跳过等于让首图变绿而缺陷仍在。
-                throw new InvalidOperationException($"[shots] 模块页 {pageId} 上没有名为「{tabTitle}」的页签");
+                // 错误里必须带上**实际页签名**：本轮 CI 红的真实原因是 UI culture 被宿主语言带成
+                // en-US（页签叫 "Services"），而报错只说"没有「服务管理」"，看不出是语言问题。
+                var actual = tabs.Count == 0 ? "（没有页签条）" : string.Join(" / ", tabs);
+                throw new InvalidOperationException(
+                    $"[shots] 模块页 {pageId} 上没有名为「{tabTitle}」的页签（实际页签：{actual}；" +
+                    $"当前 UI culture：{CultureInfo.CurrentUICulture.Name}）");
             }
             button.Command?.Execute(button.CommandParameter);
             // SegmentControl 的按钮走 Click 事件（非 Command）：直接抬一个点击事件，等价于用户点击。
@@ -387,7 +423,7 @@ internal static partial class Program
         context.Shell.ToggleSidebarCommand.Execute(null);
         Pump(Task.CompletedTask);
 
-        // 配置编辑器深色：AvaloniaEdit 自带主题不一定跟随应用变体，属已知坑，单独出图。
+        // 配置编辑器深色：Arc 令牌主题需随应用主题切换，单独出图守住"深色下不是白底"。
         var darkModuleVm = new CustomerModuleViewModel(
             workspace.Module,
             runtime,
@@ -1363,7 +1399,7 @@ internal static partial class Program
 
         using var frame = window.CaptureRenderedFrame()
             ?? throw new InvalidOperationException("渲染帧为空（headless 平台未启用真绘制？）");
-        frame.Save(path);
+        frame.Save(path, PngBitmapEncoderOptions.Default);
         return path;
     }
 

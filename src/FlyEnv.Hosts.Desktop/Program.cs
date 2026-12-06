@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using FlyEnv.Hosts.Desktop;
+using TKCode.Arc;
 using FlyEnv.Infrastructure.Elevation;
 using FlyEnv.Ui;
 using Serilog;
@@ -106,7 +107,11 @@ Log.Information("[startup] 进入 Avalonia 生命周期");
 // 界面字体（设置 uiFont 非空时）：FontManagerOptions 指定默认字体族，重启生效。
 var uiFont = launchSettings.UiFont;
 var builder = AppBuilder.Configure(() => new App { Context = context })
-    .UsePlatformDetect();
+    .UsePlatformDetect()
+    // Arc 包注册：CodeEditor（配置/日志编辑器）依赖 Arc 的设计令牌与主题资源；
+    // 页签/按钮等其余控件仍走 Fluent + 本项目样式，不混用 Arc 组件。
+    .UseArc(arc => arc.UseArcControls().UseArcCodeEditor()
+        .WithTheme(t => t.Appearance(ArcAppearance.System).Accent(ArcAccentPreset.Neutral)));
 if (!string.IsNullOrWhiteSpace(uiFont))
     builder = builder.With(new Avalonia.Media.FontManagerOptions { DefaultFamilyName = uiFont });
 builder.StartWithClassicDesktopLifetime(args);

@@ -16,7 +16,7 @@ namespace FlyEnv.Ui.ViewModels;
 /// 配置入口（安装目录约定定位 conf/ini，等宽编辑）。
 /// 决策：本类不引用 Avalonia（仅 MVVM 工具包）→ 可在无显示环境单测；
 /// 事件订阅与 UI 线程 marshal 由 View 层负责（调 OnStatusChanged）。
-/// ponytail: 配置编辑用 TextBox；语法高亮/搜索留 P7 换 AvaloniaEdit。
+/// ponytail: 配置编辑用 TKCode.Arc CodeEditor；语法高亮随编辑控件提供。
 /// 日志/配置页签与文件定位辅助见 <c>ServiceManagementViewModel.Files.cs</c>。
 /// </summary>
 public sealed partial class ServiceManagementViewModel : ObservableObject

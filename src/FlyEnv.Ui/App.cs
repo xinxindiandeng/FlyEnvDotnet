@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
@@ -99,13 +100,13 @@ public partial class App : Avalonia.Application
 
     private void SetBrush(string key, IBrush brush)
     {
-        var color = brush is SolidColorBrush scb ? scb.Color : Colors.Transparent;
-        Resources[key] = new SolidColorBrush(color);
+        var color = brush is ISolidColorBrush scb ? scb.Color : Colors.Transparent;
+        Resources[key] = new ImmutableSolidColorBrush(color);
     }
 
     // 直接写色值的重载：仅用于"主题里没有对应语义色、必须是透明"的个别键
     // （如滚动条轨道描边——留着 Fluent 的默认描边会在展开态多出一圈硬边）。
-    private void SetColor(string key, Color color) => Resources[key] = new SolidColorBrush(color);
+    private void SetColor(string key, Color color) => Resources[key] = new ImmutableSolidColorBrush(color);
 
     /// <inheritdoc />
     public override void OnFrameworkInitializationCompleted()

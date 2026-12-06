@@ -1,4 +1,4 @@
-# FlyEnv.NET 程序架构重构优化报告
+﻿# FlyEnv.NET 程序架构重构优化报告
 
 > 评审基线：2026-11-29　｜　参考对象：`demo/FlyEnv`（Vue3 原版）与当前 `src`
 > 范围：模块模型、运行态归属、UI 组合、i18n、测试安全网。不涉及视觉细节与安装器内部实现。
@@ -363,8 +363,8 @@ Top 5 问题：
 
 | 包 | 版本 | 用途 | 取舍 |
 |---|---|---|---|
-| `Avalonia.AvaloniaEdit` | **11.2.0** | 配置/日志编辑器 | 必须与 Avalonia **同版本线**：12.0.0 依赖 Avalonia 12（重大迁移），不为一个编辑器付全库升级代价 |
-| `Avalonia.Headless` + `Avalonia.Skia` | 11.2.0 | 截图链路真绘制 | `UseHeadlessDrawing=false` 才会真正 Skia 绘制；默认的空壳绘制截出来是白图，等于没验 |
+| `TKCode.Arc.Editor.Controls` | **1.3.3-preview.11** | 配置/日志编辑器 | 2026-12-06 替换 AvaloniaEdit（按"基于 CodeEditor"的要求）；要求 Avalonia ≥12.2，故同期把 Avalonia 全库升级到 12.2.1 |
+| `Avalonia.Headless` + `Avalonia.Skia` | 12.2.1 | 截图链路真绘制 | `UseHeadlessDrawing=false` 才会真正 Skia 绘制；默认的空壳绘制截出来是白图，等于没验 |
 
 两者均进 CPM（`Directory.Packages.props`），版本唯一来源不变。
 
@@ -382,7 +382,7 @@ Top 5 问题：
 ### 三、视图面
 
 - `CustomerModuleView` 配置页签：`ae:TextEditor`（行号/高亮/只读绑定 `!IsConfigEditable`）+ 保存/还原 + 元信息（`大小 · 编码 · 行尾 · 语法`）+ 脏标记圆点（tooltip 走 i18n）。
-- **AvaloniaEdit 的 `Text` 是普通 CLR 属性，不能在 XAML 里绑定**（编译期 `AVLN3000: Unable to find suitable setter`）→ 文本双向同步写在 code-behind（`_pushingToEditor` 防回环），符合"XAML 只描述外观"的项目约定。
+- **AvaloniaEdit 的 `Text` 是普通 CLR 属性，不能在 XAML 里绑定**（编译期 `AVLN3000: Unable to find suitable setter`）→ 文本双向同步写在 code-behind（`_pushingToEditor` 防回环）。（2026-12-06 已由 TKCode.Arc CodeEditor 取代：`Text` 是可绑定的 StyledProperty，双向绑定直接写在 XAML，code-behind 同步桥已删除。）
 - 高亮映射：`json→Json` / `ini→Properties` / `xml→Xml`，其余保持纯文本——**用错的高亮比没有更糟**。
 
 ### 四、内嵌终端
@@ -422,7 +422,7 @@ dotnet run --project tools/FlyEnv.Ui.Shots -- out/screenshots
 ### 七、未做（如实标注）
 
 - **stdin 端到端**未用真实进程验证：需要一个"读 stdin 再回应"的确定性子进程，测试机无稳定可用者；当前验证到"确实写进了进程对象"。
-- 编辑器无 YAML/脚本高亮与查找替换面板（`AvaloniaEdit` 内置定义有限）。
+- 编辑器无 YAML/脚本高亮与查找替换面板（`AvaloniaEdit` 内置定义有限）。（2026-12-06 换 CodeEditor 后：YAML/脚本有 Monarch 高亮，查找替换为 CodeEditor 内置能力。）
 - 截图链路只覆盖自定义模块页与终端窗口；主窗口需要整套 `ShellContext`（Lifecycle/Store/PackageManager 等），未纳入本批。
 
 ---

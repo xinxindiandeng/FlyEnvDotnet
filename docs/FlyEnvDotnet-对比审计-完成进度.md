@@ -1,4 +1,4 @@
-# FlyEnv.NET 对比审计：与 demo（Vue3 原版）完成进度
+﻿# FlyEnv.NET 对比审计：与 demo（Vue3 原版）完成进度
 
 > 审计基线：2026-11-30　｜　对照对象：`demo/FlyEnv`（Vue3 原版）与 `src/`（.NET/Avalonia 版）
 > 方法：demo 组件目录逐一盘点（Module.ts / Index.vue / aside.vue 三件套）与 .NET `[ServiceModule]` 注册表、Ui 页面清单做归一化（忽略连字符/大小写）比对。
@@ -19,7 +19,7 @@
 | 自定义模块 CustomerModule | 有 | **图形化增删改已落地**（`global:customer-modules` 管理页 + 保存即时生效 + 侧栏重建）；运行面三页签 + 一次性执行/服务 PID 启停 | **~90%** |
 | 自定义模块管理页 | 有（Host 页内增删改） | 有（全局页：列表 + 编辑器 + 执行项行编辑 + 二次确认删除） | ✅ 形态对应 |
 | 终端执行 XTermExecDialog | 有 | 有（`TerminalWindow` + `TerminalSessionFactory`；stdin 保持可写、输出逐行实时、可停止；**stdin 端到端由真实子进程夹具验证**） | ✅ 形态对应（2026-12-01） |
-| 配置/日志编辑（EditorConfig） | 有（CodeMirror 类编辑器） | 有（AvaloniaEdit：行号 + JSON/INI/XML 高亮 + 脏标记 + 保存/还原 + 原子写 + `.bak`） | ✅ 形态对应（2026-12-01） |
+| 配置/日志编辑（EditorConfig） | 有（CodeMirror 类编辑器） | 有（TKCode.Arc CodeEditor：行号 + JSON/INI/XML/YAML 高亮 + 脏标记 + 保存/还原 + 原子写 + `.bak`） | ✅ 形态对应（2026-12-01，2026-12-06 换 CodeEditor） |
 | AI 助手组件 | 有（Ollama 对话 + 提示词 + 引导修复 Task） | 有（`global:ai-chat` 页：流式对话/提示词模板/会话持久化；Task 未迁移） | **~70%**（核心面，2026-12-01） |
 | 定时任务 Cron | 有（任务表 + cron 调度 + 系统计划任务列表） | 有（`global:cron` 页：表达式解析/轮询调度/输出落盘/立即执行） | **~75%**（核心面，2026-12-01；系统计划任务列表未迁移） |
 | **后端深度**（.NET 独有） | — | 看门狗/三层探活监控/审计/快照 CAS/更新编排 L0-L4/站点+证书+vhost/隧道 cloudflared/shim（`php -v`）/PID 对账/IPC 多宿主 | ⭐ demo 无此层 |
@@ -94,7 +94,7 @@ demo 22 区：AI / About / AppFont / AutoHide / AutoLanch / AutoStartService / A
 | demo 分区 | 裁决 | 依据 |
 |---|---|---|
 | AutoHide | **已落地（2026-11-30）** | 启动不挂 `MainWindow` → 生命周期不自动 Show，托盘常驻；关闭/退出语义改 `OnExplicitShutdown` 并显式 Shutdown（详见上方落地细节） |
-| EditorConfig | 暂缓 | 面向 Monaco 的 theme/fontSize/lineHeight；.NET 配置编辑器当前是 TextBox，待 P7 换 AvaloniaEdit 后一并做 |
+| EditorConfig | 部分 | 字体族/字号沿用应用设置，深浅色随应用主题切换；Monaco 的 theme/lineHeight 细项未做（CodeEditor 令牌由 Arc 主题统一管理） |
 | BrewSrc / MacPortsSrc | 不迁移 | macOS 包源（Homebrew/MacPorts），Windows 版无对应 |
 | RestPassword | 不迁移 | demo 是 FlyEnvHelper 本地 Web 服务的访问密码；.NET 版无该 helper 进程 |
 | TrayStyle | 不迁移 | Linux 桌面托盘弹出菜单样式（modern 在部分桌面异常时切 classic）；.NET 用 Avalonia `NativeMenu`，渲染由平台决定，无等价可调项 |
@@ -144,13 +144,13 @@ demo 的 `CustomerModule` 是**用户运行时声明**的模块（三件套 + �
 
 | 关注点 | 实现 | 为什么这样做 |
 |---|---|---|
-| 编辑器 | `Avalonia.AvaloniaEdit` **11.2.0**（与 Avalonia 同版本线） | 12.x 要求 Avalonia 12（重大迁移），不接受为编辑器付这个代价；11.2.0 提供行号/高亮/选区，无需自研 |
+| 编辑器 | `TKCode.Arc.Editor.Controls` **1.3.3-preview.11**（Avalonia 12.2.1） | 2026-12-06 按"基于 CodeEditor"的要求替换 AvaloniaEdit：Monaco 架构（piece tree、多光标、撤销、89 种语言 Monarch 高亮）；因该控件要求 Avalonia ≥12.2，全库同步升级到 12.2.1 |
 | 数据面 | `Application/TextFiles/ConfigTextFile`（纯逻辑，可单测） | 读：BOM/编码/行尾识别 + 4 MiB 上限；写：按原编码与行尾还原、先写 `.tmp` 再原子替换、替换前留一份 `.bak` |
 | **保真** | 写回不改变字节布局 | 否则"用 UTF-8 覆盖 GBK 配置"或"把 CRLF 全改成 LF"会在用户不知情时改坏文件 |
 | 非 UTF-8 保护 | `HadInvalidBytes` → 只读 + 警示 | 按 UTF-8 读已丢字符，再写回等于把丢字符固化；宁可只读也不许写坏 |
 | 脏标记 | `IsDirty` 忽略行尾差异比较 | `\r\n` ↔ `\n` 不算改动，避免"没动却亮着未保存" |
 | 保存 | 校验可写 → 原子写 → 刷新快照与元信息 → 清脏标记 | 磁盘是事实源；外部并发修改只提示不阻断（用户已明确按保存，以编辑器内容为准） |
-| 语法 | json→Json / ini→Properties / xml→Xml；yaml/脚本/日志保持纯文本 | AvaloniaEdit 内置定义有限，**用错的高亮比没有更糟**（颜色会误导） |
+| 语法 | `ConfigTextFile.ToLanguageId`：json/ini/xml/yaml 原样，脚本→shell，其余/日志→plaintext | CodeEditor 的 languageId 即 Monaco 语言 id；映射集中在一处，未知语法宁可纯文本，**用错的高亮比没有更糟** |
 
 **(2) 内嵌终端（对齐 `XTermExecDialog`）**
 
@@ -406,7 +406,7 @@ demo 的 AI 组件（`render/components/AI`，约 4000 行）是「Ollama 对话
 
 **若以“补齐 demo 体验”为目标，建议顺序（2026-11-30 执行状态）**：
 1. ~~**i18n 批量补语言**~~ ✅ 已完成：新增 zh-Hant/ja-JP/ko-KR/de-DE/fr-FR/es-ES 六包；2026-12-01 第二批新增 ru-RU/pt-BR/it-IT，第三批一次性补齐其余 17 包，现与 demo 语言清单一致 **31/31（100%）**，全部 key 对齐（2026-12-02 第八批后为 390 key）、占位符零偏差，由契约测试锁定。剩余工作仅为母语者校对措辞（第八批已把 28 个包的 sudo 文案从英文占位改成真本地化，仍需母语者过一遍）；
-2. **设置分区补齐**：✅ 已收口（14/22 对应，7 区逐项裁决不迁移/暂缓，见 3.4 表；AutoHide 2026-11-30 落地并修复退出死锁）；**EditorConfig 已于 2026-12-01 用 AvaloniaEdit 落地**（见 3.6.2）；
+2. **设置分区补齐**：✅ 已收口（14/22 对应，7 区逐项裁决不迁移/暂缓，见 3.4 表；AutoHide 2026-11-30 落地并修复退出死锁）；**EditorConfig 已于 2026-12-01 落地、2026-12-06 换成 TKCode.Arc CodeEditor**（见 3.6.2）；
 3. **~~`/setup` 首次运行向导~~** ⚠️ 审计误报更正：demo `/setup` 路由即设置页（Setup/Index.vue = 各分区集合），.NET SettingsView 已形态对应，非独立向导；
 4. **按 demo `asideIndex` 高频模块补移植**（etcd/qdrant/typesense 等数据类，或 bun/deno/perl/rust 等语言类——每个仅需模块类 + profile 2 个文件 + 测试一行，X7 管线已就绪）；
 5. ~~**CustomerModule**~~ ✅ 三批已落地（定义面 + 运行面 + 图形化增删改 + **配置编辑与内嵌终端**，2026-12-01，见 3.6.1/3.6.2）；~~**AI 助手**~~ ✅ 核心面已落地（2026-12-01，见 3.6.3）；剩余 `Feedback`/`FloatBtn`/`AppDrawer`/`Capturer` 等低频 UI 组件，以及自定义模块的提权交互与侧栏互斥联动；

@@ -1,4 +1,5 @@
 using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FlyEnv.Application.TextFiles;
 
@@ -13,6 +14,22 @@ public sealed partial class ServiceManagementViewModel
     // 配置文件的读取快照（编码/BOM/行尾/时间戳）：保存时必须按它写回，
     // 否则 GBK 配置会被静默改写成 UTF-8（见 LoadConfigAsync 的注释）。
     private ConfigFileSnapshot? _configSnapshot;
+
+    /// <summary>配置语法族（json/ini/xml/yaml/script/log/plain；视图据此选高亮定义）。</summary>
+    [ObservableProperty]
+    private string _configSyntax = "plain";
+
+    /// <summary>编辑器语言 id（Monaco languageId；由 <see cref="ConfigSyntax"/> 派生）。</summary>
+    public string ConfigLanguage => ConfigTextFile.ToLanguageId(ConfigSyntax);
+
+    /// <summary>配置是否有未保存修改（驱动保存按钮与"●"提示）。</summary>
+    [ObservableProperty]
+    private bool _isConfigDirty;
+
+    /// <summary>配置是否可编辑（未加载/超限/原文件非 UTF-8 时只读，避免把替换字符写回磁盘）。</summary>
+    [ObservableProperty]
+    private bool _isConfigEditable;
+
 
     /// <summary>
     /// 读取日志 tail（模块安装目录 logs/、data/ 优先，回退全局日志目录；验收清单 8）。
@@ -69,7 +86,11 @@ public sealed partial class ServiceManagementViewModel
         if (path is null)
         {
             _configSnapshot = null;
+            IsConfigEditable = false;
+            IsConfigDirty = false;
+            ConfigSyntax = "plain";
             ConfigText = UiStrings.StatusNoConfig;
+            SaveConfigCommand.NotifyCanExecuteChanged();
             return;
         }
 
@@ -81,6 +102,10 @@ public sealed partial class ServiceManagementViewModel
                 ? string.Format(CultureInfo.CurrentCulture, UiStrings.StatusConfigTooLarge,
                     ConfigTextFile.FormatSize(snapshot.ByteLength))
                 : snapshot.Text;
+            ConfigSyntax = snapshot.Syntax.ToString().ToLowerInvariant();
+            IsConfigEditable = snapshot.CanSave;
+            IsConfigDirty = false;
+            SaveConfigCommand.NotifyCanExecuteChanged();
             // 状态行分三种：过大（ConfigText 已是提示语）、丢字符（不能保存）、正常（显示大小/编码/行尾）。
             StatusText = snapshot.TooLarge
                 ? ConfigText
@@ -92,12 +117,32 @@ public sealed partial class ServiceManagementViewModel
         {
             // 读失败不清空已展示内容，只在状态行说明（与客户模块页一致）。
             _configSnapshot = null;
+            IsConfigEditable = false;
+            IsConfigDirty = false;
+            SaveConfigCommand.NotifyCanExecuteChanged();
             StatusText = ex.Message;
         }
     }
 
+    // 语法族变化 → 语言 id 变化（绑定在 CodeEditor.LanguageId 上）。
+    partial void OnConfigSyntaxChanged(string value) => OnPropertyChanged(nameof(ConfigLanguage));
+
+    // 编辑配置 → 重算脏标记。只在**脏状态翻转**时通知命令：每键都 NotifyCanExecuteChanged
+    // 会让保存按钮每按一个字重绘一次；而"一直脏/一直干净"时按钮状态并没有变。
+    partial void OnConfigTextChanged(string value)
+    {
+        var dirty = ConfigFileSnapshotDirty(value);
+        if (dirty == IsConfigDirty)
+            return;
+        IsConfigDirty = dirty;
+        SaveConfigCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool ConfigFileSnapshotDirty(string text)
+        => _configSnapshot is not null && ConfigTextFile.IsDirty(_configSnapshot, text);
+
     /// <summary>保存配置文件（写回原路径；未定位到或不可安全写回则只提示）。</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanSaveConfigNow))]
     private async Task SaveConfigAsync()
     {
         var snapshot = _configSnapshot;
@@ -116,6 +161,8 @@ public sealed partial class ServiceManagementViewModel
         try
         {
             _configSnapshot = await ConfigTextFile.WriteAsync(snapshot, ConfigText).ConfigureAwait(true);
+            IsConfigDirty = false;
+            SaveConfigCommand.NotifyCanExecuteChanged();
             StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusConfigSaved, snapshot.Path);
         }
         catch (Exception ex)
@@ -123,6 +170,8 @@ public sealed partial class ServiceManagementViewModel
             StatusText = ex.Message;
         }
     }
+
+    private bool CanSaveConfigNow() => IsConfigDirty && _configSnapshot?.CanSave == true;
 
     /// <summary>打开日志所在目录（模块日志优先，回退全局日志目录；系统文件管理器）。</summary>
     [RelayCommand]

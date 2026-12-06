@@ -14,10 +14,6 @@
   <Application.Styles>
     <FluentTheme />
 
-    <!-- 配置/日志编辑器主题（AvaloniaEdit 11.2.0，与 Avalonia 同版本线）：
-         提供 TextEditor 的滚动条/选区/行号外观；缺了这行 TextEditor 不渲染。 -->
-    <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
-
     <!-- 顺序有意义：Core（字体/滚动条）→ Controls（控件）→ Surfaces（容器）。
          后加载的规则在选择器同优先级时覆盖前者，容器类必须最后。 -->
     <StyleInclude Source="avares://FlyEnv.Ui/Styles/Core.axaml" />

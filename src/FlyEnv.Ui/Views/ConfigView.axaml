@@ -1,25 +1,49 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
              xmlns:ui="using:FlyEnv.Ui"
              x:Class="FlyEnv.Ui.Views.ConfigView">
   <!-- 配置文件页签（对齐 demo Config.vue）：定位 → 编辑 → 保存。
-       编辑器吃满剩余高度（原来 MinHeight=260 在长窗口里会留一大片空白）。 -->
-  <Grid Classes="page" RowDefinitions="Auto,Auto,*">
+       编辑器与客户模块页同构（TKCode.Arc CodeEditor：piece tree 缓冲 / 行号 / 不折行 / 按扩展名高亮）。
+       不折行的理由：配置文件是行导向的，折行会把长行（证书、连接串）打散，
+       而且长行整篇折行排版本身就是大文件最贵的一条路径。 -->
+  <Grid Classes="page" RowDefinitions="Auto,Auto,Auto,*">
     <TextBlock Classes="mono caption" Text="{Binding ConfigPath}"
                TextTrimming="CharacterEllipsis" />
 
     <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,10,0,10">
       <Button Classes="primary" Content="{x:Static ui:UiStrings.BtnLoadConfig}"
               Command="{Binding LoadConfigCommand}" />
-      <Button Content="{x:Static ui:UiStrings.BtnSaveConfig}" Command="{Binding SaveConfigCommand}" />
+      <Button Content="{x:Static ui:UiStrings.BtnSaveConfig}"
+              Command="{Binding SaveConfigCommand}" />
       <Button Classes="ghost" Content="{x:Static ui:UiStrings.BtnOpenConfigDir}"
               Command="{Binding OpenConfigDirCommand}" />
+      <!-- 未保存提示：保存按钮禁用时，用户仍能一眼看出"有改动没存" -->
+      <TextBlock Text="●" VerticalAlignment="Center" FontSize="12"
+                 IsVisible="{Binding IsConfigDirty}"
+                 ToolTip.Tip="{x:Static ui:UiStrings.CustomerUnsaved}"
+                 Foreground="{DynamicResource Brush.Warning}" />
+      <TextBlock Text="Ctrl+S" VerticalAlignment="Center" FontSize="10"
+                 Foreground="{DynamicResource Brush.TextSecondary}"
+                 ToolTip.Tip="{x:Static ui:UiStrings.BtnSaveConfig}" />
     </StackPanel>
 
-    <Border Grid.Row="2" Classes="panel" Padding="1" ClipToBounds="True">
-      <TextBox Classes="code" AcceptsReturn="True" TextWrapping="Wrap"
-               Background="Transparent" BorderThickness="0"
-               Text="{Binding ConfigText, Mode=TwoWay}" />
+    <!-- 状态行：大小/编码/行尾/语法，或读取失败原因（服务启停状态不显示在这里时另见服务页） -->
+    <TextBlock Grid.Row="2" Text="{Binding StatusText}" FontSize="11"
+               TextWrapping="Wrap"
+               Foreground="{DynamicResource Brush.TextSecondary}" />
+
+    <Border Grid.Row="3" Classes="panel" Padding="1" ClipToBounds="True" Margin="0,10,0,0">
+      <!-- CodeEditor.Text 双向绑定：输入即进 VM（脏标记/保存按钮实时跟随），
+           加载/还原/保存回写则由 VM → 控件自动同步，不再需要手写同步桥。 -->
+      <arc:CodeEditor
+                      FontFamily="{DynamicResource CodeFontFamily}"
+                      FontSize="{DynamicResource CodeFontSize}"
+                      Text="{Binding ConfigText, Mode=TwoWay}"
+                      LanguageId="{Binding ConfigLanguage}"
+                      IsReadOnly="{Binding !IsConfigEditable}"
+                      ShowLineNumbers="True" WordWrap="False"
+                      ShowMinimap="False" />
     </Border>
   </Grid>
 </UserControl>

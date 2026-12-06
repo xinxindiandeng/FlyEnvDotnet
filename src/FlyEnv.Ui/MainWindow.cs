@@ -47,9 +47,9 @@ public sealed class MainWindow : Window, IDisposable
         MinWidth = 760;
         MinHeight = 520;
         // 无边框 + 自定义标题栏（对齐 demo TitleBar）。
-        SystemDecorations = SystemDecorations.None;
-        ExtendClientAreaToDecorationsHint = true;
-        ExtendClientAreaChromeHints = ExtendClientAreaChromeHints.NoChrome;
+        // Avalonia 12 把 SystemDecorations/ChromeHints 合并为 WindowDecorations；
+        // 拖动仍由 TitleBarControl.BeginMoveDrag 负责。
+        WindowDecorations = WindowDecorations.None;
         Icon = TrayIconController.LoadWindowIcon();
         this.Bind(Window.BackgroundProperty, new DynamicResourceExtension("Brush.WindowBackground"));
 

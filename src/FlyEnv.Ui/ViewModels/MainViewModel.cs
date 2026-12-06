@@ -106,8 +106,10 @@ public sealed partial class MainViewModel : ObservableObject
     // marshal 策略：无 UI 循环（测试环境）或已在 UI 线程 → 直接执行；生产后台线程 → Post 到 UI 线程。
     private System.Threading.Tasks.Task OnServiceStatusChanged(FlyEnv.Core.Events.ServiceStatusChanged e, System.Threading.CancellationToken _)
     {
+        // 无 Application（单测）直接执行：Avalonia 12 起 Dispatcher.SupportsRunLoops 恒为 true，
+        // 仅凭它判断会把测试环境误当"有 UI 循环"，事件被 Post 到一个没人泵的队列里。
         var dispatcher = Avalonia.Threading.Dispatcher.UIThread;
-        if (!dispatcher.SupportsRunLoops || dispatcher.CheckAccess())
+        if (Avalonia.Application.Current is null || dispatcher.CheckAccess())
             ApplyStatus(e);
         else
             dispatcher.Post(() => ApplyStatus(e));

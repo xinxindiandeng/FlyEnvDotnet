@@ -1,4 +1,5 @@
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 
 namespace FlyEnv.Ui;
 
@@ -35,7 +36,7 @@ public static class UiTheme
         Changed?.Invoke();
     }
 
-    // ---- 语义色（两套定义；SolidColorBrush 不可变可共享，静态缓存） ----
+    // ---- 语义色（两套定义；ImmutableSolidColorBrush 无线程亲和，静态缓存可跨线程读取） ----
 
     /// <summary>窗口/内容区背景（中性灰阶的"地面"）。</summary>
     public static IBrush Background => Get(_isDark ? DarkBackground : LightBackground);
@@ -206,7 +207,8 @@ public static class UiTheme
 
     private static readonly Color BadgeTextColor = Color.FromRgb(255, 255, 255);
 
-    // SolidColorBrush 静态缓存（key=ARGB，不可变可共享）。
+    // 画刷静态缓存（key=ARGB）。Avalonia 12 的 SolidColorBrush 绑定创建线程，
+    // 而主题色会被单测/后台线程读取，故缓存 Immutable 实现（无线程亲和、可安全共享）。
     private static readonly Dictionary<uint, IBrush> Cache = new();
     private static readonly object Gate = new();
 
@@ -217,7 +219,7 @@ public static class UiTheme
         {
             if (Cache.TryGetValue(key, out var brush))
                 return brush;
-            brush = new SolidColorBrush(color);
+            brush = new ImmutableSolidColorBrush(color);
             Cache[key] = brush;
             return brush;
         }

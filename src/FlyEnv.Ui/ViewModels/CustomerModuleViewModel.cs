@@ -175,6 +175,9 @@ public sealed partial class CustomerModuleViewModel : ObservableObject, IDisposa
     [ObservableProperty]
     private string _configSyntax = "plain";
 
+    /// <summary>编辑器语言 id（Monaco languageId；由 <see cref="ConfigSyntax"/> 派生）。</summary>
+    public string ConfigLanguage => ConfigTextFile.ToLanguageId(ConfigSyntax);
+
     /// <summary>刷新全部执行项运行态并载入首个配置文件（切入页面时调用）。</summary>
     public void RefreshStates()
     {
@@ -192,6 +195,9 @@ public sealed partial class CustomerModuleViewModel : ObservableObject, IDisposa
         if (value is not null && _autoLoadEnabled && !_disposed)
             _ = LoadConfigAsync();
     }
+
+    // 语法族变化 → 语言 id 变化（绑定在 CodeEditor.LanguageId 上）。
+    partial void OnConfigSyntaxChanged(string value) => OnPropertyChanged(nameof(ConfigLanguage));
 
     // 编辑配置 → 重算脏标记（保存按钮可用性与"未保存"提示都依赖它）。
     // 只在**脏状态翻转**时通知命令：NotifyCanExecuteChanged 会让绑定的按钮重新评估可用性，

@@ -11,6 +11,9 @@
     <OutputType>Library</OutputType>
     <!-- XAML 化：禁用 NameGenerator（x:Name 字段由 code-behind 手写 FindControl 赋值） -->
     <AvaloniaNameGeneratorIsEnabled>false</AvaloniaNameGeneratorIsEnabled>
+    <!-- Avalonia 12 默认编译绑定并要求每个模板写 x:DataType；本工程沿用 11.x 的反射绑定
+         （DynamicResource/父级 DataContext 混用较多），显式保持旧行为，避免一次性重写全部 XAML。 -->
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
     <RootNamespace>FlyEnv.Ui</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
@@ -34,7 +37,7 @@
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
-    <PackageReference Include="Avalonia.AvaloniaEdit" />
+    <PackageReference Include="TKCode.Arc.Editor.Controls" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
   </ItemGroup>
   <ItemGroup>

@@ -121,8 +121,10 @@ public sealed partial class ServiceOverviewViewModel : ObservableObject, IDispos
     // 状态事件 → 匹配模块项刷新运行态 + 运行计数（marshal 同 MainViewModel）。
     private System.Threading.Tasks.Task OnServiceStatusChanged(ServiceStatusChanged e, System.Threading.CancellationToken _)
     {
+        // 无 Application（单测）直接执行：Avalonia 12 起 Dispatcher.SupportsRunLoops 恒为 true，
+        // 仅凭它判断会把测试环境误当"有 UI 循环"，事件被 Post 到一个没人泵的队列里。
         var dispatcher = Avalonia.Threading.Dispatcher.UIThread;
-        if (!dispatcher.SupportsRunLoops || dispatcher.CheckAccess())
+        if (Avalonia.Application.Current is null || dispatcher.CheckAccess())
             ApplyStatus(e);
         else
             dispatcher.Post(() => ApplyStatus(e));

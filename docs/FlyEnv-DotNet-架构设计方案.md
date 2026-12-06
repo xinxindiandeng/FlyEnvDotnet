@@ -1,4 +1,4 @@
-# FlyEnv .NET 10 复刻版 — 架构设计方案
+﻿# FlyEnv .NET 10 复刻版 — 架构设计方案
 
 > 版本：v0.8（沙箱设计修订稿）
 > 日期：2026-08-13
@@ -101,7 +101,7 @@
 | 权限提升 | Helper + UAC/pkexec/osascript | ✅ | §15 |
 | MCP Server | 官方 `ModelContextProtocol` C# SDK | ⚠️ | 必须先完成 AOT/JIT Spike；默认可独立 JIT 进程运行（§16） |
 | 自动更新 | Velopack | ✅ | 双通道（§19） |
-| i18n / 编辑器 / 图表 | JSON+源生成 / AvaloniaEdit / LiveCharts2 | ✅ | — |
+| i18n / 编辑器 / 图表 | JSON+源生成 / TKCode.Arc CodeEditor / LiveCharts2 | ✅ | — |
 
 ### 2.3 AOT 红线（核心面）
 
@@ -763,7 +763,7 @@ AOT 微二进制（<5MB）、白名单冻结、一次性令牌 + 对等校验、
 
 ## 十七、UI 层设计（Avalonia MVVM）
 
-结构沿用 v0.3。要点：模块视图双源注册；设置页 Schema 自动生成；ViewModel 异常隔离；高频状态合并一帧刷新；**诊断中心页**（§13.5：进程内存曲线、服务健康矩阵、告警流、环境诊断）。映射：Composition API→`[ObservableProperty]`；Pinia→Application 单例；vue-router→编译期路由+扩展动态注册；Element Plus→FluentAvalonia/Semi；Monaco→AvaloniaEdit；xterm.js+node-pty→自研终端+ConPTY/UnixPTY。
+结构沿用 v0.3。要点：模块视图双源注册；设置页 Schema 自动生成；ViewModel 异常隔离；高频状态合并一帧刷新；**诊断中心页**（§13.5：进程内存曲线、服务健康矩阵、告警流、环境诊断）。映射：Composition API→`[ObservableProperty]`；Pinia→Application 单例；vue-router→编译期路由+扩展动态注册；Element Plus→FluentAvalonia/Semi；Monaco→TKCode.Arc CodeEditor；xterm.js+node-pty→自研终端+ConPTY/UnixPTY。
 
 ---
 

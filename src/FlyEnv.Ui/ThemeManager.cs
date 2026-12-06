@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Styling;
+using TKCode.Arc;
+
 namespace FlyEnv.Ui;
 
 /// <summary>
@@ -42,5 +44,10 @@ public static class ThemeManager
                 ?.MainWindow?.ActualThemeVariant == ThemeVariant.Dark,
         };
         UiTheme.SetDark(dark);
+
+        // Arc 控件（配置/日志 CodeEditor）走自己的令牌主题，不读 RequestedThemeVariant。
+        // 不联动的话，深色应用里编辑器仍是浅色底（截图门禁在深色页一眼可见）。
+        ArcTheme.Apply(t => t.Appearance(
+            mode == ThemeMode.System ? ArcAppearance.System : dark ? ArcAppearance.Dark : ArcAppearance.Light));
     }
 }

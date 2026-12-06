@@ -88,7 +88,7 @@ public sealed record ConfigFileSnapshot
 /// <summary>
 /// 配置文件读写（配置/日志图形化编辑的数据面，E-1）。
 /// 职责：编码与 BOM 识别、行尾识别与还原、大小护栏、原子写 + 一次性备份。
-/// 不碰 UI、不做语法解析——高亮由 AvaloniaEdit 在前端完成。
+/// 不碰 UI、不做语法解析——高亮由 TKCode.Arc CodeEditor（Monarch 分词）在前端完成。
 /// </summary>
 public static class ConfigTextFile
 {
@@ -115,6 +115,22 @@ public static class ConfigTextFile
             _ => ConfigSyntax.Plain,
         };
     }
+
+    /// <summary>
+    /// 语法族 → 编辑器语言 id（TKCode.Arc CodeEditor 沿用 Monaco 的 languageId）。
+    /// </summary>
+    /// <param name="syntax">语法族名（小写，如 <c>json</c>）。</param>
+    /// <returns>languageId；未知语法回退 <c>plaintext</c>。</returns>
+    public static string ToLanguageId(string? syntax) => syntax?.ToLowerInvariant() switch
+    {
+        "json" => "json",
+        "ini" => "ini",
+        "xml" => "xml",
+        "yaml" => "yaml",
+        // Monaco 没有通用的 bat/sh 区分：脚本类按 shell 高亮（Windows 的 .bat 也基本兼容）。
+        "script" => "shell",
+        _ => "plaintext",
+    };
 
     /// <summary>
     /// 读取文件为可编辑快照（缺失/无权限/超限都抛异常，由调用方映射为界面提示）。
