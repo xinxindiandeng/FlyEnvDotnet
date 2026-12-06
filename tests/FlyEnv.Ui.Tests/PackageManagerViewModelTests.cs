@@ -154,4 +154,237 @@ public sealed class PackageManagerViewModelTests
         hint.Should().Contain(@"C:\x").And.Contain("版本");
         empty.Should().Contain("nginx").And.Contain(@"C:\x").And.Contain("版本");
     }
+
+    // ---- 空态与未选版本：这两条是「用户第一次打开商店」的必经路径 ----
+
+    [Fact(DisplayName = "Refresh：源里没有任何版本 → 引导文案给出本地包目录（不能只显示空白列表）")]
+    public async Task Refresh_NoVersions_HintsLocalDir()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vmpkg-" + Guid.NewGuid().ToString("N"));
+        var emptyZipDir = Path.Combine(root, "no-zips");
+        Directory.CreateDirectory(emptyZipDir);
+        var (composition, registry) = BuildComposition(root, emptyZipDir);
+        try
+        {
+            var vm = new PackageManagerViewModel(composition.Manager, composition.Platform, Nginx, emptyZipDir);
+
+            await vm.RefreshCommand.ExecuteAsync(null);
+
+            vm.Versions.Should().BeEmpty();
+            vm.StatusText.Should().Contain(emptyZipDir, "空态必须告诉用户把包放哪");
+            vm.IsBusy.Should().BeFalse();
+        }
+        finally
+        {
+            composition.Dispose();
+            await registry.CancelAllAsync();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact(DisplayName = "Install：未选版本 → 提示先选版本，不发起安装")]
+    public async Task Install_WithoutSelection_Hints()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vmpkg-" + Guid.NewGuid().ToString("N"));
+        var zipDir = Path.Combine(root, "zips");
+        WriteZip(zipDir, "8.2.0");
+        var (composition, registry) = BuildComposition(root, zipDir);
+        try
+        {
+            var vm = new PackageManagerViewModel(composition.Manager, composition.Platform, Nginx, zipDir);
+            await vm.RefreshCommand.ExecuteAsync(null);
+            vm.SelectedVersion = null;
+
+            await vm.InstallCommand.ExecuteAsync(null);
+
+            vm.StatusText.Should().Be(UiStrings.StatusSelectFirst);
+            vm.IsBusy.Should().BeFalse("提前返回也必须保持按钮可用");
+        }
+        finally
+        {
+            composition.Dispose();
+            await registry.CancelAllAsync();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    // ---- 不受信源确认：安全边界，用户点「取消」必须真的不装 ----
+
+    [Fact(DisplayName = "Install：不受信源 + 用户取消确认 → 不安装（安全边界不能被绕过）")]
+    public async Task Install_UntrustedSource_Declined_DoesNotInstall()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vmpkg-" + Guid.NewGuid().ToString("N"));
+        var zipDir = Path.Combine(root, "zips");
+        var zipPath = WriteZip(zipDir, "8.2.0");
+        var (composition, registry) = BuildComposition(root, zipDir);
+        try
+        {
+            var asked = 0;
+            var vm = new PackageManagerViewModel(
+                composition.Manager, composition.Platform, Nginx, zipDir,
+                confirmUntrusted: _ =>
+                {
+                    asked++;
+                    return Task.FromResult(false); // 用户点取消
+                });
+            vm.SelectedVersion = new OnlineVersionItem
+            {
+                Version = "nginx-8.2.0",
+                Url = new Uri(zipPath).AbsoluteUri,
+                SourceId = "local.test",
+            };
+
+            await vm.InstallCommand.ExecuteAsync(null);
+
+            asked.Should().Be(1, "不受信源必须先问一次");
+            vm.StatusText.Should().Be(UiStrings.StatusCancelled);
+            var entries = await composition.Store.ListAsync(Nginx, CancellationToken.None);
+            entries.Should().BeEmpty("用户取消后不能留下任何安装登记");
+        }
+        finally
+        {
+            composition.Dispose();
+            await registry.CancelAllAsync();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact(DisplayName = "Install：内置受信源不弹确认（不能每次装官方包都打断用户）")]
+    public async Task Install_TrustedSource_NoConfirm()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vmpkg-" + Guid.NewGuid().ToString("N"));
+        var zipDir = Path.Combine(root, "zips");
+        var zipPath = WriteZip(zipDir, "8.2.0");
+        var (composition, registry) = BuildComposition(root, zipDir);
+        try
+        {
+            var asked = 0;
+            var vm = new PackageManagerViewModel(
+                composition.Manager, composition.Platform, Nginx, zipDir,
+                confirmUntrusted: _ =>
+                {
+                    asked++;
+                    return Task.FromResult(true);
+                });
+            vm.SelectedVersion = new OnlineVersionItem
+            {
+                Version = "nginx-8.2.0",
+                Url = new Uri(zipPath).AbsoluteUri,
+                SourceId = PackageConventions.SourceIdPrefixBuiltin + "oneenv",
+            };
+
+            await vm.InstallCommand.ExecuteAsync(null);
+
+            asked.Should().Be(0, "内置源是受信的，不该弹确认");
+            // 这里只锁「不弹确认」：这条用例的 SourceId 是内置前缀，实际下载地址是本地文件，
+            // 安装本身成不成功取决于源解析口径，不属于本用例要证明的事（成功路径由上面 Install 用例覆盖）。
+            vm.StatusText.Should().NotBe(UiStrings.StatusCancelled);
+        }
+        finally
+        {
+            composition.Dispose();
+            await registry.CancelAllAsync();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    // ---- 下载进度：进度条与文案的三种状态 ----
+
+    [Fact(DisplayName = "进度：中间进度只更新百分比，不覆盖状态文案")]
+    public void Progress_Midway_UpdatesPercentOnly()
+    {
+        var vm = NewBareVm();
+        vm.StatusText = "下载中";
+
+        ((IProgress<DownloadProgress>)vm).Report(new DownloadProgress { ReceivedBytes = 42, TotalBytes = 100 });
+
+        vm.ProgressPercent.Should().Be(42);
+        vm.StatusText.Should().Be("下载中");
+    }
+
+    [Fact(DisplayName = "进度：Completed → 提示解压中（下载完到装好之间不能显示成「已装」）")]
+    public void Progress_Completed_ShowsExtracting()
+    {
+        var vm = NewBareVm();
+
+        ((IProgress<DownloadProgress>)vm).Report(new DownloadProgress { ReceivedBytes = 1, TotalBytes = 1, Completed = true });
+
+        vm.ProgressPercent.Should().Be(100);
+        vm.StatusText.Should().Be(UiStrings.StatusExtracting);
+    }
+
+    [Fact(DisplayName = "进度：带 Error → 显示下载错误（不能停在「下载中」让人干等）")]
+    public void Progress_WithError_ShowsError()
+    {
+        var vm = NewBareVm();
+
+        ((IProgress<DownloadProgress>)vm).Report(new DownloadProgress { ReceivedBytes = 37, TotalBytes = 100, Error = "连接被重置" });
+
+        vm.StatusText.Should().Contain("连接被重置");
+    }
+
+    // 只需要一个不落盘的 VM（进度/导入失败路径不走 manager）。
+    private static PackageManagerViewModel NewBareVm()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vmpkg-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var (composition, _) = BuildComposition(root, Path.Combine(root, "zips"));
+        return new PackageManagerViewModel(composition.Manager, composition.Platform, Nginx, Path.Combine(root, "zips"));
+    }
+
+    // ---- 导入本地包：路径不存在要提示，重名不能覆盖已有包 ----
+
+    [Fact(DisplayName = "导入：路径为空/不存在 → 提示，不创建 downloads 目录")]
+    public async Task Import_MissingPath_Hints()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vmpkg-" + Guid.NewGuid().ToString("N"));
+        var downloads = Path.Combine(root, "downloads");
+        var (composition, registry) = BuildComposition(root, Path.Combine(root, "zips"));
+        try
+        {
+            var vm = new PackageManagerViewModel(composition.Manager, composition.Platform, Nginx, downloads);
+
+            await vm.ImportLocalPackageCommand.ExecuteAsync(Path.Combine(root, "nope.zip"));
+
+            vm.StatusText.Should().Be(UiStrings.StatusImportMissing);
+            Directory.Exists(downloads).Should().BeFalse("导入失败不该顺手建目录");
+        }
+        finally
+        {
+            composition.Dispose();
+            await registry.CancelAllAsync();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact(DisplayName = "导入：同名包再导一次 → 加序号另存，不覆盖已有包")]
+    public async Task Import_DuplicateName_KeepsBoth()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vmpkg-" + Guid.NewGuid().ToString("N"));
+        var downloads = Path.Combine(root, "downloads");
+        var sourceDir = Path.Combine(root, "incoming");
+        Directory.CreateDirectory(sourceDir);
+        var src = Path.Combine(sourceDir, "nginx-8.2.0.zip");
+        using (var archive = ZipFile.Open(src, ZipArchiveMode.Create))
+            archive.CreateEntry("bin/nginx").Open().Write(System.Text.Encoding.UTF8.GetBytes("x"));
+        var (composition, registry) = BuildComposition(root, Path.Combine(root, "zips"));
+        try
+        {
+            var vm = new PackageManagerViewModel(composition.Manager, composition.Platform, Nginx, downloads);
+
+            await vm.ImportLocalPackageCommand.ExecuteAsync(src);
+            await vm.ImportLocalPackageCommand.ExecuteAsync(src);
+
+            var files = Directory.GetFiles(downloads).Select(Path.GetFileName).ToArray();
+            files.Should().HaveCount(2, "同名包要保留两份（一份是用户新导入的）");
+            files.Should().Contain("nginx-8.2.0.zip");
+            files.Should().Contain(f => f != "nginx-8.2.0.zip", "第二份必须改名而不是覆盖");
+        }
+        finally
+        {
+            composition.Dispose();
+            await registry.CancelAllAsync();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
 }

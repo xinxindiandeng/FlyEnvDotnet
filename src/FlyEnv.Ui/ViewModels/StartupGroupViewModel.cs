@@ -72,8 +72,14 @@ public sealed partial class StartupGroupViewModel : ObservableObject
             var name = descriptor is null ? flag.Name : ModuleUiMeta.DisplayName(descriptor);
             Modules.Add(new ModuleChoice(flag.Name, name));
         }
-        _ = LoadAsync(CancellationToken.None);
+        // 初始载入 fire-and-forget（缺失/损坏静默回退空勾选）。
+        // 暴露可等待任务供测试消除轮询抖动——与 SettingsViewModel.LoadCompleted 同款做法：
+        // 否则「构造后立刻断言勾选状态」是在和异步载入赛跑，会随机红。
+        LoadCompleted = LoadAsync(CancellationToken.None);
     }
+
+    /// <summary>初始载入任务（测试用它替代任意 Task.Delay）。</summary>
+    public Task LoadCompleted { get; }
 
     /// <summary>一键启动组（勾选模块逐个启动；未安装跳过；失败聚结提示）。</summary>
     [RelayCommand]
