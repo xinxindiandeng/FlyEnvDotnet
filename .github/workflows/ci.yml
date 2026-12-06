@@ -39,6 +39,23 @@ jobs:
       - name: Test
         run: dotnet test FlyEnv.slnx -c Release --no-build --logger "console;verbosity=normal"
 
+      # 界面渲染门禁：截图工具是"真绘制"（UseHeadlessDrawing=false + Skia），
+      # 所以这一步同时证明「XAML 能加载、样式能解析、每个页面都能渲染出非空白位图」。
+      # 单测覆盖不到这一层——ViewModel 全绿但 XAML 绑定写错时，用户看到的仍是空白页。
+      # 只跑 Windows 腿：Linux runner 缺中文字体，渲染差异是环境问题不是回归。
+      - name: UI screenshot baseline (render smoke)
+        run: dotnet run --project tools/FlyEnv.Ui.Shots -c Release --no-build -- out/screenshots --check
+
+      - name: Upload screenshot diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-diffs-windows
+          path: |
+            out/screenshots/diff/**
+            out/screenshots/*.png
+          if-no-files-found: ignore
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
