@@ -80,7 +80,7 @@
 
         <TextBox Grid.Row="3" Classes="code" IsReadOnly="True" AcceptsReturn="True"
                  TextWrapping="Wrap" MinHeight="120" MaxHeight="220" Margin="0,8,0,0"
-                 Watermark="{x:Static ui:UiStrings.CustomerEmpty}"
+                 PlaceholderText="{x:Static ui:UiStrings.CustomerEmpty}"
                  Text="{Binding ExecOutput}" />
       </Grid>
     </TabItem>

@@ -93,26 +93,26 @@
                       <StackPanel Spacing="6">
                         <Grid ColumnDefinitions="*,*,Auto">
                           <TextBox Text="{Binding Id}" Classes="code"
-                                   Watermark="{x:Static ui:UiStrings.CustomerFieldItemId}" />
+                                   PlaceholderText="{x:Static ui:UiStrings.CustomerFieldItemId}" />
                           <TextBox Grid.Column="1" Margin="6,0,0,0" Text="{Binding Name}"
-                                   Watermark="{x:Static ui:UiStrings.CustomerFieldItemName}" />
+                                   PlaceholderText="{x:Static ui:UiStrings.CustomerFieldItemName}" />
                           <Button Grid.Column="2" Margin="6,0,0,0"
                                   Content="{x:Static ui:UiStrings.CustomerBtnRemoveItem}"
                                   Command="{Binding RemoveCommand}" />
                         </Grid>
 
                         <TextBox Text="{Binding Command}" Classes="code"
-                                 Watermark="{x:Static ui:UiStrings.CustomerFieldCommand}"
+                                 PlaceholderText="{x:Static ui:UiStrings.CustomerFieldCommand}"
                                  IsVisible="{Binding !IsFileCommand}" />
                         <TextBox Text="{Binding CommandFile}" Classes="code"
-                                 Watermark="{x:Static ui:UiStrings.CustomerFieldCommandFile}"
+                                 PlaceholderText="{x:Static ui:UiStrings.CustomerFieldCommandFile}"
                                  IsVisible="{Binding IsFileCommand}" />
 
                         <Grid ColumnDefinitions="*,*">
                           <TextBox Text="{Binding PidPath}" Classes="code"
-                                   Watermark="{x:Static ui:UiStrings.CustomerFieldPidPath}" />
+                                   PlaceholderText="{x:Static ui:UiStrings.CustomerFieldPidPath}" />
                           <TextBox Grid.Column="1" Margin="6,0,0,0" Text="{Binding Comment}"
-                                   Watermark="{x:Static ui:UiStrings.CustomerFieldComment}" />
+                                   PlaceholderText="{x:Static ui:UiStrings.CustomerFieldComment}" />
                         </Grid>
 
                         <WrapPanel>
@@ -136,10 +136,10 @@
                           <StackPanel Spacing="4">
                             <TextBox Classes="code" AcceptsReturn="True" Height="44"
                                      TextWrapping="Wrap" Text="{Binding ConfigPaths}"
-                                     Watermark="{x:Static ui:UiStrings.CustomerFieldConfigPaths}" />
+                                     PlaceholderText="{x:Static ui:UiStrings.CustomerFieldConfigPaths}" />
                             <TextBox Classes="code" AcceptsReturn="True" Height="44"
                                      TextWrapping="Wrap" Text="{Binding LogPaths}"
-                                     Watermark="{x:Static ui:UiStrings.CustomerFieldLogPaths}" />
+                                     PlaceholderText="{x:Static ui:UiStrings.CustomerFieldLogPaths}" />
                           </StackPanel>
                         </Expander>
                       </StackPanel>

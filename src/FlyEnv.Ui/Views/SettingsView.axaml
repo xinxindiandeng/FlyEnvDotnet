@@ -84,7 +84,7 @@
                   <TextBlock Classes="field-label" Text="{x:Static ui:UiStrings.SettingsUiFont}" />
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                     <TextBox Width="230" Text="{Binding UiFont, Mode=TwoWay}"
-                             Watermark="Segoe UI / Microsoft YaHei" />
+                             PlaceholderText="Segoe UI / Microsoft YaHei" />
                     <TextBlock Classes="caption" VerticalAlignment="Center"
                                Text="{x:Static ui:UiStrings.SettingsUiFontRestartHint}" />
                   </StackPanel>
@@ -95,7 +95,7 @@
                   <TextBlock Classes="field-label" Text="{x:Static ui:UiStrings.SettingsCodeFont}" />
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                     <TextBox Width="210" Text="{Binding CodeFont, Mode=TwoWay}"
-                             Watermark="Cascadia Mono / Consolas" />
+                             PlaceholderText="Cascadia Mono / Consolas" />
                     <TextBlock Classes="caption" VerticalAlignment="Center"
                                Text="{x:Static ui:UiStrings.SettingsCodeFontSize}" />
                     <ComboBox Width="76"
@@ -112,7 +112,7 @@
                     <ToggleSwitch IsChecked="{Binding ProxyEnabled, Mode=TwoWay}"
                                   OffContent="" OnContent="" Margin="0,-6" />
                     <TextBox Width="190" Text="{Binding ProxyServer, Mode=TwoWay}"
-                             Watermark="127.0.0.1:8090"
+                             PlaceholderText="127.0.0.1:8090"
                              IsEnabled="{Binding ProxyEnabled}" />
                   </StackPanel>
                 </Grid>
@@ -121,7 +121,7 @@
                   <TextBlock Classes="field-label" Text="{x:Static ui:UiStrings.SettingsDownloadsDir}" />
                   <StackPanel Grid.Column="1" Spacing="4">
                     <TextBox Text="{Binding DownloadsDir, Mode=TwoWay}"
-                             Watermark="&lt;runpath&gt;/downloads" />
+                             PlaceholderText="&lt;runpath&gt;/downloads" />
                     <TextBlock Classes="caption" TextWrapping="Wrap"
                                Text="{x:Static ui:UiStrings.SettingsDownloadsDirHint}" />
                     <TextBlock Classes="mono" TextWrapping="Wrap"

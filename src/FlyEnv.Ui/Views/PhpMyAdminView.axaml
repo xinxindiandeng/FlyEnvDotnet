@@ -30,7 +30,7 @@
       <TextBlock Text="{x:Static ui:UiStrings.PmaDomain}" VerticalAlignment="Center" />
       <TextBox Width="180" Text="{Binding Domain, Mode=TwoWay}" />
       <TextBlock Text="{x:Static ui:UiStrings.PmaPort}" VerticalAlignment="Center" />
-      <TextBox Width="70" Watermark="80"
+      <TextBox Width="70" PlaceholderText="80"
                Text="{Binding Port, Mode=TwoWay, Converter={StaticResource StringToInt}}" />
       <Button Content="{x:Static ui:UiStrings.PmaBtnCreate}" Command="{Binding CreateSiteCommand}"
               IsEnabled="{Binding !IsBusy}" />

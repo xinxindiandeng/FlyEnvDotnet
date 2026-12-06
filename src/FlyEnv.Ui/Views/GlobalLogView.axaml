@@ -17,7 +17,7 @@
       <TextBlock Text="{x:Static ui:UiStrings.LogFilterLevel}" VerticalAlignment="Center" />
       <ComboBox Width="90" ItemsSource="{Binding LevelFilter}"
                 SelectedItem="{Binding SelectedLevel, Mode=TwoWay}" />
-      <TextBox Width="160" Watermark="{x:Static ui:UiStrings.LogFilterKeyword}"
+      <TextBox Width="160" PlaceholderText="{x:Static ui:UiStrings.LogFilterKeyword}"
                Text="{Binding Keyword, Mode=TwoWay}" />
       <ToggleButton Content="{x:Static ui:UiStrings.LogBtnTail}" IsChecked="{Binding TailEnabled, Mode=TwoWay}" />
       <Button x:Name="RefreshBtn" Content="{x:Static ui:UiStrings.LogBtnRefresh}" />

@@ -103,7 +103,7 @@
         <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto">
           <TextBox Text="{Binding Input, Mode=TwoWay}" Classes="code"
                    AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="140"
-                   Watermark="{x:Static ui:UiStrings.AiInputHint}">
+                   PlaceholderText="{x:Static ui:UiStrings.AiInputHint}">
             <TextBox.KeyBindings>
               <KeyBinding Gesture="Ctrl+Enter" Command="{Binding SendCommand}" />
             </TextBox.KeyBindings>
