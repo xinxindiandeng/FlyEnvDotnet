@@ -45,8 +45,31 @@ jobs:
       # 为什么不用 --check（像素基线）：它依赖开发机的字体/DPI/渲染栈，
       # 首轮实测本地 37/37 PASS、GitHub Windows runner 全红——那种红是环境噪声，
       # 天天红的门禁等于没有门禁。像素回归留给下面的非阻塞比对与人工评审。
+      #
+      # 为什么先落盘再转发、失败时还要抬一条 ::error:: 注解：
+      #   job 日志要登录才能下载（匿名 API 403），而 check-run annotation 匿名可读。
+      #   所以「哪几张图空白 / 多少色 / 什么尺寸 / 崩在哪一行」必须写进注解，
+      #   否则门禁红了以后没人能（包括 CI 之外的自动化）拿到判定依据。
       - name: UI render smoke (blocking)
-        run: dotnet run --project tools/FlyEnv.Ui.Shots -c Release --no-build -- out/screenshots --smoke
+        shell: pwsh
+        run: |
+          dotnet run --project tools/FlyEnv.Ui.Shots -c Release --no-build -- out/screenshots --smoke *> smoke.log
+          $code = $LASTEXITCODE
+          Get-Content smoke.log | Write-Host
+          Get-Content smoke.log | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+          if ($code -ne 0) {
+            # 优先摘「判定表里的 FAIL 行」；如果一张表都没有（进程直接崩了），
+            # 就退回最后若干行——那里一定含异常类型与堆栈首行。
+            $detail = (Get-Content smoke.log | Select-String '\| FAIL \|' | ForEach-Object { $_.Line.Trim() }) -join ' ;; '
+            if (-not $detail) {
+              $detail = (Get-Content smoke.log -Tail 30 | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join ' ;; '
+            }
+            $detail = ($detail -replace '%', '%25' -replace "`r", ' ' -replace "`n", ' ')
+            if ($detail.Length -gt 3500) { $detail = $detail.Substring(0, 3500) + ' …' }
+            Write-Host "::error title=UI 渲染冒烟失败（exit $code）::$detail"
+          }
+          exit $code
 
       # 像素基线比对：只记录不阻塞（runner 字体与基线不同，差异通常不是回归）。
       # 保留它是为了「如果哪天真的改坏了布局」，CI 日志里能看到差异区域与 diff 图。
@@ -61,6 +84,7 @@ jobs:
           name: screenshot-diffs-windows
           path: |
             out/screenshots/diff/**
+            smoke.log
           if-no-files-found: ignore
 
       - name: Upload test results
