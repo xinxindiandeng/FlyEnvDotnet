@@ -58,6 +58,10 @@ internal static partial class Program
         var options = Options.Parse(args);
         Directory.CreateDirectory(options.OutDir);
 
+        // 自证不需要渲染：先跑，避免为了验证判定而白等一次截图。
+        if (options.SmokeSelfTest)
+            return SmokeSelfTest();
+
         // 真绘制（UseHeadlessDrawing=false + Skia）：否则截出来是空白位图，等于没验。
         AppBuilder.Configure<App>()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
@@ -506,6 +510,9 @@ internal static partial class Program
         if (options.Update)
             return WriteBaseline(shots, options);
 
+        if (options.Smoke)
+            return Smoke(shots);
+
         if (options.Check || Directory.Exists(options.BaselineDir))
             return Check(shots, options);
 
@@ -748,6 +755,117 @@ internal static partial class Program
         Console.Error.WriteLine($"[check] 失败：{failures}/{shots.Count} 张与基线不一致。");
         Console.Error.WriteLine("[check] 若差异是本次改动的预期结果：dotnet run --project tools/FlyEnv.Ui.Shots -- --update");
         return 1;
+    }
+
+    // ===== 渲染冒烟（--smoke）：只证明"每页都渲染出了内容"，不比对像素 =====
+
+    /// <summary>
+    /// 渲染冒烟：每张图必须有合理尺寸、且不是一片纯色。
+    /// <para>
+    /// 与 <see cref="Check"/> 的分工：<c>--check</c> 比像素基线（能发现"按钮挪了 2px"），
+    /// 但它依赖开发机的字体/DPI/渲染栈——在 GitHub runner 上必然不一致，那种红是环境噪声。
+    /// <c>--smoke</c> 只守"XAML 能加载、样式能解析、每页能画出东西"，这在任何机器上都成立，
+    /// 因此可以放心当 CI 的阻塞门禁。像素回归留给本地 <c>--check</c> 与人工评审。
+    /// </para>
+    /// </summary>
+    private static int Smoke(List<Shot> shots)
+    {
+        var failures = 0;
+        var rows = new List<string>();
+
+        foreach (var shot in shots)
+        {
+            using var bitmap = new Bitmap(shot.Path);
+            var frame = FramePixels.From(bitmap);
+            var colors = DistinctColors(frame);
+
+            var ok = IsRenderable(frame.Width, frame.Height, colors);
+            if (!ok)
+                failures++;
+
+            rows.Add($"| {shot.FileName} | {(ok ? "PASS" : "FAIL")} | {frame.Width}x{frame.Height} | {colors} |");
+        }
+
+        Console.WriteLine();
+        Console.WriteLine("## 渲染冒烟（不比对基线）");
+        Console.WriteLine();
+        Console.WriteLine("| 截图 | 结论 | 尺寸 | 颜色数 |");
+        Console.WriteLine("| --- | --- | --- | --- |");
+        foreach (var row in rows)
+            Console.WriteLine(row);
+
+        Console.WriteLine();
+        if (failures == 0)
+        {
+            Console.WriteLine($"[smoke] 通过：{shots.Count} 张均渲染出内容。");
+            return 0;
+        }
+
+        Console.Error.WriteLine($"[smoke] 失败：{failures}/{shots.Count} 张疑似空白或尺寸异常。");
+        return 1;
+    }
+
+    /// <summary>
+    /// 渲染是否"有内容"：尺寸合理 + 颜色足够多。
+    /// <para>阈值依据：页面最小尺寸远大于 200x120；正常界面至少有背景、文字、边框三种颜色，
+    /// 实测 37 张图最低 35 种。空白位图（渲染失败/尺寸塌陷）会同时踩中这两条。</para>
+    /// </summary>
+    private static bool IsRenderable(int width, int height, int colors)
+        => width >= 200 && height >= 120 && colors >= 8;
+
+    // 冒烟判定自证：证明这条门禁**会红**，而不是永远绿。
+    // 与 --self-test 同款理由——门禁最危险的失败模式是"它从来不报错"。
+    private static int SmokeSelfTest()
+    {
+        var cases = new (int W, int H, int Colors, bool Expect, string Name)[]
+        {
+            (1120, 720, 64, true, "正常页面"),
+            (1120, 720, 1, false, "纯色位图（渲染空白）"),
+            (0, 0, 64, false, "尺寸塌陷"),
+            (100, 50, 64, false, "尺寸过小"),
+            (1120, 720, 7, false, "颜色数不足（只有背景+零星像素）"),
+            (200, 120, 8, true, "边界刚好达标"),
+        };
+
+        var failures = 0;
+        foreach (var c in cases)
+        {
+            var actual = IsRenderable(c.W, c.H, c.Colors);
+            var ok = actual == c.Expect;
+            if (!ok) failures++;
+            Console.WriteLine(
+                $"[smoke-self-test] {(ok ? "OK  " : "BAD ")} {c.Name}: {c.W}x{c.H}/{c.Colors}色 → {actual}（期望 {c.Expect}）");
+        }
+
+        Console.WriteLine();
+        if (failures == 0)
+        {
+            Console.WriteLine("[smoke-self-test] 通过：判定对空白/塌陷/过小都能判红。");
+            return 0;
+        }
+        Console.Error.WriteLine($"[smoke-self-test] 失败：{failures} 条判定不符预期。");
+        return 1;
+    }
+
+    // 采样统计不同颜色数（上限 64）：只看"有没有内容"，不需要精确像素。
+    private static int DistinctColors(FramePixels frame)
+    {
+        var seen = new HashSet<uint>();
+        var step = Math.Max(1, frame.Width * frame.Height / 4096); // 最多采 4096 个点
+        for (var i = 0; i < frame.Width * frame.Height; i += step)
+        {
+            var y = i / frame.Width;
+            var x = i % frame.Width;
+            var offset = y * frame.Stride + x * 4;
+            if (offset + 3 >= frame.Pixels.Length)
+                break;
+            var color = (uint)(frame.Pixels[offset] | frame.Pixels[offset + 1] << 8
+                               | frame.Pixels[offset + 2] << 16 | frame.Pixels[offset + 3] << 24);
+            seen.Add(color);
+            if (seen.Count >= 64)
+                return seen.Count;
+        }
+        return seen.Count;
     }
 
     // ===== 比对器自证：证明它"会红"，否则门禁永远是绿的也没人知道 =====
@@ -1270,7 +1388,8 @@ internal static partial class Program
 
     /// <summary>命令行选项。</summary>
     private sealed record Options(
-        string OutDir, string BaselineDir, bool Update, bool Check, bool SelfTest, bool Sweep, bool Flow, bool Lines)
+        string OutDir, string BaselineDir, bool Update, bool Check, bool SelfTest, bool Sweep, bool Flow, bool Lines,
+        bool Smoke, bool SmokeSelfTest)
     {
         public static Options Parse(string[] args)
         {
@@ -1282,6 +1401,8 @@ internal static partial class Program
             var sweep = false;
             var flow = false;
             var lines = false;
+            var smoke = false;
+            var smokeSelfTest = false;
 
             for (var i = 0; i < args.Length; i++)
             {
@@ -1305,6 +1426,16 @@ internal static partial class Program
                     case "--lines":
                         lines = true;
                         break;
+                    case "--smoke-self-test":
+                        smokeSelfTest = true;
+                        break;
+                    case "--smoke":
+                        // 只验证"每页都能渲染出内容"，不比对像素基线。
+                        // 用途：CI runner 的字体/DPI 与开发机不同，像素级比对在 CI 上不可靠
+                        // （首轮实测：本地 37/37 PASS，GitHub Windows runner 全红）。
+                        // 把"能渲染"与"像素一致"拆成两道门禁：CI 守前者，后者留本地/人工评审。
+                        smoke = true;
+                        break;
                     case "--baseline":
                         if (i + 1 < args.Length)
                             baselineDir = args[++i];
@@ -1318,7 +1449,7 @@ internal static partial class Program
 
             // 基线默认放仓库内（跟着源码走，clone 下来即可复用），而不是 out/ 产物目录。
             baselineDir ??= Path.Combine(FindRepositoryRoot(), "tools", "FlyEnv.Ui.Shots", "baseline");
-            return new Options(outDir, baselineDir, update, check, selfTest, sweep, flow, lines);
+            return new Options(outDir, baselineDir, update, check, selfTest, sweep, flow, lines, smoke, smokeSelfTest);
         }
 
         // 从运行目录向上找仓库根（含 FlyEnv.slnx）：不依赖当前工作目录，
