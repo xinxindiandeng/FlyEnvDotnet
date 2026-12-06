@@ -11,7 +11,7 @@ namespace FlyEnv.Modules.Rust;
 /// 安装委托 A16（IPackageInstaller → PackageManager）。平台档案见同目录 PlatformProfile.json。
 /// 配置/日志定位：统一约定——主配置 etc/rust.env，日志 var/log/rust.log（不依赖平台/版本）。
 /// </summary>
-[ServiceModule("rust", ModuleCategory.Language, DisplayName = "Rust", Order = 19)]
+[ServiceModule("rust", ModuleCategory.Language, DisplayName = "Rust", Order = 19, IsService = false)]
 public sealed class RustModule : InstallableModuleBase
 {
     /// <summary>构造 Rust 模块。</summary>

@@ -9,7 +9,7 @@ namespace FlyEnv.Modules.Java;
 /// Java 运行时官方模块（P2 M2 / 第二批 1b 常用）。
 /// 配置/日志定位：统一约定——主配置 java.conf，日志 java.log（不依赖平台/版本）。
 /// </summary>
-[ServiceModule("java", ModuleCategory.Language, Order = 18)]
+[ServiceModule("java", ModuleCategory.Language, Order = 18, IsService = false)]
 public sealed class JavaModule : InstallableModuleBase
 {
     /// <summary>构造 Java 模块。</summary>

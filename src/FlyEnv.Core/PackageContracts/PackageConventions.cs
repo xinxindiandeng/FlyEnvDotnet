@@ -9,6 +9,9 @@ public static class PackageConventions
     /// <summary>内置源标识前缀（注册表按此前缀识别内置源并优先解析）。</summary>
     public const string SourceIdPrefixBuiltin = "builtin.";
 
+    /// <summary>自定义源标识前缀（不受信，安装前需用户确认；不得冒充 builtin.）。</summary>
+    public const string SourceIdPrefixCustom = "custom.";
+
     /// <summary>包索引文件名（PackageIndex 原子存储，I10；AOT 安全 JSON）。</summary>
     public const string IndexFileName = "packages.index.json";
 

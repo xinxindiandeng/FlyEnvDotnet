@@ -10,7 +10,7 @@ namespace FlyEnv.Modules.TemporalCli;
 /// 与 frpc/temporal 等同模式——InstallableModuleBase（安装委托 A16）+ 档案驱动启动。
 /// 平台档案见同目录 PlatformProfile.json；配置/日志走统一约定路径。
 /// </summary>
-[ServiceModule("temporalcli", ModuleCategory.ServiceGovernance, DisplayName = "Temporal CLI", Order = 51)]
+[ServiceModule("temporalcli", ModuleCategory.ServiceGovernance, DisplayName = "Temporal CLI", Order = 51, IsService = false)]
 public sealed class TemporalCliModule : InstallableModuleBase
 {
     /// <summary>构造 Temporal CLI 模块。</summary>

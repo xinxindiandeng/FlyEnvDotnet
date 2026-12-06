@@ -87,8 +87,17 @@ public static partial class Program
         IServiceStartPreparer[] preparers =
         [
             new NginxStartPreparer(vhostRoot, logger),
+            new ApacheStartPreparer(logger),
             new PhpStartPreparer(logger),
             new MysqlStartPreparer(executor, logger),
+            new MariadbStartPreparer(executor, logger),
+            new MongodbStartPreparer(logger),
+            new EnsureDirectoryStartPreparer("rustfs", logger, "data"),
+            new ElasticsearchStartPreparer(logger),
+            new TemporalStartPreparer(logger),
+            new PostgresStartPreparer(executor, logger),
+            new CaddyfileStartPreparer("caddy", logger),
+            new CaddyfileStartPreparer("frankenphp", logger),
         ];
         var lifecycle = new LifecycleCoordinator(
             keyedLock, events, executor, composition.Store, profiles, envContributions, runtimeStore, composition.Platform, logger,

@@ -10,18 +10,21 @@
       "package": { "app": "numa" },
       "binLayout": ["{root}/numa.exe"],
       "startTemplate": "run",
+      "skipSmokeStart": true,
       "stopMode": "graceful"
     },
     "linux": {
       "package": { "app": "numa", "libcVariants": ["glibc", "musl"] },
       "binLayout": ["{root}/numa"],
       "startTemplate": "run",
+      "skipSmokeStart": true,
       "stopMode": "graceful"
     },
     "macos": {
       "package": { "app": "numa" },
       "binLayout": ["{root}/numa"],
       "startTemplate": "run",
+      "skipSmokeStart": true,
       "stopMode": "graceful"
     }
   }

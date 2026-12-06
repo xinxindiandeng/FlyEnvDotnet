@@ -157,6 +157,21 @@ public class EnvironmentZeroPollutionContractTests
     {
         var extractDir = Path.Combine(root, "modules", "nginx", version);
         Directory.CreateDirectory(extractDir);
+
+        // 造出档案 binLayout 指向的可执行文件。
+        // 启动前会校验它真实存在（见 LifecycleCoordinator 3-pre）——真实的 Installed 条目
+        // 一定是解压出了二进制的，只建空目录的夹具不忠实。
+        // ⚠ 这条只在 CI 上才会暴露：本地沙箱禁止 reg.exe，本用例在 Snapshot() 阶段就中止了，
+        // 根本走不到启动这一步。
+        var binPath = OperatingSystem.IsWindows()
+            ? Path.Combine(extractDir, "nginx.exe")
+            : Path.Combine(extractDir, "sbin", "nginx");
+        Directory.CreateDirectory(Path.GetDirectoryName(binPath)!);
+        File.WriteAllText(binPath, string.Empty);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(binPath,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
         var identity = PackageManager.BuildIdentity(
             new ModuleFlag("nginx"), version, composition.Platform);
         return composition.Store.RegisterAsync(new PackageIndexEntry

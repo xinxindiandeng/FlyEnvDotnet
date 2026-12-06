@@ -8,7 +8,7 @@
   "platforms": {
     "win": {
       "package": { "app": "ruby" },
-      "binLayout": ["{root}/bin/ruby.exe"],
+      "binLayout": ["{root}/bin/ruby.exe", "{root}/*/bin/ruby.exe"],
       "startTemplate": "run",
       "stopMode": "graceful"
     },

@@ -1,11 +1,15 @@
 using System.IO;
+using System.IO.Enumeration;
 
 namespace FlyEnv.Application.Lifecycle;
 
 /// <summary>
 /// binLayout 路径渲染助手（开发文档 M 层）。
-/// binLayout[0] 的 {root} 占位符替换为安装根；生命周期与站点网关共用。
-/// ponytail: 多 bin 服务按 startTemplate 选择留后续（当前全部服务单 bin 入口）。
+/// binLayout 是**候选列表**：按顺序取第一个真实存在的入口。
+/// 为什么是列表而不是单值：同一个发布物在不同打包者手里布局不同（Apache Windows 是
+/// <c>Apache24/bin/httpd.exe</c>，Linux 是 <c>bin/httpd</c>；PHP FPM 有的包是
+/// <c>sbin/php-fpm</c>，有的直接在根）。写成单值意味着每遇到一种布局就要改一次档案，
+/// 而商店全量遍历一次就能撞见好几种。
 /// </summary>
 /// <remarks>
 /// 公开（而非 internal）的理由：宿主层要「在启动之前」回答"这个模块的可执行文件在哪"——
@@ -17,7 +21,8 @@ namespace FlyEnv.Application.Lifecycle;
 public static class ServiceBinPath
 {
     /// <summary>
-    /// 渲染可执行入口全路径；binLayout 空返回 null。
+    /// 渲染 binLayout 的第一条（不检查存在性）；空列表返回 null。
+    /// 仅用于"期望路径"的错误文案；启动/特权判定请用 <see cref="RenderExisting"/>。
     /// </summary>
     /// <remarks>
     /// 渲染后统一分隔符：档案里写的是 <c>{root}/php-cgi.exe</c>（正斜杠，跨平台书写友好），
@@ -27,13 +32,98 @@ public static class ServiceBinPath
     /// 只做「/ → 本机分隔符」单向转换：Unix 上文件名里的反斜杠是合法字符，不能反向替换。
     /// </remarks>
     public static string? Render(string installRoot, IReadOnlyList<string> binLayout)
+        => binLayout.Count == 0 ? null : RenderSingle(installRoot, binLayout[0]);
+
+    /// <summary>渲染单条布局（支持 {root} 与通配符 * / ?；通配符原样保留）。</summary>
+    public static string? RenderSingle(string installRoot, string? layout)
     {
-        if (binLayout.Count == 0)
+        if (string.IsNullOrWhiteSpace(layout))
             return null;
-        var rendered = binLayout[0].Replace("{root}", installRoot, StringComparison.OrdinalIgnoreCase);
+        var rendered = layout.Replace("{root}", installRoot, StringComparison.OrdinalIgnoreCase);
         return Path.DirectorySeparatorChar == '/'
             ? rendered
             : rendered.Replace('/', Path.DirectorySeparatorChar);
+    }
+
+    /// <summary>
+    /// 按 binLayout 顺序找到第一个**真实存在**的可执行文件；都找不到返回 null。
+    /// 条目可含通配符（如 <c>{root}/mkcert*.exe</c>、<c>{root}/*/bin/ruby.exe</c>），
+    /// 用于发布物文件名带版本/平台后缀、无法在档案里写死的情况。
+    /// </summary>
+    public static string? RenderExisting(string installRoot, IReadOnlyList<string> binLayout)
+    {
+        foreach (var layout in binLayout)
+        {
+            var rendered = RenderSingle(installRoot, layout);
+            if (string.IsNullOrWhiteSpace(rendered))
+                continue;
+
+            if (rendered.IndexOf('*') < 0 && rendered.IndexOf('?') < 0)
+            {
+                if (File.Exists(rendered))
+                    return rendered;
+                continue;
+            }
+
+            var match = FindWildcard(installRoot, layout!);
+            if (match is not null)
+                return match;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// 把 binLayout 渲染成一句"期望路径"（多条用 <c> | </c> 分隔），用于可执行文件缺失的报错。
+    /// </summary>
+    public static string DescribeExpected(string installRoot, IReadOnlyList<string> binLayout)
+    {
+        if (binLayout.Count == 0)
+            return "(档案未声明 binLayout)";
+        var parts = new string[binLayout.Count];
+        for (var i = 0; i < binLayout.Count; i++)
+            parts[i] = RenderSingle(installRoot, binLayout[i]) ?? binLayout[i];
+        return string.Join(" | ", parts);
+    }
+
+    // 通配符匹配：枚举安装根下所有文件，用 FileSystemName 的 simple expression 规则比较相对路径。
+    // * 可以跨目录分隔符（这是 .NET 的实现语义），因此 "*/bin/ruby.exe" 能命中
+    // "ruby-3.4.7-x64/bin/ruby.exe"，不需要为每一层目录写一个 *。
+    private static string? FindWildcard(string installRoot, string layout)
+    {
+        if (!Directory.Exists(installRoot))
+            return null;
+
+        var pattern = RenderSingle(installRoot, layout) ?? layout;
+        pattern = pattern.Replace('\\', '/');
+        var root = Path.GetFullPath(installRoot).Replace('\\', '/').TrimEnd('/');
+        if (pattern.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            pattern = pattern[root.Length..].TrimStart('/');
+        else
+            return null;
+
+        var matches = new List<string>();
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(installRoot, "*", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(installRoot, file).Replace('\\', '/');
+                if (FileSystemName.MatchesSimpleExpression(pattern, rel, ignoreCase: true))
+                    matches.Add(file);
+            }
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        if (matches.Count == 0)
+            return null;
+        matches.Sort(StringComparer.OrdinalIgnoreCase);
+        return matches[0];
     }
 
     /// <summary>

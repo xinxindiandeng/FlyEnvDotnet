@@ -9,7 +9,7 @@ namespace FlyEnv.Modules.GoLang;
 /// Go 语言运行时官方模块（P2 M2 / 第二批 1b 常用）。
 /// 配置/日志定位：统一约定——主配置 go.env，日志 go.log（不依赖平台/版本）。
 /// </summary>
-[ServiceModule("golang", ModuleCategory.Language, DisplayName = "Go", Order = 19)]
+[ServiceModule("golang", ModuleCategory.Language, DisplayName = "Go", Order = 19, IsService = false)]
 public sealed class GoLangModule : InstallableModuleBase
 {
     /// <summary>构造 Go 模块。</summary>

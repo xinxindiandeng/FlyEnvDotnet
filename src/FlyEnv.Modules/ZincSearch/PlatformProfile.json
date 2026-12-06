@@ -8,21 +8,21 @@
   "platforms": {
     "win": {
       "package": { "app": "zincsearch" },
-      "binLayout": ["{root}/zinc.exe"],
+      "binLayout": ["{root}/zincsearch.exe", "{root}/zinc.exe"],
       "startTemplate": "run",
       "ports": [4080],
       "stopMode": "graceful"
     },
     "linux": {
       "package": { "app": "zincsearch", "libcVariants": ["glibc", "musl"] },
-      "binLayout": ["{root}/zinc"],
+      "binLayout": ["{root}/zincsearch", "{root}/zinc"],
       "startTemplate": "run",
       "ports": [4080],
       "stopMode": "graceful"
     },
     "macos": {
       "package": { "app": "zincsearch" },
-      "binLayout": ["{root}/zinc"],
+      "binLayout": ["{root}/zincsearch", "{root}/zinc"],
       "startTemplate": "run",
       "ports": [4080],
       "stopMode": "graceful"

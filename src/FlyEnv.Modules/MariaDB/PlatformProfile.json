@@ -9,6 +9,7 @@
     "win": {
       "package": { "app": "mariadb" },
       "binLayout": ["{root}/bin/mariadbd.exe"],
+      "startArguments": ["--defaults-file={root}/my.cnf", "--console"],
       "startTemplate": "run",
       "ports": [3306],
       "stopMode": "graceful"
@@ -16,6 +17,7 @@
     "linux": {
       "package": { "app": "mariadb", "libcVariants": ["glibc", "musl"] },
       "binLayout": ["{root}/bin/mariadbd"],
+      "startArguments": ["--defaults-file={root}/my.cnf"],
       "startTemplate": "run",
       "ports": [3306],
       "stopMode": "graceful"
@@ -23,6 +25,7 @@
     "macos": {
       "package": { "app": "mariadb" },
       "binLayout": ["{root}/bin/mariadbd"],
+      "startArguments": ["--defaults-file={root}/my.cnf"],
       "startTemplate": "run",
       "ports": [3306],
       "stopMode": "graceful"

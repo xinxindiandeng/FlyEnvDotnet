@@ -11,7 +11,7 @@ namespace FlyEnv.Modules.Bun;
 /// 安装委托 A16（IPackageInstaller → PackageManager）。平台档案见同目录 PlatformProfile.json。
 /// 配置/日志定位：统一约定——主配置 bunfig.toml，日志 logs/bun.log（不依赖平台/版本）。
 /// </summary>
-[ServiceModule("bun", ModuleCategory.Language, DisplayName = "Bun", Order = 19)]
+[ServiceModule("bun", ModuleCategory.Language, DisplayName = "Bun", Order = 19, IsService = false)]
 public sealed class BunModule : InstallableModuleBase
 {
     /// <summary>构造 Bun 模块。</summary>

@@ -42,12 +42,13 @@ public class SafeArchiveExtractorTests
         }
     }
 
-    [Fact(DisplayName = "魔数识别：zip / tar.gz / tar.xz / 未知 各自归类")]
+    [Fact(DisplayName = "魔数识别：zip / tar.gz / tar.xz / 7z / 未知 各自归类")]
     public void DetectFormat_ByMagic()
     {
         var zip = TempFile(".zip");
         var gz = TempFile(".bin");
         var xz = TempFile(".xz");
+        var sevenZip = TempFile(".dat");
         var other = TempFile(".dat");
         try
         {
@@ -56,17 +57,19 @@ public class SafeArchiveExtractorTests
 
             WriteTarGz(gz, ("a.txt", "a", null));
             File.WriteAllBytes(xz, [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00, 0x01, 0x02]);
+            File.WriteAllBytes(sevenZip, [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0x00, 0x04]);
             File.WriteAllBytes(other, "not-an-archive"u8.ToArray());
 
             SafeArchiveExtractor.DetectFormat(zip).Should().Be(ArchiveFormat.Zip);
             // 扩展名是 .bin 也照样按内容识别——发布地址常常没有扩展名。
             SafeArchiveExtractor.DetectFormat(gz).Should().Be(ArchiveFormat.TarGzip);
-            SafeArchiveExtractor.DetectFormat(xz).Should().Be(ArchiveFormat.Xz);
+            SafeArchiveExtractor.DetectFormat(xz).Should().Be(ArchiveFormat.TarXz);
+            SafeArchiveExtractor.DetectFormat(sevenZip).Should().Be(ArchiveFormat.SevenZip);
             SafeArchiveExtractor.DetectFormat(other).Should().Be(ArchiveFormat.Unknown);
         }
         finally
         {
-            foreach (var p in new[] { zip, gz, xz, other })
+            foreach (var p in new[] { zip, gz, xz, sevenZip, other })
                 File.Delete(p);
         }
     }
@@ -200,22 +203,93 @@ public class SafeArchiveExtractorTests
         }
     }
 
-    [Fact(DisplayName = "tar.xz：明确报不支持 xz，而不是落到 zip 解析器的乱码错误")]
-    public void Xz_ReportsUnsupportedExplicitly()
+    [Fact(DisplayName = "tar.xz：能真正解出内容并按同规则拍平单一包裹目录")]
+    public void TarXz_ExtractsAndFlattens()
     {
+        // 220 字节的真实 tar.xz（wrap-1.2.3/a.txt）；用真包而不是伪造魔数，
+        // 否则 XZStream 与 TarReader 的衔接错误会漏掉。
+        const string fixture =
+            "/Td6WFoAAATm1rRGBMCcAYBQIQEWAAAAAAAAAPfhHbvgJ/8AlF0AO5yIRrl6WmTyRqcvLBP1Ag/Jk7K2tMkw2csz28kg/uIW0se9NFwbT7lwMX9aJZKqK7igpyUzDmcFtVNEIq+fOlSLyUs/70gnUchVLYaaCKmkzNlG3VQfiYa8FehlkFlWPjk2LhGoWchRM8NLy0MMGPwj8OeRw/1WV/+bUo2XW5Vng6B3MshZWH5XR1F+hqZiTXGcAACPk4uC9e5reQABuAGAUAAA/vRJibHEZ/sCAAAAAARZWg==";
         var xz = TempFile(".tar.xz");
         var dest = TempDir();
         try
         {
-            File.WriteAllBytes(xz, [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00, 0x01]);
+            File.WriteAllBytes(xz, Convert.FromBase64String(fixture));
 
-            var act = () => Extractor.Extract(xz, dest, CancellationToken.None);
+            Extractor.Extract(xz, dest, CancellationToken.None);
 
-            act.Should().Throw<InvalidOperationException>().WithMessage("*tar.xz*");
+            File.ReadAllText(Path.Combine(dest, "a.txt")).Should().Be("hello");
+            Directory.Exists(Path.Combine(dest, "wrap-1.2.3")).Should().BeFalse();
         }
         finally
         {
             File.Delete(xz);
+            if (Directory.Exists(dest)) Directory.Delete(dest, recursive: true);
+        }
+    }
+
+    [Fact(DisplayName = "7z：能真正解出内容并按同规则拍平单一版本包裹目录")]
+    public void SevenZip_ExtractsAndFlattens()
+    {
+        // 236 字节的真实 7z（tool-1.0.0/a.txt + tool-1.0.0/nested/b.txt，libarchive 生成）。
+        // 用真包而不是伪造魔数：7z 的头部/编码器组合很多，伪造字节走不到解码路径。
+        const string fixture =
+            "N3q8ryccAAMYBo6mqgAAAAAAAAAiAAAAAAAAADk84FIANBlJ7o4ci+UuNGf0mCu4n//9A7AAAACBMweuD89dLwwHyEOAg4Fb/6x2z3g/Dmy7/bUF3+ufHxh9P4htkv2dSgNCspM6TKUkMV5X3gvfqDJckgW4rTAnEN8Va/Au7J07cTaQXL6DUFo5JHhVUDH3Oxjm7GpBeCpllIsHTdyTpmEL0R5VtsP5EjCxu2vP7U7Vm5qiU1bFYS0AGbM0tE9uWP63Z///jeKAABcGFgEJgJQABwsBAAEjAwEBBV0AAIAADIFCCgEj5egGAAA=";
+        var sevenZip = TempFile(".7z");
+        var dest = TempDir();
+        try
+        {
+            File.WriteAllBytes(sevenZip, Convert.FromBase64String(fixture));
+
+            Extractor.Extract(sevenZip, dest, CancellationToken.None);
+
+            File.ReadAllText(Path.Combine(dest, "a.txt")).Should().Be("hello");
+            File.ReadAllText(Path.Combine(dest, "nested", "b.txt")).Should().Be("world!!");
+            Directory.Exists(Path.Combine(dest, "tool-1.0.0")).Should().BeFalse();
+        }
+        finally
+        {
+            File.Delete(sevenZip);
+            if (Directory.Exists(dest)) Directory.Delete(dest, recursive: true);
+        }
+    }
+
+    [Fact(DisplayName = "单文件可执行：未知格式但带 ELF/PE/脚本头时按原样落盘（mkcert/composer/frankenphp）")]
+    public void RawExecutable_CopiedUnderGivenName()
+    {
+        var raw = TempFile(".bin");
+        var dest = TempDir();
+        try
+        {
+            File.WriteAllBytes(raw, [0x7F, (byte)'E', (byte)'L', (byte)'F', 0x02, 0x01, 0x01, 0x00, 0x00, 0x00]);
+
+            Extractor.Extract(raw, dest, CancellationToken.None, "mytool");
+
+            File.ReadAllBytes(Path.Combine(dest, "mytool")).Should().Equal(File.ReadAllBytes(raw));
+        }
+        finally
+        {
+            File.Delete(raw);
+            if (Directory.Exists(dest)) Directory.Delete(dest, recursive: true);
+        }
+    }
+
+    [Fact(DisplayName = "单文件可执行：不像可执行文件的字节流仍必须报未知格式（不把 HTML 错误页当二进制）")]
+    public void RawNonExecutable_StillUnknown()
+    {
+        var raw = TempFile(".bin");
+        var dest = TempDir();
+        try
+        {
+            File.WriteAllText(raw, "<html><body>rate limited</body></html>");
+
+            var act = () => Extractor.Extract(raw, dest, CancellationToken.None, "rainbow");
+
+            act.Should().Throw<InvalidOperationException>().WithMessage("*无法识别*");
+        }
+        finally
+        {
+            File.Delete(raw);
             if (Directory.Exists(dest)) Directory.Delete(dest, recursive: true);
         }
     }

@@ -60,6 +60,31 @@ public sealed record PlatformSection
     public string StartTemplate { get; init; } = string.Empty;
 
     /// <summary>
+    /// 实际启动的可执行文件（可空；null=用 binLayout 解析结果）。
+    ///
+    /// 存在理由：PostgreSQL 的 binLayout 是 <c>pg_ctl</c>（版本探测/停止都用它），
+    /// 但 <c>pg_ctl start</c> 是 daemon 化启动——父进程拉起 postgres 后立刻退出，
+    /// 生命周期会判成"启动即退"。真正该常驻的是同目录的 <c>postgres</c>。
+    /// 只有"锚点可执行文件"和"常驻进程"不是同一个时，这里才需要覆盖。
+    /// </summary>
+    public string? StartCommand { get; init; }
+
+    /// <summary>
+    /// 是否跳过商店全量遍历的"启动冒烟"（默认 false=参与）。
+    ///
+    /// 少数服务无法在无人值守环境启动：RoadRunner 需要用户项目的 .rr.yaml，
+    /// Tomcat/RabbitMQ 依赖宿主机 Java/Erlang，Numa 需要用户配置。
+    /// 把它们的启动写成假参数只会制造假失败；遍历应明确记为"仅验证安装"。
+    /// </summary>
+    /// <remarks>
+    /// 用"跳过"而不是"参与"命名：源生成的 JSON 反序列化对缺失的 bool 属性
+    /// 不保留属性初始化器（实测为 false），若属性叫 SmokeStart 并默认 true，
+    /// 所有未写该字段的档案都会被误判成"跳过启动"。SkipSmokeStart 的零值与
+    /// 期望语义一致，缺字段即参与。
+    /// </remarks>
+    public bool SkipSmokeStart { get; init; }
+
+    /// <summary>
     /// 启动参数（可空；与 BinLayout[0] 配套）。支持 {root} 占位符渲染为安装根。
     ///
     /// 存在理由（2026-12-03 对齐上游 FlyEnv 时确认）：不少服务「光有可执行文件跑不起来」——
@@ -72,6 +97,16 @@ public sealed record PlatformSection
 
     /// <summary>停止模式（如 "graceful"/"kill"）。</summary>
     public string StopMode { get; init; } = string.Empty;
+
+    /// <summary>
+    /// 启动就绪的额外宽限秒数（可空/0=只等遍历的观察窗口）。
+    ///
+    /// 少数服务冷启动天然慢：Elasticsearch 是 JVM + 依赖注入，本机实测约 40 秒才 bind 9200，
+    /// 遍历默认 6 秒观察窗会把「慢」判成「缺陷」（实测失败过一轮）。这是**数据**，
+    /// 所以放档案：遍历据此把端口探活轮询的上界放宽到 max(观察窗口, 本值)，
+    /// 先就绪就先通过，不会把每个服务都拖满整个宽限期。
+    /// </summary>
+    public int? StartupGraceSeconds { get; init; }
 
     /// <summary>
     /// 精确停止命令（可空；P3 M1 第二步）。

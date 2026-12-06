@@ -12,7 +12,7 @@ namespace FlyEnv.Modules.Podman;
 /// 配置/日志定位：统一约定——主配置 podman.conf，日志 podman.log（不依赖平台/版本）。
 /// 独特能力（容器列表/镜像）属后续扩展位，本阶段不产生空桩逻辑。
 /// </summary>
-[ServiceModule("podman", ModuleCategory.ContainerRuntime, Order = 19)]
+[ServiceModule("podman", ModuleCategory.ContainerRuntime, Order = 19, IsService = false)]
 public sealed class PodmanModule : InstallableModuleBase
 {
     /// <summary>构造 Podman 模块。</summary>

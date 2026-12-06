@@ -12,7 +12,7 @@ namespace FlyEnv.Modules.Docker;
 /// 配置/日志定位：统一约定——主配置 daemon.json，日志 docker.log（不依赖平台/版本）。
 /// 独特能力（容器列表/镜像）属后续扩展位，本阶段不产生空桩逻辑。
 /// </summary>
-[ServiceModule("docker", ModuleCategory.ContainerRuntime, Order = 19)]
+[ServiceModule("docker", ModuleCategory.ContainerRuntime, Order = 19, IsService = false)]
 public sealed class DockerModule : InstallableModuleBase
 {
     /// <summary>构造 Docker 模块。</summary>

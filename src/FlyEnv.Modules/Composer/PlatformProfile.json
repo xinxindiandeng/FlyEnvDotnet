@@ -14,13 +14,13 @@
     },
     "linux": {
       "package": { "app": "composer", "libcVariants": ["glibc", "musl"] },
-      "binLayout": ["{root}/composer"],
+      "binLayout": ["{root}/composer", "{root}/composer.phar"],
       "startTemplate": "run",
       "stopMode": "graceful"
     },
     "macos": {
       "package": { "app": "composer" },
-      "binLayout": ["{root}/composer"],
+      "binLayout": ["{root}/composer", "{root}/composer.phar"],
       "startTemplate": "run",
       "stopMode": "graceful"
     }

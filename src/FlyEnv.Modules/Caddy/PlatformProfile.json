@@ -10,6 +10,7 @@
       "package": { "app": "caddy" },
       "binLayout": ["{root}/caddy.exe"],
       "startTemplate": "run",
+      "startArguments": ["run", "--config", "{root}/Caddyfile", "--adapter", "caddyfile"],
       "ports": [80, 443],
       "stopMode": "graceful"
     },
@@ -17,6 +18,7 @@
       "package": { "app": "caddy", "libcVariants": ["glibc", "musl"] },
       "binLayout": ["{root}/caddy"],
       "startTemplate": "run",
+      "startArguments": ["run", "--config", "{root}/Caddyfile", "--adapter", "caddyfile"],
       "ports": [80, 443],
       "privileges": "net.bind.privileged",
       "stopMode": "graceful"
@@ -25,6 +27,7 @@
       "package": { "app": "caddy" },
       "binLayout": ["{root}/caddy"],
       "startTemplate": "run",
+      "startArguments": ["run", "--config", "{root}/Caddyfile", "--adapter", "caddyfile"],
       "ports": [80, 443],
       "privileges": "net.bind.privileged",
       "stopMode": "graceful"

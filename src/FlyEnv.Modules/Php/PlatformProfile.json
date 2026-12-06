@@ -16,14 +16,18 @@
     },
     "linux": {
       "package": { "app": "php", "libcVariants": ["glibc", "musl"] },
-      "binLayout": ["{root}/sbin/php-fpm"],
+      "binLayout": ["{root}/sbin/php-fpm", "{root}/php-fpm"],
       "startTemplate": "run",
+      "startArguments": ["--fpm-config", "{root}/etc/php-fpm.conf", "--nodaemonize"],
+      "ports": [9000],
       "stopMode": "graceful"
     },
     "macos": {
       "package": { "app": "php" },
-      "binLayout": ["{root}/sbin/php-fpm"],
+      "binLayout": ["{root}/sbin/php-fpm", "{root}/php-fpm"],
       "startTemplate": "run",
+      "startArguments": ["--fpm-config", "{root}/etc/php-fpm.conf", "--nodaemonize"],
+      "ports": [9000],
       "stopMode": "graceful"
     }
   }

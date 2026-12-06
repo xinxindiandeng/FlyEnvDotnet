@@ -11,7 +11,7 @@ namespace FlyEnv.Modules.Flutter;
 /// 安装委托 A16（IPackageInstaller → PackageManager）。平台档案见同目录 PlatformProfile.json。
 /// 配置/日志定位：统一约定——主配置 etc/flutter.env，日志 var/log/flutter.log（不依赖平台/版本）。
 /// </summary>
-[ServiceModule("flutter", ModuleCategory.Language, DisplayName = "Flutter", Order = 20)]
+[ServiceModule("flutter", ModuleCategory.Language, DisplayName = "Flutter", Order = 20, IsService = false)]
 public sealed class FlutterModule : InstallableModuleBase
 {
     /// <summary>构造 Flutter 模块。</summary>

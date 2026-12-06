@@ -10,7 +10,7 @@ namespace FlyEnv.Modules.Codex;
 /// 安装即可用，无服务进程。继承 InstallableModuleBase，安装委托 A16（IPackageInstaller → PackageManager）。
 /// 平台档案见同目录 PlatformProfile.json；配置/日志走统一约定路径。
 /// </summary>
-[ServiceModule("codex", ModuleCategory.AiCoding, DisplayName = "Codex", Order = 104)]
+[ServiceModule("codex", ModuleCategory.AiCoding, DisplayName = "Codex", Order = 104, IsService = false)]
 public sealed class CodexModule : InstallableModuleBase
 {
     /// <summary>构造 Codex 模块。</summary>

@@ -315,7 +315,13 @@ public sealed class DownloadServiceTests : IDisposable
         {
             if (req.RequestUri!.Host == "mirror")
                 throw new HttpRequestException("网络中断"); // 主镜像中断
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(data[prefix..]) }; // 备镜像续传
+            // 备镜像尊重 Range：回 206 + 剩余段（这才是"续传"的真实形态）。
+            var resp = new HttpResponseMessage(HttpStatusCode.PartialContent)
+            {
+                Content = new ByteArrayContent(data[prefix..]),
+            };
+            resp.Content.Headers.ContentRange = new ContentRangeHeaderValue(prefix, data.Length - 1, data.Length);
+            return resp;
         });
         var service = Service(handler, new StubVerifier { Result = true });
 
@@ -324,5 +330,108 @@ public sealed class DownloadServiceTests : IDisposable
 
         result.Succeeded.Should().BeTrue();
         File.ReadAllBytes(FinalPath).Should().Equal(data); // 主镜像残留 .part + 备镜像续传 = 全量
+    }
+
+    // 服务器忽略 Range 回 200：必须从头重写。旧实现会把全量追加到残骸后面 → 哈希必错。
+    [Fact]
+    public async Task ServerIgnoresRange_Returns200_Should_RestartFromZero()
+    {
+        var data = AllData();
+        File.WriteAllBytes(TempPath, new byte[256]); // 旧残骸（不是 data 的前缀）
+        var handler = Handler(200, data, null);
+        var service = Service(handler, new StubVerifier { Result = true });
+
+        var result = await service.DownloadAsync(Request(PrimaryUrl), null, CancellationToken.None);
+
+        result.Succeeded.Should().BeTrue();
+        File.ReadAllBytes(FinalPath).Should().Equal(data); // 残骸被截掉，不是「残骸 + 全量」
+    }
+
+    // ---------------- 停滞 / 总时限 ----------------
+
+    private static DownloadService ServiceWithTimeouts(
+        HttpMessageHandler handler, IDownloadVerifier verifier, TimeSpan perPackage, TimeSpan stall)
+        => new(new HttpClient(handler), verifier, perPackage, stall);
+
+    private static HttpMessageHandler StreamHandler(TimeSpan chunkDelay)
+        => new AsyncStubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new SlowStream(chunkDelay)),
+        }));
+
+    // 回归：GitHub 把 1.66GB 的 ollama 传到 192MB 后不再发包，读循环只挂调用方 ct，
+    // 遍历挂了 17 分钟。停滞计时必须在"两条 Read 之间"兜住它，且按失败返回让遍历继续。
+    [Fact]
+    public async Task StalledStream_Should_FailWithStalledMessage_NotHang()
+    {
+        var service = ServiceWithTimeouts(
+            StreamHandler(TimeSpan.FromSeconds(10)), new StubVerifier(),
+            perPackage: TimeSpan.FromMinutes(10), stall: TimeSpan.FromSeconds(1));
+
+        var result = await service.DownloadAsync(Request(PrimaryUrl), null, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(20)); // 兜底：真挂住也会红，而不是卡死整条用例集
+
+        result.Succeeded.Should().BeFalse();
+        result.Error.Should().Be(string.Format(PackageFileConventions.DownloadStalled, 1));
+        File.Exists(TempPath).Should().BeTrue();  // .part 保留：下次从断点续传，不白扔已下载的字节
+        File.Exists(FinalPath).Should().BeFalse();
+    }
+
+    // 慢但不停：停滞计时被每块重置，只有总时限能收口这条流。
+    [Fact]
+    public async Task SlowTrickle_Should_StopAtTotalDeadline()
+    {
+        var service = ServiceWithTimeouts(
+            StreamHandler(TimeSpan.FromMilliseconds(100)), new StubVerifier(),
+            perPackage: TimeSpan.FromSeconds(1), stall: TimeSpan.FromSeconds(30));
+
+        var result = await service.DownloadAsync(Request(PrimaryUrl), null, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(20));
+
+        result.Succeeded.Should().BeFalse();
+        result.Error!.Should().Contain("下载超时");
+        File.Exists(TempPath).Should().BeTrue(); // 同上：保留续传种子
+    }
+
+    // 调用方取消必须继续向上抛：两个新 catch 若把 OperationCanceledException 一律转成
+    // "失败"，用户点取消后遍历会继续跑完剩下的包。
+    [Fact]
+    public async Task CallerCancellation_Should_Propagate()
+    {
+        var service = ServiceWithTimeouts(
+            StreamHandler(TimeSpan.FromMinutes(5)), new StubVerifier(),
+            perPackage: TimeSpan.FromMinutes(10), stall: TimeSpan.FromMinutes(10));
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+
+        var act = () => service.DownloadAsync(Request(PrimaryUrl), null, cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        File.Exists(FinalPath).Should().BeFalse();
+    }
+
+    // 永不自然结束的慢速内容流：ReadAsync 按 ct 阻塞，模拟"连接还在但不再发数据"。
+    private sealed class SlowStream(TimeSpan chunkDelay) : Stream
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            await Task.Delay(chunkDelay, ct).ConfigureAwait(false);
+            buffer.Span[0] = 0x2A;
+            return 1;
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
+            => ReadAsync(buffer.AsMemory(offset, count), ct).AsTask();
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

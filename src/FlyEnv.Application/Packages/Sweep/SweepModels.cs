@@ -34,6 +34,12 @@ public enum SweepOutcome
     /// <summary>磁盘余量不足，主动跳过（不是模块的问题）。</summary>
     SkippedNoDisk,
 
+    /// <summary>
+    /// 启动需要外部依赖或用户配置（Java/Erlang、RoadRunner 项目、Numa 配置），
+    /// 遍历只验证安装与解压。不是模块缺陷，但也确实没有验证启动。
+    /// </summary>
+    SkippedManual,
+
     /// <summary>用户取消。</summary>
     Canceled,
 }

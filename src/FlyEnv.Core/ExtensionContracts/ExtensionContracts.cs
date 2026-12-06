@@ -12,6 +12,9 @@ public enum PackageSourceKind
     /// <summary>内置 OneEnv 聚合接口（api.one-env.com/api/version/fetch）。</summary>
     OneEnvApi,
 
+    /// <summary>厂商官方发布页/索引（如 nodejs.org/dist），绕过聚合接口直连。</summary>
+    VendorApi,
+
     /// <summary>自定义 API 模板（POST 查询）。</summary>
     ApiTemplate,
 

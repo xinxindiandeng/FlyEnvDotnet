@@ -10,7 +10,7 @@ namespace FlyEnv.Modules.OpenCode;
 /// 安装即可用，无服务进程。继承 InstallableModuleBase，安装委托 A16（IPackageInstaller → PackageManager）。
 /// 平台档案见同目录 PlatformProfile.json；配置/日志走统一约定路径。
 /// </summary>
-[ServiceModule("opencode", ModuleCategory.AiCoding, DisplayName = "OpenCode", Order = 105)]
+[ServiceModule("opencode", ModuleCategory.AiCoding, DisplayName = "OpenCode", Order = 105, IsService = false)]
 public sealed class OpenCodeModule : InstallableModuleBase
 {
     /// <summary>构造 OpenCode 模块。</summary>

@@ -170,7 +170,9 @@ internal static class PrivilegeCommands
         {
             if (entry.State != PackageState.Installed)
                 continue;
-            var rendered = ServiceBinPath.Render(entry.ExtractDir, section.BinLayout);
+            var rendered = string.IsNullOrWhiteSpace(section.StartCommand)
+                ? ServiceBinPath.RenderExisting(entry.ExtractDir, section.BinLayout)
+                : ServiceBinPath.RenderSingle(entry.ExtractDir, section.StartCommand);
             if (!string.IsNullOrWhiteSpace(rendered) && File.Exists(rendered))
                 return rendered;
         }

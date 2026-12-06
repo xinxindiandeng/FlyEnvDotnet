@@ -11,7 +11,7 @@ namespace FlyEnv.Modules.Gradle;
 /// 安装委托 A16（IPackageInstaller → PackageManager）。平台档案见同目录 PlatformProfile.json。
 /// 配置/日志定位：统一约定——主配置 etc/gradle.properties，日志 var/log/gradle.log（不依赖平台/版本）。
 /// </summary>
-[ServiceModule("gradle", ModuleCategory.Language, DisplayName = "Gradle", Order = 19)]
+[ServiceModule("gradle", ModuleCategory.Language, DisplayName = "Gradle", Order = 19, IsService = false)]
 public sealed class GradleModule : InstallableModuleBase
 {
     /// <summary>构造 Gradle 模块。</summary>

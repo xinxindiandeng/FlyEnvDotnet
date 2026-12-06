@@ -10,6 +10,7 @@
       "package": { "app": "tomcat" },
       "binLayout": ["{root}/bin/catalina.bat"],
       "startTemplate": "run",
+      "skipSmokeStart": true,
       "ports": [8080],
       "stopMode": "graceful"
     },
@@ -17,6 +18,7 @@
       "package": { "app": "tomcat", "libcVariants": ["glibc", "musl"] },
       "binLayout": ["{root}/bin/catalina.sh"],
       "startTemplate": "run",
+      "skipSmokeStart": true,
       "ports": [8080],
       "stopMode": "graceful"
     },
@@ -24,6 +26,7 @@
       "package": { "app": "tomcat" },
       "binLayout": ["{root}/bin/catalina.sh"],
       "startTemplate": "run",
+      "skipSmokeStart": true,
       "ports": [8080],
       "stopMode": "graceful"
     }

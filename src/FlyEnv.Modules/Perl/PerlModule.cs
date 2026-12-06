@@ -11,7 +11,7 @@ namespace FlyEnv.Modules.Perl;
 /// 安装委托 A16（IPackageInstaller → PackageManager）。平台档案见同目录 PlatformProfile.json。
 /// 配置/日志定位：统一约定——主配置 etc/perl.env，日志 var/log/perl.log（不依赖平台/版本）。
 /// </summary>
-[ServiceModule("perl", ModuleCategory.Language, DisplayName = "Perl", Order = 19)]
+[ServiceModule("perl", ModuleCategory.Language, DisplayName = "Perl", Order = 19, IsService = false)]
 public sealed class PerlModule : InstallableModuleBase
 {
     /// <summary>构造 Perl 模块。</summary>

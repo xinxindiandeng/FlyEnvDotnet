@@ -5,8 +5,10 @@
     选型原则（P12 复用优先）：仅引入开发文档已定选型且通过 AOT 评估的依赖。
     本阶段引入：Serilog(日志)、Avalonia(UI)、CommunityToolkit.Mvvm(MVVM)、
                 Microsoft.CodeAnalysis.CSharp(源生成器)、xunit 栈(测试)。
-    未引入：MessagePack(用 System.Text.Json 源生成替代)、SharpCompress(留待 P1)、
+    未引入：MessagePack(用 System.Text.Json 源生成替代)、
             Velopack(P5)、ModelContextProtocol(P6)。
+    SharpCompress：商店全量遍历暴露了 Linux 发布物大量使用 tar.xz，另有 Ruby(Windows) 用 7z；
+            解压是纯托管实现（MIT，net10.0 目标），且已有源生成/AOT 评估，故引入。
   -->
   <ItemGroup>
     <!-- 日志（开发文档 A9 已定：Serilog 已引入；File sink 用于 desktop 落盘 app.log，P8 诊断） -->
@@ -26,6 +28,9 @@
 
     <!-- 源生成器（X7）与 Analyzer：必须 netstandard2.0 + Roslyn 4.8 -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+
+    <!-- 解压：xz(tar.xz) 与 7z 的纯托管解码器；zip/tar.gz 仍走 BCL 实现。 -->
+    <PackageVersion Include="SharpCompress" Version="1.0.0" />
 
     <!-- 测试（契约测试 / 单元测试） -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

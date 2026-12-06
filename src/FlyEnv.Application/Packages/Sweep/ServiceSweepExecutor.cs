@@ -112,6 +112,21 @@ public sealed class ServiceSweepExecutor : ISweepExecutor, IDisposable
                 };
             }
 
+            // 有些服务在无人值守环境根本起不来（缺 Java/Erlang、缺用户项目配置）。
+            // 档案显式声明 skipSmokeStart=true：只验证安装，报告 SKIP 而不是 FAIL。
+            if (ResolveSection(flag) is { SkipSmokeStart: true } manual)
+            {
+                return new SweepResult
+                {
+                    Flag = target.Flag,
+                    Version = target.Version,
+                    Outcome = SweepOutcome.SkippedManual,
+                    Detail = "启动需要外部依赖或用户配置，遍历仅验证安装与解压",
+                    Bytes = target.Bytes ?? 0,
+                    Ports = manual.Ports ?? Array.Empty<int>(),
+                };
+            }
+
             // 2. 启动
             var start = await _lifecycle
                 .StartAsync(flag, target.Version, OperationSource.User, ct)
@@ -119,21 +134,12 @@ public sealed class ServiceSweepExecutor : ISweepExecutor, IDisposable
             if (!start.Succeeded)
                 return Fail(target, SweepOutcome.StartFailed, start.Error?.Message ?? "启动失败", ports);
 
-            // 3. 探活：跨过观察窗口 + 端口在听
-            if (_options.LivenessSeconds > 0)
-                await Task.Delay(TimeSpan.FromSeconds(_options.LivenessSeconds), ct).ConfigureAwait(false);
-
-            var runtime = _lifecycle.GetRuntimeState(flag);
-            if (runtime is null)
-                return Fail(target, SweepOutcome.ProbeFailed, "启动后进程已退出（观察窗口内）", ports);
-
-            if (ports.Count > 0)
-            {
-                var listening = await AnyPortListeningAsync(ports, ct).ConfigureAwait(false);
-                if (!listening)
-                    return Fail(target, SweepOutcome.ProbeFailed,
-                        $"进程存活（pid={runtime.Pid}）但端口 {string.Join(",", ports)} 均未监听", ports);
-            }
+            // 3. 探活：先跨过观察窗口（进程必须稳定存活），再对声明端口做轮询。
+            //    轮询上界由档案 startupGraceSeconds 放宽：JVM 类服务（elasticsearch 实测约 40s）
+            //    冷启动慢，6 秒窗口会把「慢」误判成「缺陷」。
+            var probeError = await WaitForReadyAsync(flag, ports, ct).ConfigureAwait(false);
+            if (probeError is not null)
+                return Fail(target, SweepOutcome.ProbeFailed, probeError, ports);
 
             // 4. 停止（失败也算遍历失败：停不掉的服务在真实使用里同样不可接受）
             var stop = await _lifecycle.StopAsync(flag, OperationSource.User, ct).ConfigureAwait(false);
@@ -156,14 +162,44 @@ public sealed class ServiceSweepExecutor : ISweepExecutor, IDisposable
         }
     }
 
+    // 探活：观察窗口内进程必须存活；声明了端口则轮询到 max(观察窗, 档案宽限) 为止。
+    // 返回 null=就绪；否则是给报告用的失败原因。
+    private async Task<string?> WaitForReadyAsync(ModuleFlag flag, IReadOnlyList<int> ports, CancellationToken ct)
+    {
+        var grace = ResolveSection(flag)?.StartupGraceSeconds ?? 0;
+        var window = TimeSpan.FromSeconds(Math.Max(_options.LivenessSeconds, grace));
+        var started = System.Diagnostics.Stopwatch.StartNew();
+
+        if (_options.LivenessSeconds > 0)
+            await Task.Delay(TimeSpan.FromSeconds(_options.LivenessSeconds), ct).ConfigureAwait(false);
+
+        while (true)
+        {
+            var runtime = _lifecycle.GetRuntimeState(flag);
+            if (runtime is null)
+                return "启动后进程已退出（观察窗口内）";
+
+            if (ports.Count == 0)
+                return null; // 没有可探的端口：观察窗内存活即可（工具型服务/无网络服务）。
+
+            if (await AnyPortListeningAsync(ports, ct).ConfigureAwait(false))
+                return null;
+
+            if (started.Elapsed >= window)
+                return $"进程存活（pid={runtime.Pid}）但端口 {string.Join(",", ports)} 在 {window.TotalSeconds:0} 秒内均未监听";
+
+            await Task.Delay(TimeSpan.FromMilliseconds(500), ct).ConfigureAwait(false);
+        }
+    }
+
     // 档案声明的端口（未声明/档案缺失 → 空，表示"没有可探的端口"）。
     private IReadOnlyList<int> ResolvePorts(ModuleFlag flag)
+        => ResolveSection(flag)?.Ports ?? Array.Empty<int>();
+
+    private PlatformSection? ResolveSection(ModuleFlag flag)
     {
         var profile = _profiles.TryResolve(flag);
-        if (profile is null)
-            return Array.Empty<int>();
-        var section = _resolver.Resolve(profile, _platform, out _);
-        return section?.Ports ?? Array.Empty<int>();
+        return profile is null ? null : _resolver.Resolve(profile, _platform, out _);
     }
 
     // 端口探活：连得上就算在听。逐端口短超时（500ms），任一成功即通过。
@@ -224,30 +260,31 @@ public sealed class ServiceSweepExecutor : ISweepExecutor, IDisposable
         }
     }
 
-    // 删除目录：刚停下的进程可能还持有文件句柄（Windows 尤其），给 3 次短重试。
+    // 删除目录：刚停下的进程、杀软首扫都可能还持有句柄。Windows 上这两种情况分别表现为
+    // IOException（共享冲突）与 UnauthorizedAccessException（Defender 锁住新装的 exe），
+    // 都必须重试——实测只重试 IOException 时，caddy 的 caddy.exe 被首扫锁住，整个目录留在盘上。
+    // 退避 300ms×n，最多约 8.4s（Defender 首扫大二进制可超过 4s）；仍失败只记警告
+    // （遍历结论不受清理影响，但不能静默堆磁盘）。
     private void DeleteDirectory(string path, string flag)
     {
         if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
             return;
-        for (var attempt = 0; attempt < 3; attempt++)
+
+        const int attempts = 8;
+        for (var attempt = 1; attempt <= attempts; attempt++)
         {
             try
             {
                 Directory.Delete(path, recursive: true);
                 return;
             }
-            catch (IOException) when (attempt < 2)
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < attempts)
             {
-                Thread.Sleep(200);
+                Thread.Sleep(300 * attempt);
             }
-            catch (IOException ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 _logger.Warning("遍历清理：删除解压目录失败 {Flag} {Path}: {Error}", flag, path, ex.Message);
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                _logger.Warning("遍历清理：删除解压目录被拒绝 {Flag} {Path}: {Error}", flag, path, ex.Message);
-                return;
             }
         }
     }

@@ -8,13 +8,13 @@
   "platforms": {
     "win": {
       "package": { "app": "bun" },
-      "binLayout": ["{root}/bun.exe"],
+      "binLayout": ["{root}/bun-windows-x64/bun.exe"],
       "startTemplate": "run",
       "stopMode": "graceful"
     },
     "linux": {
       "package": { "app": "bun", "libcVariants": ["glibc", "musl"] },
-      "binLayout": ["{root}/bun"],
+      "binLayout": ["{root}/bun-linux-x64/bun"],
       "startTemplate": "run",
       "stopMode": "graceful"
     },

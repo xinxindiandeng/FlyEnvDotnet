@@ -8,21 +8,21 @@
   "platforms": {
     "win": {
       "package": { "app": "meilisearch" },
-      "binLayout": ["{root}/meilisearch.exe"],
+      "binLayout": ["{root}/meilisearch.exe", "{root}/meilisearch*.exe"],
       "startTemplate": "run",
       "ports": [7700],
       "stopMode": "graceful"
     },
     "linux": {
       "package": { "app": "meilisearch", "libcVariants": ["glibc", "musl"] },
-      "binLayout": ["{root}/meilisearch"],
+      "binLayout": ["{root}/meilisearch", "{root}/meilisearch-linux-*"],
       "startTemplate": "run",
       "ports": [7700],
       "stopMode": "graceful"
     },
     "macos": {
       "package": { "app": "meilisearch" },
-      "binLayout": ["{root}/meilisearch"],
+      "binLayout": ["{root}/meilisearch", "{root}/meilisearch-macos-*"],
       "startTemplate": "run",
       "ports": [7700],
       "stopMode": "graceful"

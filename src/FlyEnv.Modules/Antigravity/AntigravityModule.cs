@@ -10,7 +10,7 @@ namespace FlyEnv.Modules.Antigravity;
 /// 安装即可用，无服务进程。继承 InstallableModuleBase，安装委托 A16（IPackageInstaller → PackageManager）。
 /// 平台档案见同目录 PlatformProfile.json；配置/日志走统一约定路径。
 /// </summary>
-[ServiceModule("antigravity", ModuleCategory.AiCoding, DisplayName = "Antigravity", Order = 106)]
+[ServiceModule("antigravity", ModuleCategory.AiCoding, DisplayName = "Antigravity", Order = 106, IsService = false)]
 public sealed class AntigravityModule : InstallableModuleBase
 {
     /// <summary>构造 Antigravity 模块。</summary>

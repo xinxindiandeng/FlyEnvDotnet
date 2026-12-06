@@ -1,26 +1,35 @@
 {
   "module": { "app": "temporal", "category": "ServiceGovernance", "displayName": "Temporal" },
   "versionProbe": {
-    "command": "temporal",
+    "command": "temporal-server",
     "arguments": ["--version"],
     "regex": "(\\d+\\.\\d+\\.\\d+)"
   },
   "platforms": {
     "win": {
       "package": { "app": "temporal" },
-      "binLayout": ["{root}/temporal.exe"],
+      "binLayout": ["{root}/temporal-server.exe"],
+      "startArguments": ["--config-file", "{root}/config/temporal-server.yaml", "start"],
+      "startupGraceSeconds": 30,
+      "ports": [7233, 7243],
       "startTemplate": "run",
       "stopMode": "graceful"
     },
     "linux": {
       "package": { "app": "temporal", "libcVariants": ["glibc", "musl"] },
-      "binLayout": ["{root}/temporal"],
+      "binLayout": ["{root}/temporal-server", "{root}/temporal"],
+      "startArguments": ["--config-file", "{root}/config/temporal-server.yaml", "start"],
+      "startupGraceSeconds": 30,
+      "ports": [7233, 7243],
       "startTemplate": "run",
       "stopMode": "graceful"
     },
     "macos": {
       "package": { "app": "temporal" },
-      "binLayout": ["{root}/temporal"],
+      "binLayout": ["{root}/temporal-server", "{root}/temporal"],
+      "startArguments": ["--config-file", "{root}/config/temporal-server.yaml", "start"],
+      "startupGraceSeconds": 30,
+      "ports": [7233, 7243],
       "startTemplate": "run",
       "stopMode": "graceful"
     }

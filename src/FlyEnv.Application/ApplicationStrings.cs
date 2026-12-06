@@ -45,8 +45,10 @@ internal static class ApplicationStrings
         // 可执行文件不存在时把「实际布局」一并给出：只报 Process.Start 的
         // "cannot find the file specified" 无法定位是档案写错还是包内布局不同。
         // {0}=模块标识，{1}=期望路径，{2}=安装目录实际内容。
+        // 刻意单行：多行消息在日志/CI 注解里会被拆开，`grep '^FAIL '` 只能抓到第一行，
+        // 诊断信息等于白写（第一轮就是这样丢的）。
         StringCatalog.Register("app.service.binMissing",
-            "{0} 的可执行文件不存在：{1}\n安装目录实际内容：{2}\n（多为 binLayout 与包内实际布局不一致；请对照实际内容修正 PlatformProfile.json）");
+            "{0} 的可执行文件不存在：{1}；安装目录实际内容：{2}（多为 binLayout 与包内实际布局不一致，请对照实际内容修正 PlatformProfile.json）");
         StringCatalog.Register("app.service.alreadyPaused", "{0} 已处于暂停状态");
         StringCatalog.Register("app.service.notPaused", "{0} 未处于暂停状态");
         StringCatalog.Register("app.service.pauseFailed", "{0} 暂停失败：{1}");

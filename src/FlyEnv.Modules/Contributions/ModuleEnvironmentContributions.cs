@@ -32,8 +32,21 @@ public static class ModuleEnvironmentContributions
         Contribution(ModuleFlags.DotNet, "bin"),
         Contribution(ModuleFlags.Composer, "bin"),
         Contribution(ModuleFlags.Elasticsearch, "bin"),
-        Contribution(ModuleFlags.Minio, "bin"),
+        Contribution(ModuleFlags.Minio, "bin", new Dictionary<string, string>
+        {
+            // MinIO 2023 之后拒绝"没有显式凭据"的启动：缺 MINIO_ROOT_USER/PASSWORD 直接退出。
+            // 这是本机开发实例的默认凭据，仅注入 minio 子进程。
+            ["MINIO_ROOT_USER"] = "flyenv",
+            ["MINIO_ROOT_PASSWORD"] = "flyenv123",
+        }),
         Contribution(ModuleFlags.Git, "bin"),
+        Contribution(ModuleFlags.ZincSearch, "bin", new Dictionary<string, string>
+        {
+            // ZincSearch 首次启动要创建管理员；数据目录固定在安装根下，避免写进任意的当前目录。
+            ["ZINC_FIRST_ADMIN_USER"] = "admin",
+            ["ZINC_FIRST_ADMIN_PASSWORD"] = "Flyenv123!",
+            ["ZINC_DATA_PATH"] = "{root}/data",
+        }),
         // 1c 扩展批（P2 M3）。
         Contribution(ModuleFlags.Tomcat, "bin"),
         Contribution(ModuleFlags.FrankenPHP, "bin"),
@@ -48,11 +61,12 @@ public static class ModuleEnvironmentContributions
     ];
 
     // 构造单模块声明：注入安装根/bin（PATH 段，优先级 10）。
-    private static EnvironmentContributionData Contribution(ModuleFlag flag, string binRel)
+    private static EnvironmentContributionData Contribution(
+        ModuleFlag flag, string binRel, Dictionary<string, string>? variables = null)
         => new()
         {
             Flag = flag,
             PathSegments = [new PathSegment { BinRelPath = binRel, Priority = 10 }],
-            Variables = new Dictionary<string, string>(),
+            Variables = variables ?? new Dictionary<string, string>(),
         };
 }

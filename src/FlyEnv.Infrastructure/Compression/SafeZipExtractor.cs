@@ -34,6 +34,19 @@ public sealed class SafeZipExtractor
         var prefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
 
         using var archive = ZipFile.OpenRead(zipPath);
+        if (archive.Entries.Count > PackageFileConventions.MaxArchiveEntries)
+            throw new InvalidOperationException(string.Format(
+                PackageFileConventions.ArchiveTooManyEntries, PackageFileConventions.MaxArchiveEntries));
+
+        long totalBytes = 0;
+        foreach (var entry in archive.Entries)
+        {
+            totalBytes = checked(totalBytes + Math.Max(0, entry.Length));
+            if (totalBytes > PackageFileConventions.MaxArchiveBytes)
+                throw new InvalidOperationException(string.Format(
+                    PackageFileConventions.ArchiveTooLarge, PackageFileConventions.MaxArchiveBytes));
+        }
+
         // 拍平层前缀（形如 "nginx-1.31.4/"）或 null（顶层为内容目录/多顶层/顶层文件时不拍平）。
         var wrapperRel = DetermineWrapper(archive.Entries.Select(static e => e.FullName));
 

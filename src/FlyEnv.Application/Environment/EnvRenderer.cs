@@ -61,9 +61,16 @@ public static class EnvRenderer
             foreach (var (key, value) in contribution.Variables)
             {
                 if (!env.ContainsKey(key))
-                    env[key] = value;
+                    env[key] = value.Replace("{root}", installRoot, StringComparison.OrdinalIgnoreCase);
             }
         }
+
+        // 4. 清掉继承来的 CLASSPATH。它是 Java 时代遗留的全局变量，宿主机上常见指向
+        // 已不存在的旧 JDK（本机实测：CLASSPATH 里还写着 JDK 9 起就删掉的 lib\dt.jar）。
+        // 托管服务用的 JVM/脚本应当只认自己安装根下的 classpath；继承宿主的会让
+        // Elasticsearch 在 JarHell 阶段直接 NoSuchFileException 崩溃（实测 9.5.7）。
+        // 子进程环境字典是「覆盖」语义，置空即可屏蔽宿主值，且不触碰宿主环境。
+        env["CLASSPATH"] = string.Empty;
 
         return env;
     }

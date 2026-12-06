@@ -11,7 +11,7 @@ namespace FlyEnv.Modules.DotNet;
 /// P2 统一走 OneEnv 源（app=dotnet）。
 /// 配置/日志定位：统一约定——主配置 dotnet.conf，日志 dotnet.log（不依赖平台/版本）。
 /// </summary>
-[ServiceModule("dotnet", ModuleCategory.Language, DisplayName = ".NET", Order = 19)]
+[ServiceModule("dotnet", ModuleCategory.Language, DisplayName = ".NET", Order = 19, IsService = false)]
 public sealed class DotNetModule : InstallableModuleBase
 {
     /// <summary>构造 .NET 模块。</summary>

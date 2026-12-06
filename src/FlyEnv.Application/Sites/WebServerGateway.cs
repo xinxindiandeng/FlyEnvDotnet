@@ -126,7 +126,7 @@ public sealed class WebServerGateway
         if (profile is null)
             return null;
         var section = _resolver.Resolve(profile, _platform, out _);
-        return section is null ? null : ServiceBinPath.Render(installRoot, section.BinLayout);
+        return section is null ? null : ServiceBinPath.RenderExisting(installRoot, section.BinLayout);
     }
 
     private static OperationResult Fail(string code, string format, params object[] args)

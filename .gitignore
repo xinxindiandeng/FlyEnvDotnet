@@ -28,6 +28,8 @@ helper.token
 ## 本地开发数据（不属于项目交付物）
 # out/：全流程/截图/冒烟的运行产物与报告（工具可重新生成）
 out/
+# 商店遍历的 JSONL 报告（--json 默认写当前目录；是运行产物不是交付物）
+sweep-*.jsonl
 # demo/：本地克隆的上游 FlyEnv 参考副本，自带 .git，绝不能作为源码提交
 demo/
 # WorkBuddy 本地会话数据与配置

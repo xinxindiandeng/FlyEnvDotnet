@@ -8,20 +8,23 @@
   "platforms": {
     "win": {
       "package": { "app": "roadrunner" },
-      "binLayout": ["{root}/roadrunner.exe"],
+      "binLayout": ["{root}/rr.exe", "{root}/roadrunner.exe"],
       "startTemplate": "run",
+      "skipSmokeStart": true,
       "stopMode": "graceful"
     },
     "linux": {
       "package": { "app": "roadrunner", "libcVariants": ["glibc", "musl"] },
-      "binLayout": ["{root}/roadrunner"],
+      "binLayout": ["{root}/rr", "{root}/roadrunner"],
       "startTemplate": "run",
+      "skipSmokeStart": true,
       "stopMode": "graceful"
     },
     "macos": {
       "package": { "app": "roadrunner" },
-      "binLayout": ["{root}/roadrunner"],
+      "binLayout": ["{root}/rr", "{root}/roadrunner"],
       "startTemplate": "run",
+      "skipSmokeStart": true,
       "stopMode": "graceful"
     }
   }

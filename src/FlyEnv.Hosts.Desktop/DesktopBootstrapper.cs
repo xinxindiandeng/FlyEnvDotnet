@@ -198,8 +198,17 @@ public sealed partial class DesktopBootstrapper : IAsyncDisposable
             [
                 // 与 CLI 同构：模块启动前置准备（nginx vhost include / php.ini / mysql 初始化）。
                 new NginxStartPreparer(_paths.Resolve("vhost"), logger),
+                new ApacheStartPreparer(logger),
                 new PhpStartPreparer(logger),
                 new MysqlStartPreparer(_executor, logger),
+                new MariadbStartPreparer(_executor, logger),
+                new MongodbStartPreparer(logger),
+                new EnsureDirectoryStartPreparer("rustfs", logger, "data"),
+                new ElasticsearchStartPreparer(logger),
+                new TemporalStartPreparer(logger),
+                new PostgresStartPreparer(_executor, logger),
+                new CaddyfileStartPreparer("caddy", logger),
+                new CaddyfileStartPreparer("frankenphp", logger),
             ],
             // 暂停/恢复：跨平台进程挂起（Windows NtSuspendProcess / Unix SIGSTOP）。
             suspender: new ProcessSuspender(),

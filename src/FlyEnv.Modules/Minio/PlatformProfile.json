@@ -10,6 +10,7 @@
       "package": { "app": "minio" },
       "binLayout": ["{root}/minio.exe"],
       "startTemplate": "run",
+      "startArguments": ["server", "{root}/data", "--address", "127.0.0.1:9000", "--console-address", "127.0.0.1:9001"],
       "ports": [9000],
       "stopMode": "graceful"
     },
@@ -17,6 +18,7 @@
       "package": { "app": "minio", "libcVariants": ["glibc", "musl"] },
       "binLayout": ["{root}/minio"],
       "startTemplate": "run",
+      "startArguments": ["server", "{root}/data", "--address", "127.0.0.1:9000", "--console-address", "127.0.0.1:9001"],
       "ports": [9000],
       "stopMode": "graceful"
     },
@@ -24,6 +26,7 @@
       "package": { "app": "minio" },
       "binLayout": ["{root}/minio"],
       "startTemplate": "run",
+      "startArguments": ["server", "{root}/data", "--address", "127.0.0.1:9000", "--console-address", "127.0.0.1:9001"],
       "ports": [9000],
       "stopMode": "graceful"
     }

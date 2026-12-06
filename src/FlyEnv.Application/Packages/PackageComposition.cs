@@ -98,14 +98,28 @@ public sealed class PackageComposition : IDisposable
         var store = new PackageStore(atomic, indexPath, FlyEnvJsonContext.Default);
 
         var extractor = new SafeArchiveExtractor();
-        var builtin = builtinSource ?? new OneEnvSource(http);
-        var sourceRegistry = new SourceRegistry(builtin, customSources ?? Array.Empty<CustomSourceConfig>());
+        var builtin = builtinSource ?? OneEnvSource.CreateWithFallbacks(http);
+
+        // 运行目录 sources.json：用户声明的备用源（镜像模板/离线清单/本地目录），
+        // 与宿主传入的自定义源合并；配置错误只警告，不阻塞启动。
+        var fileSources = SourceFileLoader.Load(paths.Resolve(SourceFileLoader.FileName), out var sourcesWarning);
+        if (sourcesWarning is not null)
+            Serilog.Log.Warning("[pkg] {Warning}", sourcesWarning);
+        if (fileSources.Count > 0)
+            Serilog.Log.Information("[pkg] sources.json 已加载 {Count} 个备用源", fileSources.Count);
+
+        var allCustom = (customSources ?? Array.Empty<CustomSourceConfig>()).Concat(fileSources).ToArray();
+        var sourceRegistry = new SourceRegistry(builtin, allCustom);
 
         // phpMyAdmin 不在 OneEnv 聚合接口里（实测 app=phpmyadmin → HTTP 400），单独挂一个
         // 内置源；它只回答 phpmyadmin，对其它模块直接返回空。注入自定义内置源（测试用离线桩）时不挂，
         // 避免桩环境下出现真实的网络依赖（P9 纯离线链路）。
         if (builtinSource is null)
+        {
             sourceRegistry.Register(new PhpMyAdminSource(http));
+            // Node 同理：OneEnv 对 app=node 回 400，但上游是从 nodejs.org 官方索引取版本的。
+            sourceRegistry.Register(new NodeDistSource(http));
+        }
 
         // X2 扩展仓库：注册到 SourceRegistry（按 scopes 匹配，内置源优先）。
         if (extensionRepos is not null)

@@ -31,6 +31,15 @@ public sealed class PhpStartPreparer : IServiceStartPreparer
         if (PhpIniBootstrapper.EnsureIni(context.InstallRoot))
             _logger.Information("已生成 php.ini（基于 php.ini-development + ext/ 实际扩展）：{Root}", context.InstallRoot);
 
+        // Windows 包用 php-cgi（不需要 php-fpm.conf）；Linux/macOS 的 php-fpm 没有配置会
+        // 以 "No pool defined" 退出，必须在启动前生成一个最小可用 pool。
+        if (!OperatingSystem.IsWindows())
+        {
+            var port = context.Section.Ports is { Count: > 0 } ports ? ports[0] : 9000;
+            var config = PhpFpmBootstrapper.EnsureConfig(context.InstallRoot, port);
+            _logger.Information("php-fpm 配置就绪：{Config}", config);
+        }
+
         return Task.FromResult(OperationResult.Ok());
     }
 }

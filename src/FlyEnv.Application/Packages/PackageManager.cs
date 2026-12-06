@@ -170,7 +170,7 @@ public sealed class PackageManager
         var extractDir = Path.Combine(_paths.ModulesDir, flag.Name, item.Version);
         try
         {
-            _extractor.Extract(dl.LocalPath, extractDir, ct); // 同步解压（IO 密集，体量可控）
+            _extractor.Extract(dl.LocalPath, extractDir, ct, DeriveRawFileName(item.Url)); // 同步解压（IO 密集，体量可控）
         }
         catch (Exception ex)
         {
@@ -311,6 +311,18 @@ public sealed class PackageManager
 
     private static PackageIdentity BuildIdentity(OnlineVersionItem item, ModuleFlag flag, IPlatformInfo platform)
         => BuildIdentity(flag, item.Version, platform);
+
+    // 单文件包（composer.phar / mkcert / frankenphp）落盘名取 URL 的 basename：
+    // 下载缓存名为了防并发覆盖会插入 URL 短哈希（mkcert-1a2b3c4d.exe），
+    // 那不是用户认得的名字，也匹配不上 binLayout。
+    private static string? DeriveRawFileName(string url)
+    {
+        var path = Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            ? uri.AbsolutePath
+            : url.Split('?', 2)[0];
+        var name = Path.GetFileName(path);
+        return string.IsNullOrWhiteSpace(name) ? null : name;
+    }
 
     /// <summary>由模块标识、版本号、平台构造包标识（供 CLI/上层复用，避免重复拼装）。</summary>
     /// <param name="flag">模块标识。</param>

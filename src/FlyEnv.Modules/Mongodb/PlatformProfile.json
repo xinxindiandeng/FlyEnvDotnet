@@ -9,6 +9,7 @@
     "win": {
       "package": { "app": "mongodb" },
       "binLayout": ["{root}/bin/mongod.exe"],
+      "startArguments": ["--config", "{root}/mongod.conf"],
       "startTemplate": "run",
       "ports": [27017],
       "stopMode": "graceful"
@@ -16,6 +17,7 @@
     "linux": {
       "package": { "app": "mongodb", "libcVariants": ["glibc", "musl"] },
       "binLayout": ["{root}/bin/mongod"],
+      "startArguments": ["--config", "{root}/mongod.conf"],
       "startTemplate": "run",
       "ports": [27017],
       "stopMode": "graceful"
@@ -23,6 +25,7 @@
     "macos": {
       "package": { "app": "mongodb" },
       "binLayout": ["{root}/bin/mongod"],
+      "startArguments": ["--config", "{root}/mongod.conf"],
       "startTemplate": "run",
       "ports": [27017],
       "stopMode": "graceful"

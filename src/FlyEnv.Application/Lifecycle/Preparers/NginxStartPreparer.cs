@@ -60,6 +60,11 @@ public sealed class NginxStartPreparer : IServiceStartPreparer
             }));
         }
 
+        // 官方包通常带 logs/ 与 temp/，但某些重打包会去掉空目录；nginx 在启动阶段
+        // 打不开 error.log/pid 就直接退出，报错还没来得及写进日志文件。
+        Directory.CreateDirectory(Path.Combine(context.InstallRoot, "logs"));
+        Directory.CreateDirectory(Path.Combine(context.InstallRoot, "temp"));
+
         var vhostDir = Path.Combine(_vhostRoot, "nginx");
         Directory.CreateDirectory(vhostDir);
 

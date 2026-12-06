@@ -10,6 +10,7 @@
       "package": { "app": "consul" },
       "binLayout": ["{root}/consul.exe"],
       "startTemplate": "run",
+      "startArguments": ["agent", "-dev", "-bind=127.0.0.1", "-client=127.0.0.1"],
       "ports": [8500],
       "stopMode": "graceful"
     },
@@ -17,6 +18,7 @@
       "package": { "app": "consul", "libcVariants": ["glibc", "musl"] },
       "binLayout": ["{root}/consul"],
       "startTemplate": "run",
+      "startArguments": ["agent", "-dev", "-bind=127.0.0.1", "-client=127.0.0.1"],
       "ports": [8500],
       "stopMode": "graceful"
     },
@@ -24,6 +26,7 @@
       "package": { "app": "consul" },
       "binLayout": ["{root}/consul"],
       "startTemplate": "run",
+      "startArguments": ["agent", "-dev", "-bind=127.0.0.1", "-client=127.0.0.1"],
       "ports": [8500],
       "stopMode": "graceful"
     }

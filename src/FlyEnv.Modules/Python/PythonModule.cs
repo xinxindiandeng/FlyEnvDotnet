@@ -11,7 +11,7 @@ namespace FlyEnv.Modules.Python;
 /// 安装委托 A16（IPackageInstaller → PackageManager）。平台档案见同目录 PlatformProfile.json。
 /// 配置/日志定位：统一约定——主配置 pip.conf，日志 pip.log（不依赖平台/版本）。
 /// </summary>
-[ServiceModule("python", ModuleCategory.Language, Order = 20)]
+[ServiceModule("python", ModuleCategory.Language, Order = 20, IsService = false)]
 public sealed class PythonModule : InstallableModuleBase
 {
     /// <summary>构造 Python 模块。</summary>

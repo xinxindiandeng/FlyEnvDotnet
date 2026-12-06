@@ -8,19 +8,19 @@
   "platforms": {
     "win": {
       "package": { "app": "golang" },
-      "binLayout": ["{root}/bin/go.exe"],
+      "binLayout": ["{root}/go/bin/go.exe"],
       "startTemplate": "run",
       "stopMode": "graceful"
     },
     "linux": {
       "package": { "app": "golang", "libcVariants": ["glibc", "musl"] },
-      "binLayout": ["{root}/bin/go"],
+      "binLayout": ["{root}/go/bin/go"],
       "startTemplate": "run",
       "stopMode": "graceful"
     },
     "macos": {
       "package": { "app": "golang" },
-      "binLayout": ["{root}/bin/go"],
+      "binLayout": ["{root}/go/bin/go"],
       "startTemplate": "run",
       "stopMode": "graceful"
     }

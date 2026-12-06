@@ -174,22 +174,28 @@ public sealed partial class LifecycleCoordinator : ILifecycleCoordinator
         if (section is null)
             return Fail("app.service.profileMissing", ApplicationStrings.ServiceProfileMissing, flag.Name);
 
-        // 3. 渲染启动命令：binLayout[0] 的 {root} 替换为安装根（共享助手 ServiceBinPath）。
-        var binPath = ServiceBinPath.Render(entry.ExtractDir, section.BinLayout);
+        // 3. 渲染启动命令：binLayout 是候选列表，取第一个真实存在的入口。
+        var binPath = ServiceBinPath.RenderExisting(entry.ExtractDir, section.BinLayout);
         if (binPath is null)
-            return Fail("app.service.profileMissing", ApplicationStrings.ServiceProfileMissing, flag.Name);
+        {
+            var expected = ServiceBinPath.DescribeExpected(entry.ExtractDir, section.BinLayout);
+            var layout = ServiceBinPath.DescribeLayout(entry.ExtractDir);
+            _logger.Warning("可执行文件不存在 {Flag} v{Version}: 期望={Bin} 实际={Layout}", flag.Name, version, expected, layout);
+            return Fail("app.service.binMissing", ApplicationStrings.ServiceBinMissing, flag.Name, expected, layout);
+        }
 
-        // 3-pre. 可执行文件必须真实存在。
-        //     不查的话，错误要等到 SpawnTreeAsync 里 Process.Start 才爆，而那条消息是
-        //     "The system cannot find the file specified"——既不说缺哪个文件，也不说实际有什么。
-        //     商店全量遍历一跑就是几十条这种报错，每条都要重下几十 MB 才能查明布局，
-        //     所以这里把实际布局直接写进错误。
-        if (!File.Exists(binPath))
+        // 3-pre. 若档案用 startCommand 指定了另一个常驻入口（如 postgres 而非 pg_ctl），
+        //         同样要在启动前校验存在，避免把 Process.Start 的含糊错误抛给用户。
+        var execPath = string.IsNullOrWhiteSpace(section.StartCommand)
+            ? binPath
+            : ServiceBinPath.RenderSingle(entry.ExtractDir, section.StartCommand);
+        if (string.IsNullOrWhiteSpace(execPath) || !File.Exists(execPath))
         {
             var layout = ServiceBinPath.DescribeLayout(entry.ExtractDir);
-            _logger.Warning("可执行文件不存在 {Flag} v{Version}: 期望={Bin} 实际={Layout}", flag.Name, version, binPath, layout);
-            return Fail("app.service.binMissing", ApplicationStrings.ServiceBinMissing, flag.Name, binPath, layout);
+            _logger.Warning("启动入口不存在 {Flag} v{Version}: 期望={Bin} 实际={Layout}", flag.Name, version, execPath, layout);
+            return Fail("app.service.binMissing", ApplicationStrings.ServiceBinMissing, flag.Name, execPath ?? "(空)", layout);
         }
+        var startBinary = execPath!;
 
         // 3a. 模块特有的启动前置准备（幂等）。失败即中止——不拉起「半配置」的服务，
         //     否则表现为服务起来了但不干活（php.exe 打印用法、mysqld 找不到数据目录），
@@ -216,7 +222,7 @@ public sealed partial class LifecycleCoordinator : ILifecycleCoordinator
         //     判定无副作用（只读 sysctl 与文件能力位），因此可以每次都跑。
         if (_portPrivileges is not null)
         {
-            var decision = _portPrivileges.Evaluate(section.Ports, binPath);
+            var decision = _portPrivileges.Evaluate(section.Ports, startBinary);
             if (!decision.CanStart)
             {
                 _logger.Warning("端口特权不足 {Flag} 端口={Ports} 分界线={Start}: {Detail}",
@@ -235,7 +241,7 @@ public sealed partial class LifecycleCoordinator : ILifecycleCoordinator
         {
             pid = await _executor.SpawnTreeAsync(new CommandRequest
             {
-                FileName = binPath,
+                FileName = startBinary,
                 Arguments = startArgs,
                 WorkingDirectory = entry.ExtractDir,
                 Environment = env,

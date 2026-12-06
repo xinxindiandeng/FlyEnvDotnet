@@ -8,8 +8,9 @@
   "platforms": {
     "win": {
       "package": { "app": "apache" },
-      "binLayout": ["{root}/bin/httpd.exe"],
+      "binLayout": ["{root}/Apache24/bin/httpd.exe", "{root}/bin/httpd.exe"],
       "startTemplate": "run",
+      "startArguments": ["-d", "{root}/Apache24", "-f", "conf/httpd.conf", "-DFOREGROUND"],
       "ports": [80, 443],
       "stopMode": "graceful"
     },
@@ -17,6 +18,7 @@
       "package": { "app": "apache", "libcVariants": ["glibc", "musl"] },
       "binLayout": ["{root}/bin/httpd"],
       "startTemplate": "run",
+      "startArguments": ["-d", "{root}", "-f", "conf/httpd.conf", "-DFOREGROUND"],
       "ports": [80, 443],
       "privileges": "net.bind.privileged",
       "stopMode": "graceful"
@@ -25,6 +27,7 @@
       "package": { "app": "apache" },
       "binLayout": ["{root}/bin/httpd"],
       "startTemplate": "run",
+      "startArguments": ["-d", "{root}", "-f", "conf/httpd.conf", "-DFOREGROUND"],
       "ports": [80, 443],
       "privileges": "net.bind.privileged",
       "stopMode": "graceful"

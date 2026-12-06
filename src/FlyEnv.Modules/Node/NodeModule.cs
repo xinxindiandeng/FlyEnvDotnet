@@ -12,7 +12,7 @@ namespace FlyEnv.Modules.Node;
 /// 注意：原版 Node 不走 OneEnv 而是独立从 nodejs.org 抓取版本；P2 统一走 OneEnv 源（app=node）。
 /// 配置/日志定位：统一约定——主配置 npmrc，日志 npm.log（不依赖平台/版本）。
 /// </summary>
-[ServiceModule("node", ModuleCategory.Language, DisplayName = "Node.js", Order = 17)]
+[ServiceModule("node", ModuleCategory.Language, DisplayName = "Node.js", Order = 17, IsService = false)]
 public sealed class NodeModule : InstallableModuleBase
 {
     /// <summary>构造 Node 模块。</summary>

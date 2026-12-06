@@ -10,7 +10,7 @@ namespace FlyEnv.Modules.ClaudeCode;
 /// 安装即可用，无服务进程。继承 InstallableModuleBase，安装委托 A16（IPackageInstaller → PackageManager）。
 /// 平台档案见同目录 PlatformProfile.json；配置/日志走统一约定路径。
 /// </summary>
-[ServiceModule("claudecode", ModuleCategory.AiCoding, DisplayName = "Claude Code", Order = 103)]
+[ServiceModule("claudecode", ModuleCategory.AiCoding, DisplayName = "Claude Code", Order = 103, IsService = false)]
 public sealed class ClaudeCodeModule : InstallableModuleBase
 {
     /// <summary>构造 Claude Code 模块。</summary>

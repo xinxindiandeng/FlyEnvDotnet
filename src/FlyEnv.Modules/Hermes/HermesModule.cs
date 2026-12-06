@@ -10,7 +10,7 @@ namespace FlyEnv.Modules.Hermes;
 /// 安装即可用，无服务进程。继承 InstallableModuleBase，安装委托 A16（IPackageInstaller → PackageManager）。
 /// 平台档案见同目录 PlatformProfile.json；配置/日志走统一约定路径。
 /// </summary>
-[ServiceModule("hermes", ModuleCategory.Ai, DisplayName = "Hermes", Order = 101)]
+[ServiceModule("hermes", ModuleCategory.Ai, DisplayName = "Hermes", Order = 101, IsService = false)]
 public sealed class HermesModule : InstallableModuleBase
 {
     /// <summary>构造 Hermes 模块。</summary>

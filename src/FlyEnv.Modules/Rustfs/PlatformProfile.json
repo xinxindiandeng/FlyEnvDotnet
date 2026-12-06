@@ -9,6 +9,7 @@
     "win": {
       "package": { "app": "rustfs" },
       "binLayout": ["{root}/rustfs.exe"],
+      "startArguments": ["server", "data"],
       "startTemplate": "run",
       "ports": [9000],
       "stopMode": "graceful"
@@ -16,6 +17,7 @@
     "linux": {
       "package": { "app": "rustfs", "libcVariants": ["glibc", "musl"] },
       "binLayout": ["{root}/rustfs"],
+      "startArguments": ["server", "data"],
       "startTemplate": "run",
       "ports": [9000],
       "stopMode": "graceful"
@@ -23,6 +25,7 @@
     "macos": {
       "package": { "app": "rustfs" },
       "binLayout": ["{root}/rustfs"],
+      "startArguments": ["server", "data"],
       "startTemplate": "run",
       "ports": [9000],
       "stopMode": "graceful"

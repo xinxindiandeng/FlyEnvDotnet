@@ -11,13 +11,22 @@ namespace FlyEnv.Infrastructure.Download;
 /// <summary>
 /// 下载传输（I11 / 验收清单 4）。
 /// 流式下载到 paths.downloads、SHA256 校验、断点续传、全局并发信号量（默认 3）、
-/// 失败清理临时文件；file:// 源走本地拷贝（LocalDir 自定义源）。不抛业务异常。
+/// 失败清理临时文件（停滞/超时保留 .part：下次可从断点续传）；file:// 源走本地拷贝（LocalDir 自定义源）。
+/// 不抛业务异常。
 /// </summary>
 public sealed class DownloadService : IDownloadService
 {
     // 全局并发上限（验收清单）：所有包共享同一信号量（FLY1007 经 SemaphoreSlim）。
     private static readonly SemaphoreSlim GlobalConcurrency = new(3, 3);
-    private static readonly TimeSpan PerPackageTimeout = TimeSpan.FromMinutes(10);
+
+    // 单个包的总时限 + "多久没有新数据算停滞"。
+    //
+    // 只有总时限不够：它以前只挂在 SendAsync 上，流式读循环用的是调用方的 ct，
+    // 结果 GitHub 把 1.66GB 的 ollama 传到 192MB 后彻底停住，工厂遍历**挂了 17 分钟**
+    // （.part 不再增长、进程也不退出）。所以读循环必须同时观察总时限与停滞计时：
+    // 每读到一块就把停滞计时重置一次，60 秒没有任何数据就按失败返回，让遍历继续往下跑。
+    private static readonly TimeSpan PerPackageTimeout = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(60);
 
     // 同一目标文件的串行化。**为什么全局闸门不够**：GlobalConcurrency 限的是"同时下载几个"，
     // 不限"同一个文件"——商店遍历的流水线（测本批的同时预取下一批）里，若两批引用同一个 URL
@@ -31,14 +40,29 @@ public sealed class DownloadService : IDownloadService
 
     private readonly HttpClient _http;
     private readonly IDownloadVerifier _verifier;
+    private readonly TimeSpan _perPackageTimeout;
+    private readonly TimeSpan _stallTimeout;
+    private readonly IReadOnlyList<string> _githubMirrors;
 
     /// <summary>构造下载服务。</summary>
     /// <param name="http">注入 HttpClient。</param>
     /// <param name="verifier">注入校验器。</param>
     public DownloadService(HttpClient http, IDownloadVerifier verifier)
+        : this(http, verifier, PerPackageTimeout, StallTimeout, DownloadMirrorConfig.FromEnvironment())
+    {
+    }
+
+    // 测试用缝：超时按真实值跑一条用例要 30 分钟，不可行；注入短时限才能把
+    // "停滞→失败而不是挂死"这条契约钉进门禁。镜像列表同样注入（默认为空=纯直连）。
+    internal DownloadService(
+        HttpClient http, IDownloadVerifier verifier, TimeSpan perPackageTimeout, TimeSpan stallTimeout,
+        IReadOnlyList<string>? githubMirrors = null)
     {
         _http = http;
         _verifier = verifier;
+        _perPackageTimeout = perPackageTimeout;
+        _stallTimeout = stallTimeout;
+        _githubMirrors = githubMirrors ?? Array.Empty<string>();
     }
 
     /// <inheritdoc />
@@ -68,15 +92,23 @@ public sealed class DownloadService : IDownloadService
             if (url.StartsWith(PackageFileConventions.FileUriScheme, StringComparison.OrdinalIgnoreCase))
                 return await DownloadViaFileAsync(url, tempPath, finalPath, request, progress, ct).ConfigureAwait(false);
 
-            // 镜像 failover：主镜像失败且配置了备镜像 → 切备镜像，复用同一 .part 续传。
-            var hasFailover = !string.IsNullOrWhiteSpace(request.FailoverUrl);
-            var result = await DownloadViaHttpAsync(url, tempPath, finalPath, request, progress, ct, keepTempOnFailure: hasFailover)
+            // 候选地址链：原始地址 → 显式备镜像（request.FailoverUrl）→ GitHub 镜像前缀。
+            // 显式 FailoverUrl 优先于通用镜像（调用方更清楚该包的正确备用地址）。
+            var candidates = BuildCandidates(url, request.FailoverUrl);
+            var result = await DownloadViaHttpAsync(
+                    candidates[0], tempPath, finalPath, request, progress, ct,
+                    keepTempOnFailure: candidates.Count > 1)
                 .ConfigureAwait(false);
-            if (result.Succeeded || !hasFailover || ct.IsCancellationRequested)
-                return result;
+            for (var i = 1; i < candidates.Count && !result.Succeeded && !ct.IsCancellationRequested; i++)
+            {
+                TraceDebug($"[download] 直连失败，尝试备用地址 {i}: {StripQuery(candidates[i])}");
+                result = await DownloadViaHttpAsync(
+                        candidates[i], tempPath, finalPath, request, progress, ct,
+                        keepTempOnFailure: i < candidates.Count - 1)
+                    .ConfigureAwait(false);
+            }
 
-            return await DownloadViaHttpAsync(request.FailoverUrl!, tempPath, finalPath, request, progress, ct, keepTempOnFailure: false)
-                .ConfigureAwait(false);
+            return result;
         }
         finally
         {
@@ -102,39 +134,58 @@ public sealed class DownloadService : IDownloadService
     }
 
     // HTTP 流式下载（含断点续传 + 校验 + 落盘），失败清理。
-    // keepTempOnFailure=true 时失败保留 .part（供 failover 备镜像续传）；否则失败清理。
+    // keepTempOnFailure=true 时普通失败保留 .part（供 failover 备镜像续传）。
+    // 停滞/超时无论该参数如何都保留（那是可续传的进度，不是残骸）。
     private async Task<DownloadResult> DownloadViaHttpAsync(string url, string tempPath, string finalPath, DownloadRequest request, IProgress<DownloadProgress>? progress, CancellationToken ct, bool keepTempOnFailure)
     {
         var existing = File.Exists(tempPath) ? new FileInfo(tempPath).Length : 0; // ResumeState 核对
+
+        // 两个 watchdog 的令牌要在 catch 里能判断"是谁到期的"，所以声明在 try 之外
+        // （using 声明若写在 try 块内，作用域到块末尾就结束，catch 看不到）。
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(_perPackageTimeout);
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        stall.CancelAfter(_stallTimeout);
+        using var body = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token, stall.Token);
         try
         {
             using var msg = new HttpRequestMessage(HttpMethod.Get, url);
             if (existing > 0)
                 msg.Headers.Range = new RangeHeaderValue(existing, null); // 断点续传
 
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            linked.CancelAfter(PerPackageTimeout);
-            using var response = await _http.SendAsync(msg, HttpCompletionOption.ResponseHeadersRead, linked.Token).ConfigureAwait(false);
+            using var response = await _http.SendAsync(msg, HttpCompletionOption.ResponseHeadersRead, body.Token).ConfigureAwait(false);
             if (response.StatusCode != HttpStatusCode.OK && response.StatusCode != HttpStatusCode.PartialContent)
                 return Fail(url, string.Format(PackageFileConventions.HttpErrorFormat, (int)response.StatusCode));
+
+            // 服务器忽略 Range、回了 200 全量内容：必须从头重写。
+            // 否则会把新内容追加到旧残骸后面 → 哈希必然不符（还白白下了全量）。
+            if (existing > 0 && response.StatusCode == HttpStatusCode.OK)
+                existing = 0;
 
             var remaining = response.Content.Headers.ContentLength ?? -1;
             var total = existing > 0 && remaining > 0 ? existing + remaining : remaining;
 
             long received = existing;
-            await using (var content = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
+            await using (var content = await response.Content.ReadAsStreamAsync(body.Token).ConfigureAwait(false))
             await using (var file = new FileStream(tempPath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous))
             {
+                // 截到续传点：200 重写时截掉旧残骸；206 时防止旧 .part 比新内容更长留下尾巴。
+                file.SetLength(existing);
                 file.Seek(existing, SeekOrigin.Begin);
                 var buffer = new byte[81920];
                 int read;
-                while ((read = await content.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                while (true)
                 {
-                    await file.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                    // 每读到一块就重置停滞计时；读之前也要重置，避免把上一次的计时带进来。
+                    stall.CancelAfter(_stallTimeout);
+                    read = await content.ReadAsync(buffer, body.Token).ConfigureAwait(false);
+                    if (read <= 0)
+                        break;
+                    await file.WriteAsync(buffer.AsMemory(0, read), body.Token).ConfigureAwait(false);
                     received += read;
                     progress?.Report(new DownloadProgress { Url = url, ReceivedBytes = received, TotalBytes = total });
                 }
-                await file.FlushAsync(ct).ConfigureAwait(false);
+                await file.FlushAsync(body.Token).ConfigureAwait(false);
             }
             // file 已释放：此时可安全删除/移动（FileShare.None 下句柄占用会导致 Delete/Move 失败）。
             // 先校验再落盘替换（顺序不可颠倒，验收常见坑）。
@@ -148,6 +199,15 @@ public sealed class DownloadService : IDownloadService
             File.Move(tempPath, finalPath, overwrite: true);
             progress?.Report(new DownloadProgress { Url = url, ReceivedBytes = received, TotalBytes = total, Completed = true });
             return new DownloadResult { LocalPath = finalPath, Succeeded = true };
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // 总时限/停滞计时到期：按"下载失败"返回而不是向上抛，否则会取消整批遍历。
+            // .part 一律保留（failover 要用它续传；没有 failover 时下一次调用也能从断点续传）。
+            // 删掉等于把已下好的几百 MB 白扔——ollama 那次挂起就留下了 192MB 的进度。
+            return Fail(url, stall.IsCancellationRequested
+                ? string.Format(PackageFileConventions.DownloadStalled, (int)_stallTimeout.TotalSeconds)
+                : string.Format(PackageFileConventions.DownloadTimeout, _perPackageTimeout.TotalMinutes));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
@@ -196,6 +256,23 @@ public sealed class DownloadService : IDownloadService
         }
     }
 
+    // 候选地址链：原始地址 → 显式备镜像 → GitHub 镜像前缀（后者仅显式配置时出现）。
+    private IReadOnlyList<string> BuildCandidates(string url, string? failoverUrl)
+    {
+        var list = new List<string> { url };
+        if (!string.IsNullOrWhiteSpace(failoverUrl))
+            list.Add(failoverUrl);
+        else
+            list.AddRange(DownloadMirrorConfig.Candidates(url, _githubMirrors));
+
+        // 去重（同一地址被显式配置与镜像同时命中时不多下一遍）。
+        return list.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    // 日志里不打印完整查询串（签名参数可能含密钥），只保留主机+路径。
+    private static string StripQuery(string url)
+        => Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.GetLeftPart(UriPartial.Path) : url;
+
     // 尽力删除：不存在/被占用/无权限都不算错——调用点都是失败路径，原始错误更重要。
     private static void TryDelete(string path)
     {
@@ -242,4 +319,8 @@ public sealed class DownloadService : IDownloadService
             ? string.Concat(name.AsSpan(0, dot), "-", hash, name.AsSpan(dot))
             : string.Concat(name, "-", hash);
     }
+
+    // 预编译方式：仅 DEBUG 构建编译（Release 调用点被编译器剔除，零运行时开销）。
+    [System.Diagnostics.Conditional("DEBUG")]
+    private static void TraceDebug(string message) => Serilog.Log.Debug("{Msg}", message);
 }

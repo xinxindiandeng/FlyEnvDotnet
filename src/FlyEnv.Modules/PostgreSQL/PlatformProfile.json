@@ -9,23 +9,35 @@
     "win": {
       "package": { "app": "postgresql" },
       "binLayout": ["{root}/pgsql/bin/pg_ctl.exe"],
+      "startCommand": "{root}/pgsql/bin/postgres.exe",
       "startTemplate": "run",
+      "startArguments": ["-D", "{root}/pgsql/data", "-p", "5432", "-h", "127.0.0.1"],
       "ports": [5432],
-      "stopMode": "graceful"
+      "stopMode": "graceful",
+      "stopCommand": "{root}/pgsql/bin/pg_ctl.exe",
+      "stopArguments": ["stop", "-D", "{root}/pgsql/data", "-m", "fast"]
     },
     "linux": {
       "package": { "app": "postgresql", "libcVariants": ["glibc", "musl"] },
       "binLayout": ["{root}/pgsql/bin/pg_ctl"],
+      "startCommand": "{root}/pgsql/bin/postgres",
       "startTemplate": "run",
+      "startArguments": ["-D", "{root}/pgsql/data", "-p", "5432", "-h", "127.0.0.1", "-k", "{root}/pgsql/var/run"],
       "ports": [5432],
-      "stopMode": "graceful"
+      "stopMode": "graceful",
+      "stopCommand": "{root}/pgsql/bin/pg_ctl",
+      "stopArguments": ["stop", "-D", "{root}/pgsql/data", "-m", "fast"]
     },
     "macos": {
       "package": { "app": "postgresql" },
       "binLayout": ["{root}/pgsql/bin/pg_ctl"],
+      "startCommand": "{root}/pgsql/bin/postgres",
       "startTemplate": "run",
+      "startArguments": ["-D", "{root}/pgsql/data", "-p", "5432", "-h", "127.0.0.1", "-k", "{root}/pgsql/var/run"],
       "ports": [5432],
-      "stopMode": "graceful"
+      "stopMode": "graceful",
+      "stopCommand": "{root}/pgsql/bin/pg_ctl",
+      "stopArguments": ["stop", "-D", "{root}/pgsql/data", "-m", "fast"]
     }
   }
 }

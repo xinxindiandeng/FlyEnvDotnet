@@ -8,8 +8,9 @@
   "platforms": {
     "win": {
       "package": { "app": "memcached" },
-      "binLayout": ["{root}/memcached.exe"],
+      "binLayout": ["{root}/memcached.exe", "{root}/*memcached.exe"],
       "startTemplate": "run",
+      "startArguments": ["-p", "11211", "-m", "64"],
       "ports": [11211],
       "stopMode": "graceful"
     },
@@ -17,6 +18,7 @@
       "package": { "app": "memcached", "libcVariants": ["glibc", "musl"] },
       "binLayout": ["{root}/memcached"],
       "startTemplate": "run",
+      "startArguments": ["-p", "11211", "-m", "64"],
       "ports": [11211],
       "stopMode": "graceful"
     },
@@ -24,6 +26,7 @@
       "package": { "app": "memcached" },
       "binLayout": ["{root}/memcached"],
       "startTemplate": "run",
+      "startArguments": ["-p", "11211", "-m", "64"],
       "ports": [11211],
       "stopMode": "graceful"
     }

@@ -9,7 +9,7 @@ namespace FlyEnv.Modules.Ruby;
 /// Ruby 官方模块（P2 M3 / 第三批 1c 扩展）。
 /// 配置/日志定位：统一约定——主配置 gemrc，日志 ruby.log（不依赖平台/版本）。
 /// </summary>
-[ServiceModule("ruby", ModuleCategory.Language, Order = 19)]
+[ServiceModule("ruby", ModuleCategory.Language, Order = 19, IsService = false)]
 public sealed class RubyModule : InstallableModuleBase
 {
     /// <summary>构造 Ruby 模块。</summary>

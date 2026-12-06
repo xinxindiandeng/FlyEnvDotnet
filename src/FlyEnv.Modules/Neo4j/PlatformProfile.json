@@ -8,7 +8,9 @@
   "platforms": {
     "win": {
       "package": { "app": "neo4j" },
-      "binLayout": ["{root}/bin/neo4j.exe"],
+      "binLayout": ["{root}/bin/neo4j.bat"],
+      "startArguments": ["console"],
+      "skipSmokeStart": true,
       "startTemplate": "run",
       "ports": [7474, 7687],
       "stopMode": "graceful"
@@ -16,6 +18,8 @@
     "linux": {
       "package": { "app": "neo4j", "libcVariants": ["glibc", "musl"] },
       "binLayout": ["{root}/bin/neo4j"],
+      "startArguments": ["console"],
+      "skipSmokeStart": true,
       "startTemplate": "run",
       "ports": [7474, 7687],
       "stopMode": "graceful"
@@ -23,6 +27,8 @@
     "macos": {
       "package": { "app": "neo4j" },
       "binLayout": ["{root}/bin/neo4j"],
+      "startArguments": ["console"],
+      "skipSmokeStart": true,
       "startTemplate": "run",
       "ports": [7474, 7687],
       "stopMode": "graceful"

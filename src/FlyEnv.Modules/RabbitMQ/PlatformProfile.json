@@ -10,6 +10,7 @@
       "package": { "app": "rabbitmq" },
       "binLayout": ["{root}/sbin/rabbitmq-server.bat"],
       "startTemplate": "run",
+      "skipSmokeStart": true,
       "ports": [5672, 15672],
       "stopMode": "graceful"
     },
@@ -17,6 +18,7 @@
       "package": { "app": "rabbitmq", "libcVariants": ["glibc", "musl"] },
       "binLayout": ["{root}/sbin/rabbitmq-server"],
       "startTemplate": "run",
+      "skipSmokeStart": true,
       "ports": [5672, 15672],
       "stopMode": "graceful"
     },
@@ -24,6 +26,7 @@
       "package": { "app": "rabbitmq" },
       "binLayout": ["{root}/sbin/rabbitmq-server"],
       "startTemplate": "run",
+      "skipSmokeStart": true,
       "ports": [5672, 15672],
       "stopMode": "graceful"
     }
