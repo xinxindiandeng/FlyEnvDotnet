@@ -165,6 +165,79 @@ public sealed class ServiceFilesTests : IDisposable
         text.Should().Be("global");
     }
 
+    // ---- 编码与写回安全：服务配置最常见的两类数据损坏 ----
+
+    [Fact(DisplayName = "配置页：非 UTF-8 配置（GBK 字节）→ 提示且禁止保存，不写回乱码")]
+    public async Task LoadConfig_NonUtf8_BlocksSave()
+    {
+        var extract = Path.Combine(_root, "modules", "nginx", "1.27.0");
+        Directory.CreateDirectory(Path.Combine(extract, "conf"));
+        var confPath = Path.Combine(extract, "conf", "nginx.conf");
+        // GBK 的「你」= C4 E3，不是合法 UTF-8 序列：按 UTF-8 解会变成替换字符。
+        await File.WriteAllBytesAsync(confPath, new byte[] { 0x23, 0x20, 0xC4, 0xE3, 0x0A });
+        var before = await File.ReadAllBytesAsync(confPath);
+        var vm = NewVm(extract);
+
+        await vm.LoadConfigCommand.ExecuteAsync(null);
+
+        vm.StatusText.Should().Be(UiStrings.StatusConfigLossy);
+        // 关键：即使点了保存，也不能把"已丢字符的文本"写回磁盘。
+        vm.ConfigText = "# 已改";
+        await vm.SaveConfigCommand.ExecuteAsync(null);
+        (await File.ReadAllBytesAsync(confPath)).Should().Equal(before, "非 UTF-8 文件一个字节都不该被改写");
+    }
+
+    [Fact(DisplayName = "配置页：超过 4 MiB → 不加载内容，提示用外部编辑器")]
+    public async Task LoadConfig_TooLarge_DoesNotLoad()
+    {
+        var extract = Path.Combine(_root, "modules", "nginx", "1.27.0");
+        Directory.CreateDirectory(Path.Combine(extract, "conf"));
+        var confPath = Path.Combine(extract, "conf", "huge.conf");
+        // 稀疏写：只写够长度，避免测试真的落 4 MB 数据。
+        await using (var fs = new FileStream(confPath, FileMode.Create, FileAccess.Write))
+            fs.SetLength(FlyEnv.Application.TextFiles.ConfigTextFile.MaxBytes + 1);
+        var vm = NewVm(extract);
+
+        await vm.LoadConfigCommand.ExecuteAsync(null);
+
+        vm.ConfigText.Should().Contain("未加载");
+        vm.StatusText.Should().Contain("未加载");
+    }
+
+    [Fact(DisplayName = "配置页：保存后生成 .bak 备份（改坏了还能找回上一版）")]
+    public async Task SaveConfig_CreatesBackup()
+    {
+        var extract = Path.Combine(_root, "modules", "nginx", "1.27.0");
+        Directory.CreateDirectory(Path.Combine(extract, "conf"));
+        var confPath = Path.Combine(extract, "conf", "nginx.conf");
+        await File.WriteAllTextAsync(confPath, "worker_processes 1;");
+        var vm = NewVm(extract);
+        await vm.LoadConfigCommand.ExecuteAsync(null);
+
+        vm.ConfigText = "worker_processes 8;";
+        await vm.SaveConfigCommand.ExecuteAsync(null);
+
+        var backup = confPath + FlyEnv.Application.TextFiles.ConfigTextFile.BackupSuffix;
+        File.Exists(backup).Should().BeTrue();
+        (await File.ReadAllTextAsync(backup)).Should().Be("worker_processes 1;");
+    }
+
+    [Fact(DisplayName = "配置页：CRLF 配置保存后仍是 CRLF（不把 Windows 配置改成 LF）")]
+    public async Task SaveConfig_PreservesCrlf()
+    {
+        var extract = Path.Combine(_root, "modules", "nginx", "1.27.0");
+        Directory.CreateDirectory(Path.Combine(extract, "conf"));
+        var confPath = Path.Combine(extract, "conf", "nginx.conf");
+        await File.WriteAllTextAsync(confPath, "a=1\r\nb=2\r\n");
+        var vm = NewVm(extract);
+        await vm.LoadConfigCommand.ExecuteAsync(null);
+
+        vm.ConfigText = "a=1\nb=3"; // 编辑器内部是 \n
+        await vm.SaveConfigCommand.ExecuteAsync(null);
+
+        (await File.ReadAllTextAsync(confPath)).Should().Be("a=1\r\nb=3", "行尾必须按原文件还原");
+    }
+
     // ---- 测试替身 ----
 
     private sealed class StubStore : IPackageStore

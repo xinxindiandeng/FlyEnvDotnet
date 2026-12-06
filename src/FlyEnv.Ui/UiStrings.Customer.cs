@@ -189,6 +189,9 @@ internal static partial class UiStrings
     /// <summary>文件过大未加载（{0}=大小）。</summary>
     public static string CustomerConfigTooLarge => StringCatalog.Get("ui.customer.configTooLarge");
 
+    /// <summary>文件较大、可编辑但可能卡顿（{0}=大小）。</summary>
+    public static string CustomerConfigLarge => StringCatalog.Get("ui.customer.configLarge");
+
     /// <summary>文件疑似非 UTF-8，按只读展示（写回会丢字符）。</summary>
     public static string CustomerConfigLossy => StringCatalog.Get("ui.customer.configLossy");
 

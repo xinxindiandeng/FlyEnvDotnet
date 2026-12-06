@@ -44,6 +44,10 @@ public sealed partial class CustomerModuleViewModel : ObservableObject, IDisposa
     // 配置编辑快照（编码/BOM/行尾/时间戳）：保存时按它还原字节布局，脏判定也以它为准。
     private ConfigFileSnapshot? _configSnapshot;
 
+    // 大文件预警阈值：超过就提示"编辑可能卡顿"。512 KB 是实测手感的分界——
+    // 再大 TextBox 的文本布局会明显掉帧，而配置文件正常都在几十 KB 量级。
+    private const long ConfigLargeWarnBytes = 512 * 1024;
+
     // 自动加载开关：构造期置 false（不在 ctor 里发起 IO，避免单测出现后台竞态），
     // 由页面切入时的 RefreshStates 打开——此后切换下拉即自动载入对应文件。
     private bool _autoLoadEnabled;
@@ -190,9 +194,14 @@ public sealed partial class CustomerModuleViewModel : ObservableObject, IDisposa
     }
 
     // 编辑配置 → 重算脏标记（保存按钮可用性与"未保存"提示都依赖它）。
+    // 只在**脏状态翻转**时通知命令：NotifyCanExecuteChanged 会让绑定的按钮重新评估可用性，
+    // 每键都触发等于每按一个字重绘一次工具栏；而"一直脏"或"一直干净"时按钮状态并没变。
     partial void OnConfigTextChanged(string value)
     {
-        IsConfigDirty = ConfigFileSnapshotDirty(value);
+        var dirty = ConfigFileSnapshotDirty(value);
+        if (dirty == IsConfigDirty)
+            return;
+        IsConfigDirty = dirty;
         SaveConfigCommand.NotifyCanExecuteChanged();
     }
 
@@ -230,6 +239,9 @@ public sealed partial class CustomerModuleViewModel : ObservableObject, IDisposa
             IsConfigEditable = false;
             ConfigWarning = string.Empty;
             Status = string.Format(CultureInfo.CurrentCulture, UiStrings.CustomerLoadFailed, ex.Message);
+            // 快照没了 → 保存命令的可用性判据变了，必须显式通知：
+            // 之前这里漏了，只是碰巧被"每次按键都通知"掩盖（见 OnConfigTextChanged 的注释）。
+            SaveConfigCommand.NotifyCanExecuteChanged();
         }
     }
 
@@ -357,12 +369,16 @@ public sealed partial class CustomerModuleViewModel : ObservableObject, IDisposa
     private bool ConfigFileSnapshotDirty(string text) => _configSnapshot is not null && ConfigTextFile.IsDirty(_configSnapshot, text);
 
     // 不可编辑原因：超限 / 非 UTF-8 各给一条明确提示（都在读取阶段就确定，不会等到保存才失败）。
-    private static string BuildConfigWarning(ConfigFileSnapshot snapshot)
+    // 另加一档「可编辑但会卡」的预警：4 MiB 上限以内的文件仍会全量灌进 TextBox，
+    // 而 TextBox 的文本布局是 O(n)——几 MB 时输入会明显掉帧。提前告知比让用户等更诚实。
+    internal static string BuildConfigWarning(ConfigFileSnapshot snapshot)
     {
         if (snapshot.TooLarge)
             return string.Format(CultureInfo.CurrentCulture, UiStrings.CustomerConfigTooLarge, ConfigTextFile.FormatSize(snapshot.ByteLength));
         if (snapshot.HadInvalidBytes)
             return UiStrings.CustomerConfigLossy;
+        if (snapshot.ByteLength > ConfigLargeWarnBytes)
+            return string.Format(CultureInfo.CurrentCulture, UiStrings.CustomerConfigLarge, ConfigTextFile.FormatSize(snapshot.ByteLength));
         return string.Empty;
     }
 }

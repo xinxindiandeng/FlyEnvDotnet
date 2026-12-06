@@ -114,6 +114,12 @@ internal static partial class UiStrings
     /// <summary>配置已保存（{0}=路径）。</summary>
     public static string StatusConfigSaved => StringCatalog.Get("ui.status.configSaved");
 
+    /// <summary>配置过大未加载（{0}=大小）。</summary>
+    public static string StatusConfigTooLarge => StringCatalog.Get("ui.status.configTooLarge");
+
+    /// <summary>配置疑似非 UTF-8，禁止保存。</summary>
+    public static string StatusConfigLossy => StringCatalog.Get("ui.status.configLossy");
+
     /// <summary>运行态摘要（{0}=PID，{1}=版本）。</summary>
     public static string ServicePid => StringCatalog.Get("ui.service.pid");
 

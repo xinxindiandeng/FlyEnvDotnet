@@ -143,6 +143,59 @@ public class ConfigTextFileTests : IDisposable
         ConfigTextFile.IsDirty(null, "whatever").Should().BeFalse();
     }
 
+    // ---- 脏判定快路径：这是"每次按键"都要走的代码，语义必须与旧实现完全一致 ----
+
+    [Fact(DisplayName = "脏判定：长度不同立即判脏（插入/删除是最高频编辑，不读全文）")]
+    public void IsDirty_LengthDiffers_IsDirty()
+    {
+        var snapshot = new ConfigFileSnapshot { Text = "key = 1\nkey2 = 2\n" };
+
+        ConfigTextFile.IsDirty(snapshot, "key = 1\nkey2 = 2\nx").Should().BeTrue();
+        ConfigTextFile.IsDirty(snapshot, "key = 1\n").Should().BeTrue();
+    }
+
+    [Fact(DisplayName = "脏判定：等长但内容不同 → 脏（长度快路径不能漏掉替换）")]
+    public void IsDirty_SameLengthDifferentContent_IsDirty()
+    {
+        var snapshot = new ConfigFileSnapshot { Text = "port = 8080" };
+
+        ConfigTextFile.IsDirty(snapshot, "port = 9090").Should().BeTrue();
+    }
+
+    [Fact(DisplayName = "脏判定：等长且内容相同 → 不脏（快速路径的另一半）")]
+    public void IsDirty_SameContent_NotDirty()
+    {
+        var snapshot = new ConfigFileSnapshot { Text = "port = 8080" };
+
+        ConfigTextFile.IsDirty(snapshot, "port = 8080").Should().BeFalse();
+    }
+
+    [Fact(DisplayName = "脏判定：快照文本含 CRLF 也能正确比较（EditorText 惰性归一化）")]
+    public void IsDirty_SnapshotWithCrlf_ComparesNormalized()
+    {
+        // 手工构造的快照（不经过 ReadAsync）：Text 可能仍是 CRLF。
+        var snapshot = new ConfigFileSnapshot { Text = "a\r\nb\r\n" };
+
+        ConfigTextFile.IsDirty(snapshot, "a\nb\n").Should().BeFalse("行尾差异不算修改");
+        ConfigTextFile.IsDirty(snapshot, "a\nb").Should().BeTrue();
+    }
+
+    [Fact(DisplayName = "归一化：不含回车时返回同一字符串引用（避免每键多分配一份大字符串）")]
+    public void NormalizeForEditor_NoCr_ReturnsSameReference()
+    {
+        var text = new string('x', 1024);
+
+        var normalized = ConfigTextFile.NormalizeForEditor(text);
+
+        normalized.Should().BeSameAs(text);
+    }
+
+    [Fact(DisplayName = "归一化：CRLF 与孤立 CR 都归一为 \n")]
+    public void NormalizeForEditor_ConvertsBothEndings()
+    {
+        ConfigTextFile.NormalizeForEditor("a\r\nb\rc").Should().Be("a\nb\nc");
+    }
+
     [Theory]
     [InlineData("a.json", ConfigSyntax.Json)]
     [InlineData("a.jsonc", ConfigSyntax.Json)]

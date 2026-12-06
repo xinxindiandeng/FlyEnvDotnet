@@ -1,5 +1,6 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
+using FlyEnv.Application.TextFiles;
 
 namespace FlyEnv.Ui.ViewModels;
 
@@ -9,6 +10,10 @@ namespace FlyEnv.Ui.ViewModels;
 /// </summary>
 public sealed partial class ServiceManagementViewModel
 {
+    // 配置文件的读取快照（编码/BOM/行尾/时间戳）：保存时必须按它写回，
+    // 否则 GBK 配置会被静默改写成 UTF-8（见 LoadConfigAsync 的注释）。
+    private ConfigFileSnapshot? _configSnapshot;
+
     /// <summary>
     /// 读取日志 tail（模块安装目录 logs/、data/ 优先，回退全局日志目录；验收清单 8）。
     /// 返回文本而非写共享属性：错误日志/访问日志两个页签同时在场，写同一份会被后加载的覆盖。
@@ -47,27 +52,76 @@ public sealed partial class ServiceManagementViewModel
         return null;
     }
 
-    /// <summary>加载配置文件（按安装目录约定定位；未定位到显示占位）。</summary>
+    /// <summary>
+    /// 加载配置文件（按安装目录约定定位；未定位到显示占位）。
+    ///
+    /// <para>为什么不用 <c>File.ReadAllTextAsync</c>：服务配置里 GBK 编码并不罕见
+    /// （Windows 上的 nginx.conf/my.ini 常带中文注释）。裸读会按 UTF-8 解出替换字符，
+    /// 用户再一点保存就把乱码写回磁盘——配置被永久破坏。这里走
+    /// <see cref="ConfigTextFile"/>：保留原编码与行尾、检测丢字符、原子写 + 备份。</para>
+    /// </summary>
     [RelayCommand]
     private async Task LoadConfigAsync()
     {
         var extractDir = await ResolveExtractDirAsync().ConfigureAwait(true);
         var path = extractDir is null ? null : TryFindConfigFile(extractDir);
         ConfigPath = path;
-        ConfigText = path is null ? UiStrings.StatusNoConfig : await File.ReadAllTextAsync(path).ConfigureAwait(true);
+        if (path is null)
+        {
+            _configSnapshot = null;
+            ConfigText = UiStrings.StatusNoConfig;
+            return;
+        }
+
+        try
+        {
+            var snapshot = await ConfigTextFile.ReadAsync(path).ConfigureAwait(true);
+            _configSnapshot = snapshot;
+            ConfigText = snapshot.TooLarge
+                ? string.Format(CultureInfo.CurrentCulture, UiStrings.StatusConfigTooLarge,
+                    ConfigTextFile.FormatSize(snapshot.ByteLength))
+                : snapshot.Text;
+            // 状态行分三种：过大（ConfigText 已是提示语）、丢字符（不能保存）、正常（显示大小/编码/行尾）。
+            StatusText = snapshot.TooLarge
+                ? ConfigText
+                : snapshot.HadInvalidBytes
+                    ? UiStrings.StatusConfigLossy
+                    : ConfigTextFile.Describe(snapshot);
+        }
+        catch (Exception ex)
+        {
+            // 读失败不清空已展示内容，只在状态行说明（与客户模块页一致）。
+            _configSnapshot = null;
+            StatusText = ex.Message;
+        }
     }
 
-    /// <summary>保存配置文件（写回原路径；未定位到则忽略）。</summary>
+    /// <summary>保存配置文件（写回原路径；未定位到或不可安全写回则只提示）。</summary>
     [RelayCommand]
     private async Task SaveConfigAsync()
     {
-        if (ConfigPath is null)
+        var snapshot = _configSnapshot;
+        if (snapshot is null)
         {
-            StatusText = UiStrings.StatusNoConfig;
+            StatusText = ConfigPath is null ? UiStrings.StatusNoConfig : UiStrings.StatusConfigLossy;
             return;
         }
-        await File.WriteAllTextAsync(ConfigPath, ConfigText).ConfigureAwait(true);
-        StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusConfigSaved, ConfigPath);
+        if (!snapshot.CanSave)
+        {
+            // 超限或原文件非 UTF-8：写回会把"已丢字符的文本"固化成磁盘内容。
+            StatusText = snapshot.TooLarge ? ConfigText : UiStrings.StatusConfigLossy;
+            return;
+        }
+
+        try
+        {
+            _configSnapshot = await ConfigTextFile.WriteAsync(snapshot, ConfigText).ConfigureAwait(true);
+            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusConfigSaved, snapshot.Path);
+        }
+        catch (Exception ex)
+        {
+            StatusText = ex.Message;
+        }
     }
 
     /// <summary>打开日志所在目录（模块日志优先，回退全局日志目录；系统文件管理器）。</summary>
