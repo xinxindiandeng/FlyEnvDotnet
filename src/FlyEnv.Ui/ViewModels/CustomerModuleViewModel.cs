@@ -52,6 +52,17 @@ public sealed partial class CustomerModuleViewModel : ObservableObject, IDisposa
     // 由页面切入时的 RefreshStates 打开——此后切换下拉即自动载入对应文件。
     private bool _autoLoadEnabled;
 
+    // 配置加载的最后请求号：只有最新请求允许落结果。切换下拉是"即发即忘"，
+    // 旧文件的慢读可能在用户已切到新文件之后才完成；没有这道闸，界面会被旧内容覆盖
+    // （Linux CI 上表现为偶发"切了页签文本还是上一个文件"）。
+    private int _configLoadVersion;
+
+    // 最近一次配置加载任务（测试等待自动加载落定用；不要用固定延时轮询）。
+    private Task _pendingConfigLoad = Task.CompletedTask;
+
+    /// <summary>最近一次配置加载任务（含自动加载；等待它落定即可，无需轮询）。</summary>
+    public Task ConfigLoadCompleted => _pendingConfigLoad;
+
     /// <summary>构造自定义模块 VM。</summary>
     /// <param name="module">模块定义。</param>
     /// <param name="runtime">运行时（null=只读）。</param>
@@ -212,9 +223,17 @@ public sealed partial class CustomerModuleViewModel : ObservableObject, IDisposa
     }
 
     // 加载配置文件：成功即建立编辑快照；失败只在状态行提示，不清空已展示内容。
+    // 并发语义：后发起的加载胜出——旧请求的慢读结果直接丢弃（见 _configLoadVersion）。
     [RelayCommand]
-    private async Task LoadConfigAsync()
+    private Task LoadConfigAsync()
     {
+        _pendingConfigLoad = LoadConfigCoreAsync();
+        return _pendingConfigLoad;
+    }
+
+    private async Task LoadConfigCoreAsync()
+    {
+        var version = Interlocked.Increment(ref _configLoadVersion);
         var target = SelectedConfig;
         if (target is null)
         {
@@ -225,6 +244,9 @@ public sealed partial class CustomerModuleViewModel : ObservableObject, IDisposa
         try
         {
             var snapshot = await ConfigTextFile.ReadAsync(target.Path, _cts.Token).ConfigureAwait(true);
+            if (version != Volatile.Read(ref _configLoadVersion))
+                return; // 已有更新的加载请求（用户切走了），旧结果不得覆盖新文本。
+
             _configSnapshot = snapshot;
             ConfigSyntax = snapshot.Syntax.ToString().ToLowerInvariant();
             ConfigInfo = ConfigTextFile.Describe(snapshot);
@@ -241,6 +263,9 @@ public sealed partial class CustomerModuleViewModel : ObservableObject, IDisposa
         }
         catch (Exception ex)
         {
+            if (version != Volatile.Read(ref _configLoadVersion))
+                return; // 旧请求的失败也不该覆盖当前文件的状态行。
+
             _configSnapshot = null;
             IsConfigEditable = false;
             ConfigWarning = string.Empty;

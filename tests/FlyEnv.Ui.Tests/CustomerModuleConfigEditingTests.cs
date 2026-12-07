@@ -133,12 +133,11 @@ public class CustomerModuleConfigEditingTests
         await h.Vm.LoadConfigCommand.ExecuteAsync(null);
         h.Vm.SelectedConfig = new CustomerPathOption("second", second);
 
-        // 自动加载是即发即忘，这里等它落到 VM（取消令牌未触发，只等一次异步完成）。
-        // 预算 5s 而不是 1s：全量并行（5 个测试程序集 + Contract 用例起进程）时，
-        // Task.Delay 的实际间隔与线程池调度都会被拉长，1s 预算实测会偶发超时——
-        // 断言不变，只把"等多久"放宽，避免把调度抖动误判成功能回归。
-        for (var i = 0; i < 250 && h.Vm.ConfigText != "b=2\n"; i++)
-            await Task.Delay(20);
+        // 自动加载是即发即忘，但 VM 暴露了"最近一次加载任务"：
+        // 等任务落定，而不是用固定延时轮询——轮询预算在高负载 runner 上永远可能不够，
+        // 而这条用例要证明的是"切了就会载入"，不是"调度器有多快"。
+        // 30s 只是兜底上限（正常 < 50ms）；超时说明加载链路真挂了，应当红。
+        await h.Vm.ConfigLoadCompleted.WaitAsync(TimeSpan.FromSeconds(30));
 
         h.Vm.ConfigText.Should().Be("b=2\n");
     }
