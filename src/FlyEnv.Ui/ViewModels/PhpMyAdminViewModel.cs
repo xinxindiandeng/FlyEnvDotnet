@@ -31,6 +31,8 @@ public sealed partial class PhpMyAdminViewModel : ObservableObject
     private readonly PackageManager _manager;
     private readonly ISiteCreator _creator;
     private readonly IPlatformInfo _platform;
+    // 进度投递：下载在后台线程按块上报，合并后回 UI 线程（见 CoalescingProgress）。
+    private readonly CoalescingProgress _progressSink;
 
     // 版本 → 解压目录（Refresh 时一次读全）。缓存而不是在选中时再查一次：
     // 选中回调是同步的，异步重查只能变成"发出去不管"，那是 A14 明令禁止的 fire-and-forget。
@@ -89,6 +91,28 @@ public sealed partial class PhpMyAdminViewModel : ObservableObject
     [ObservableProperty]
     private bool _isBusy;
 
+    /// <summary>下载进度百分比（0-100）。</summary>
+    [ObservableProperty]
+    private int _progressPercent;
+
+    /// <summary>已接收字节数。</summary>
+    [ObservableProperty]
+    private long _receivedBytes;
+
+    /// <summary>总字节数（未知时为 -1）。</summary>
+    [ObservableProperty]
+    private long _totalBytes = -1;
+
+    /// <summary>是否正在下载（决定进度区是否出现）。</summary>
+    [ObservableProperty]
+    private bool _isDownloading;
+
+    /// <summary>进度区是否可见：正在下，或刚下完还留着 100% 的结果。</summary>
+    public bool IsProgressVisible => IsDownloading || ProgressPercent > 0;
+
+    /// <summary>进度条是否走不确定态（总量未知时百分比恒为 0）。</summary>
+    public bool IsProgressIndeterminate => IsDownloading && TotalBytes <= 0;
+
     /// <summary>构造 VM。</summary>
     /// <param name="manager">软件包管理器（读已装清单、拉版本、安装）。</param>
     /// <param name="creator">建站接缝（正式实现直连 SiteCoordinator）。</param>
@@ -98,6 +122,7 @@ public sealed partial class PhpMyAdminViewModel : ObservableObject
         _manager = manager;
         _creator = creator;
         _platform = platform;
+        _progressSink = new CoalescingProgress(ApplyProgress);
     }
 
     /// <summary>当前选中版本对应的解压目录（未装 → null）。</summary>
@@ -140,6 +165,10 @@ public sealed partial class PhpMyAdminViewModel : ObservableObject
         if (IsBusy)
             return;
         IsBusy = true;
+        IsDownloading = true;
+        ProgressPercent = 0;
+        ReceivedBytes = 0;
+        TotalBytes = -1;
         StatusText = UiStrings.PmaInstalling;
         try
         {
@@ -151,7 +180,7 @@ public sealed partial class PhpMyAdminViewModel : ObservableObject
                 StatusText = UiStrings.PmaNoVersions;
                 return;
             }
-            var result = await _manager.InstallAsync(latest, PmaFlag, _platform, null, CancellationToken.None)
+            var result = await _manager.InstallAsync(latest, PmaFlag, _platform, _progressSink, CancellationToken.None)
                 .ConfigureAwait(true);
             StatusText = result.Succeeded
                 ? string.Format(CultureInfo.CurrentCulture, UiStrings.PmaInstalled, latest.Version)
@@ -160,6 +189,7 @@ public sealed partial class PhpMyAdminViewModel : ObservableObject
         }
         finally
         {
+            IsDownloading = false;
             IsBusy = false;
             await RefreshAsync().ConfigureAwait(true);
         }
@@ -234,4 +264,23 @@ public sealed partial class PhpMyAdminViewModel : ObservableObject
                      .OrderByDescending(v => v, SemVersionComparer.Instance))
             target.Add(v);
     }
+
+    // 在 UI 线程应用一份下载进度快照。
+    private void ApplyProgress(DownloadProgress value)
+    {
+        ReceivedBytes = value.ReceivedBytes;
+        TotalBytes = value.TotalBytes;
+        ProgressPercent = value.Percent;
+    }
+
+    // 派生属性不会跟着字段一起通知（源生成器只通知字段本身）。
+    partial void OnProgressPercentChanged(int value) => OnPropertyChanged(nameof(IsProgressVisible));
+
+    partial void OnIsDownloadingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsProgressVisible));
+        OnPropertyChanged(nameof(IsProgressIndeterminate));
+    }
+
+    partial void OnTotalBytesChanged(long value) => OnPropertyChanged(nameof(IsProgressIndeterminate));
 }

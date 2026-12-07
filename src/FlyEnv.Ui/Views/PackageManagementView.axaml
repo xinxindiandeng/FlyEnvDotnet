@@ -6,8 +6,8 @@
   <!-- 包管理页：版本列表 + 进度 + 安装 + 本地包导入。 -->
   <ScrollViewer Padding="0"><StackPanel Spacing="8" Classes="page">
     <WrapPanel>
-      <Button Content="{x:Static ui:UiStrings.BtnRefresh}" Command="{Binding RefreshCommand}" Margin="0,0,0,6" />
-      <Button x:Name="ImportBtn" Content="{x:Static ui:UiStrings.PkgBtnImport}" Margin="0,0,0,6" />
+      <Button Content="{x:Static ui:UiStrings.BtnRefresh}" Command="{Binding RefreshCommand}" Margin="0,0,8,6" />
+      <Button x:Name="ImportBtn" Content="{x:Static ui:UiStrings.PkgBtnImport}" Margin="0,0,8,6" />
       <Button Content="{x:Static ui:UiStrings.PkgBtnOpenDownloads}" Command="{Binding OpenDownloadsDirCommand}" Margin="0,0,0,6" />
     </WrapPanel>
 
@@ -29,7 +29,13 @@
                                    Text="{x:Static ui:UiStrings.PkgNoVersions}" />
     </Grid>
 
-    <controls:DownloadProgressControl Margin="0,6,0,6" Percent="{Binding ProgressPercent}" />
+    <!-- 下载进度：条 + 百分比/字节；没有下载时整块不占位（0% 的空条只是噪声）。 -->
+    <controls:DownloadProgressControl Margin="0,6,0,6"
+                                      IsVisible="{Binding IsProgressVisible}"
+                                      Percent="{Binding ProgressPercent}"
+                                      ReceivedBytes="{Binding ReceivedBytes}"
+                                      TotalBytes="{Binding TotalBytes}"
+                                      IsIndeterminate="{Binding IsProgressIndeterminate}" />
     <Button Content="{x:Static ui:UiStrings.BtnInstall}" Command="{Binding InstallCommand}" />
     <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding StatusText}" />
   </StackPanel>

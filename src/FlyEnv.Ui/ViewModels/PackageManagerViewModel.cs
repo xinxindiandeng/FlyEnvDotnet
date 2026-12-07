@@ -18,12 +18,20 @@ namespace FlyEnv.Ui.ViewModels;
 /// </summary>
 public sealed partial class PackageManagerViewModel : ObservableObject, IProgress<DownloadProgress>
 {
+    /// <summary>
+    /// 本地已有版本的来源标识。用 builtin 前缀是刻意的：这些包是本程序下载并校验过、
+    /// 或用户主动导入的，再走一次「不受信来源」确认只会打断安装。
+    /// </summary>
+    private const string LocalSourceId = PackageConventions.SourceIdPrefixBuiltin + "local";
+
     private readonly PackageManager _manager;
     private readonly IPlatformInfo _platform;
     private readonly ModuleFlag _flag;
     private readonly string _downloadsDir;
     // 不受信来源安装前确认钩子（组合根注入 MessageDialog；测试不传=null=自动放行，保持现有用例零改动）。
     private readonly Func<string, Task<bool>>? _confirmUntrusted;
+    // 进度投递：后台线程按块上报 → 合并后回 UI 线程（见 CoalescingProgress）。
+    private readonly CoalescingProgress _progressSink;
 
     /// <summary>在线版本列表（刷新后填充；含本地源 local.dir 版本）。</summary>
     [ObservableProperty]
@@ -36,6 +44,24 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
     /// <summary>下载进度百分比（0-100），绑定进度条。</summary>
     [ObservableProperty]
     private int _progressPercent;
+
+    /// <summary>已接收字节数（进度文案用）。</summary>
+    [ObservableProperty]
+    private long _receivedBytes;
+
+    /// <summary>总字节数（未知时为 -1：服务器没给 Content-Length 时进度条走不确定态）。</summary>
+    [ObservableProperty]
+    private long _totalBytes = -1;
+
+    /// <summary>是否正在下载（决定进度区是否出现；装完后保留 100% 不闪没）。</summary>
+    [ObservableProperty]
+    private bool _isDownloading;
+
+    /// <summary>进度区是否可见：开始下载，或刚下完还留着 100% 的结果。</summary>
+    public bool IsProgressVisible => IsDownloading || ProgressPercent > 0;
+
+    /// <summary>进度条是否走不确定态（总量未知时百分比永远是 0，画成 0% 会像卡死）。</summary>
+    public bool IsProgressIndeterminate => IsDownloading && TotalBytes <= 0;
 
     /// <summary>状态文本（查询/下载/安装结果）。</summary>
     [ObservableProperty]
@@ -62,22 +88,113 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
         _flag = flag;
         _downloadsDir = downloadsDir;
         _confirmUntrusted = confirmUntrusted;
+        _progressSink = new CoalescingProgress(ApplyProgress);
+
+        // 本地优先：进页面就把「已下载 / 已安装」的版本列出来，不等网络。
+        // 暴露成可等待任务（而不是 fire-and-forget）——否则"构造后立刻断言"会和它赛跑，随机红。
+        LoadCompleted = LoadLocalAsync();
+    }
+
+    /// <summary>本地状态载入任务（构造即启动；刷新/安装前会先等它，避免两个任务抢着写 <see cref="Versions"/>）。</summary>
+    public Task LoadCompleted { get; }
+
+    /// <summary>
+    /// 只读本地索引，把已下载/已安装的版本列出来（**不发网络请求**）。
+    /// <para>
+    /// 为什么要有这一步：以前包管理页打开是一片空白，必须点「刷新」等一次在线查询，
+    /// 离线或源不可达时更是只能看空列表——而用户其实早就装好了。本地索引是毫秒级的，
+    /// 没有理由让它排在网络后面。
+    /// </para>
+    /// </summary>
+    private async Task LoadLocalAsync()
+    {
+        try
+        {
+            var entries = await _manager.ListAsync(_flag, CancellationToken.None).ConfigureAwait(true);
+            var local = BuildLocalItems(entries);
+            if (local.Count == 0)
+                return; // 本地什么都没有：保持"就绪"，让用户自己决定要不要查在线源
+
+            Versions = new ObservableCollection<OnlineVersionItem>(local);
+            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusFetched, local.Count);
+        }
+        catch (Exception)
+        {
+            // 本地索引读失败不该把页面变成"不可用"：在线刷新这条路仍然能走。
+            StatusText = UiStrings.StatusReady;
+        }
+    }
+
+    // 包索引条目 → 版本项（同版本多条时以状态更高者为准：Installed 覆盖 Downloaded）。
+    private static List<OnlineVersionItem> BuildLocalItems(IReadOnlyList<PackageIndexEntry> entries)
+        => entries
+            .Where(e => e.State is PackageState.Downloaded or PackageState.Installed)
+            .GroupBy(e => e.Identity.Version, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.OrderByDescending(e => e.State).First())
+            .OrderByDescending(e => e.Identity.Version, StringComparer.OrdinalIgnoreCase)
+            .Select(e => new OnlineVersionItem
+            {
+                Version = e.Identity.Version,
+                // 保留原始下载地址（本地 zip 被删掉时还能回退重下）；没有地址的才退回 file://。
+                Url = !string.IsNullOrWhiteSpace(e.Url)
+                    ? e.Url
+                    : e.ZipPath.Length > 0 ? new Uri(System.IO.Path.GetFullPath(e.ZipPath)).AbsoluteUri : string.Empty,
+                SourceId = LocalSourceId,
+                State = e.State,
+            })
+            .ToList();
+
+    // 在线列表 + 本地独有的版本。
+    // 为什么必须合并：在线源只列它当前发布的版本——用户装着的旧版本可能已经下架，
+    // 若刷新后把它从列表里抹掉，用户会以为"我的安装没了"（服务页却还在用这个版本）。
+    private static List<OnlineVersionItem> MergeWithLocal(
+        IReadOnlyList<OnlineVersionItem> online, IReadOnlyList<PackageIndexEntry> entries)
+    {
+        var local = BuildLocalItems(entries);
+        var byVersion = local.ToDictionary(l => l.Version, StringComparer.OrdinalIgnoreCase);
+
+        var merged = online
+            .Select(i => byVersion.TryGetValue(i.Version, out var hit) ? i with { State = hit.State } : i)
+            .ToList();
+
+        var known = merged.Select(i => i.Version).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        merged.AddRange(local.Where(l => !known.Contains(l.Version)));
+        return merged;
+    }
+
+    // 已下载好的包：安装时直接把本地 zip 交给 PackageManager，跳过网络。
+    // 为什么不靠 DownloadService 的"复用已有文件"：那条路要求请求带期望哈希，
+    // 而这里的哈希只在包索引里、下载请求并不携带——不显式复用就会把几百 MB 重下一遍。
+    private async Task<string?> ResolveLocalPackageAsync(string version, CancellationToken ct)
+    {
+        var entries = await _manager.ListAsync(_flag, ct).ConfigureAwait(true);
+        var entry = entries.FirstOrDefault(e =>
+            string.Equals(e.Identity.Version, version, StringComparison.OrdinalIgnoreCase)
+            && e.State is PackageState.Downloaded or PackageState.Installed
+            && !string.IsNullOrWhiteSpace(e.ZipPath)
+            && System.IO.File.Exists(e.ZipPath));
+        return entry?.ZipPath;
     }
 
     /// <summary>刷新该模块在线版本（合并多源），并对照包索引标注已下载/已安装状态。</summary>
     [RelayCommand]
     private async Task RefreshAsync()
     {
+        // 先等本地载入结束：两个任务都在写 Versions，谁后完成谁说了算——不排序就是随机覆盖。
+        await LoadCompleted.ConfigureAwait(true);
         IsBusy = true;
         StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusFetching, _flag.Name);
         try
         {
             var items = await _manager.FetchVersionsAsync(_flag, _platform, CancellationToken.None);
-            Versions = new ObservableCollection<OnlineVersionItem>(AnnotateStates(items, await QueryStatesAsync(CancellationToken.None)));
-            // 空结果：明确引导（在线源不可达时，本地包目录/导入是唯一来源）。
-            StatusText = items.Count == 0
+            var entries = await _manager.ListAsync(_flag, CancellationToken.None).ConfigureAwait(true);
+            var merged = MergeWithLocal(items, entries);
+            Versions = new ObservableCollection<OnlineVersionItem>(merged);
+            // 空结果才给引导（在线源不可达时，本地包目录/导入是唯一来源）；
+            // 计数用合并后的条数——本地版本也是用户能看见、能操作的行。
+            StatusText = merged.Count == 0
                 ? string.Format(CultureInfo.CurrentCulture, UiStrings.PkgEmptyHint, _flag.Name, _downloadsDir)
-                : string.Format(CultureInfo.CurrentCulture, UiStrings.StatusFetched, items.Count);
+                : string.Format(CultureInfo.CurrentCulture, UiStrings.StatusFetched, merged.Count);
         }
         catch (Exception ex)
         {
@@ -154,6 +271,9 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
     [RelayCommand]
     private async Task InstallAsync()
     {
+        // 本地载入会替换 Versions（替换集合会把 SelectedVersion 置空），先等它结束再读选中项。
+        await LoadCompleted.ConfigureAwait(true);
+
         if (SelectedVersion is null)
         {
             StatusText = UiStrings.StatusSelectFirst;
@@ -170,11 +290,19 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
         }
 
         IsBusy = true;
+        IsDownloading = true;
         ProgressPercent = 0;
+        ReceivedBytes = 0;
+        TotalBytes = -1;
         StatusText = UiStrings.StatusDownloading;
         try
         {
-            var result = await _manager.InstallAsync(SelectedVersion, _flag, _platform, this, CancellationToken.None);
+            // 已下载过就装本地那份：不走网络、也不重新校验几百 MB 的 SHA256。
+            var localZip = await ResolveLocalPackageAsync(SelectedVersion.Version, CancellationToken.None)
+                .ConfigureAwait(true);
+            var result = await _manager.InstallAsync(
+                    SelectedVersion, _flag, _platform, this, CancellationToken.None, localZip)
+                .ConfigureAwait(true);
             StatusText = result.Succeeded
                 ? string.Format(CultureInfo.CurrentCulture, UiStrings.StatusInstalled, result.ExtractDir)
                 : string.Format(CultureInfo.CurrentCulture, UiStrings.StatusInstallFailed, result.Error);
@@ -195,6 +323,7 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
         }
         finally
         {
+            IsDownloading = false;
             IsBusy = false;
         }
     }
@@ -215,13 +344,29 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
         IEnumerable<OnlineVersionItem> items, IDictionary<string, PackageState> states)
         => items.Select(i => states.TryGetValue(i.Version, out var s) ? i with { State = s } : i);
 
-    // IProgress<DownloadProgress>：推送进度到进度条（X4 实时刷新）。
-    void IProgress<DownloadProgress>.Report(DownloadProgress value)
+    // IProgress<DownloadProgress>：交给适配器合并后回 UI 线程（见 CoalescingProgress）。
+    void IProgress<DownloadProgress>.Report(DownloadProgress value) => _progressSink.Report(value);
+
+    // 在 UI 线程应用一份进度快照。
+    private void ApplyProgress(DownloadProgress value)
     {
+        ReceivedBytes = value.ReceivedBytes;
+        TotalBytes = value.TotalBytes;
         ProgressPercent = value.Percent;
         if (value.Completed)
             StatusText = UiStrings.StatusExtracting;
         else if (value.Error is not null)
             StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusDownloadError, value.Error);
     }
+
+    // 派生属性不会跟着字段一起通知（源生成器只通知字段本身）。
+    partial void OnProgressPercentChanged(int value) => OnPropertyChanged(nameof(IsProgressVisible));
+
+    partial void OnIsDownloadingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsProgressVisible));
+        OnPropertyChanged(nameof(IsProgressIndeterminate));
+    }
+
+    partial void OnTotalBytesChanged(long value) => OnPropertyChanged(nameof(IsProgressIndeterminate));
 }

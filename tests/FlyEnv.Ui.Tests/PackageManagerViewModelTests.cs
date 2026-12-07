@@ -9,6 +9,7 @@ using FlyEnv.Core.ModuleContracts;
 using FlyEnv.Core.PackageContracts;
 using FlyEnv.Core.ValueObjects;
 using FlyEnv.Infrastructure.Platform;
+using FlyEnv.Ui.Controls;
 using FlyEnv.Ui.ViewModels;
 
 namespace FlyEnv.Ui.Tests;
@@ -27,7 +28,8 @@ public sealed class PackageManagerViewModelTests
     // ---- 构造：真实组合 + 本地源 + 预登记条目 ----
 
     /// <summary>构造测试组合（LocalDir 源，离线可安装；内置源注入空实现，杜绝在线源可达性污染断言）。</summary>
-    private static (PackageComposition Composition, BackgroundTaskRegistry Registry) BuildComposition(string root, string zipDir)
+    private static (PackageComposition Composition, BackgroundTaskRegistry Registry) BuildComposition(
+        string root, string zipDir, IPackageSource? builtin = null)
     {
         var registry = new BackgroundTaskRegistry();
         var events = new EventBus(LoggingBootstrapper.Configure(), registry);
@@ -35,8 +37,24 @@ public sealed class PackageManagerViewModelTests
         var composition = PackageComposition.Build(paths, events, new[]
         {
             new CustomSourceConfig { SourceId = "local.test", Kind = PackageSourceKind.LocalDir, LocalDir = zipDir },
-        }, builtinSource: new EmptySource());
+        }, builtinSource: builtin ?? new EmptySource());
         return (composition, registry);
+    }
+
+    /// <summary>会记数的内置源：用来证明某条路径**没有**发起在线查询。</summary>
+    private sealed class CountingSource : IPackageSource
+    {
+        private int _calls;
+
+        public int Calls => Volatile.Read(ref _calls);
+        public string SourceId => "builtin.counting";
+        public PackageSourceKind Kind => PackageSourceKind.OneEnvApi;
+
+        public ValueTask<IReadOnlyList<OnlineVersionItem>> FetchVersionsAsync(PackageQuery query, CancellationToken ct)
+        {
+            Interlocked.Increment(ref _calls);
+            return ValueTask.FromResult<IReadOnlyList<OnlineVersionItem>>(Array.Empty<OnlineVersionItem>());
+        }
     }
 
     /// <summary>空内置源（离线测试：内置源不参与版本枚举，仅 LocalDir 生效）。</summary>
@@ -385,6 +403,206 @@ public sealed class PackageManagerViewModelTests
             composition.Dispose();
             await registry.CancelAllAsync();
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    // ---- 本地优先：进页面先给本地版本，不发网络请求 ----
+
+    [Fact(DisplayName = "本地优先：构造后即列出已下载/已安装版本，且不发起在线查询")]
+    public async Task LoadCompleted_ListsLocalVersions_WithoutNetwork()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vmpkg-" + Guid.NewGuid().ToString("N"));
+        var zipDir = Path.Combine(root, "zips");
+        var zipPath = WriteZip(zipDir, "8.2.0");
+        var counting = new CountingSource();
+        var (composition, registry) = BuildComposition(root, zipDir, counting);
+        try
+        {
+            await composition.Store.RegisterAsync(new PackageIndexEntry
+            {
+                Identity = PackageManager.BuildIdentity(Nginx, "8.2.0", composition.Platform),
+                State = PackageState.Downloaded,
+                ZipPath = zipPath,
+                Url = "https://example.invalid/nginx-8.2.0.zip",
+            }, CancellationToken.None);
+
+            var vm = new PackageManagerViewModel(composition.Manager, composition.Platform, Nginx, zipDir);
+            await vm.LoadCompleted;
+
+            vm.Versions.Select(v => v.Version).Should().Equal("8.2.0");
+            vm.Versions[0].State.Should().Be(PackageState.Downloaded, "本地条目要带状态徽章");
+            counting.Calls.Should().Be(0, "本地载入不能偷偷查在线源（离线时那会是一段白等）");
+            vm.IsBusy.Should().BeFalse();
+        }
+        finally
+        {
+            composition.Dispose();
+            await registry.CancelAllAsync();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact(DisplayName = "本地优先：已下载的包直接装本地 zip，不去网络重下")]
+    public async Task Install_UsesLocalZip_WhenAlreadyDownloaded()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vmpkg-" + Guid.NewGuid().ToString("N"));
+        var zipDir = Path.Combine(root, "zips");
+        var zipPath = WriteZip(zipDir, "8.2.0");
+        var (composition, registry) = BuildComposition(root, zipDir);
+        try
+        {
+            // Url 指向必然连不上的地址：装成功就只能是因为用了本地 zip。
+            await composition.Store.RegisterAsync(new PackageIndexEntry
+            {
+                Identity = PackageManager.BuildIdentity(Nginx, "8.2.0", composition.Platform),
+                State = PackageState.Downloaded,
+                ZipPath = zipPath,
+                Url = "https://127.0.0.1:1/nginx-8.2.0.zip",
+            }, CancellationToken.None);
+
+            var vm = new PackageManagerViewModel(composition.Manager, composition.Platform, Nginx, zipDir);
+            await vm.LoadCompleted;
+            vm.SelectedVersion = vm.Versions.Single();
+
+            await vm.InstallCommand.ExecuteAsync(null);
+
+            vm.StatusText.Should().Contain("已安装", $"实际='{vm.StatusText}'");
+            vm.ProgressPercent.Should().Be(100);
+            vm.IsDownloading.Should().BeFalse("装完要把下载态收掉");
+            vm.Versions.Single().State.Should().Be(PackageState.Installed);
+        }
+        finally
+        {
+            composition.Dispose();
+            await registry.CancelAllAsync();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact(DisplayName = "刷新：在线源没列出的本地已装版本不会被抹掉")]
+    public async Task Refresh_KeepsLocalOnlyVersions()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vmpkg-" + Guid.NewGuid().ToString("N"));
+        var zipDir = Path.Combine(root, "zips");
+        var cacheDir = Path.Combine(root, "cache"); // 不在任何源里：只作为索引条目的 zip 落点
+        var zipPath = WriteZip(cacheDir, "8.3.0");
+        var (composition, registry) = BuildComposition(root, zipDir, new FixedSource("8.4.0"));
+        try
+        {
+            await composition.Store.RegisterAsync(new PackageIndexEntry
+            {
+                Identity = PackageManager.BuildIdentity(Nginx, "8.3.0", composition.Platform),
+                State = PackageState.Installed,
+                ZipPath = zipPath,
+                Url = "https://example.invalid/nginx-8.3.0.zip",
+            }, CancellationToken.None);
+
+            var vm = new PackageManagerViewModel(composition.Manager, composition.Platform, Nginx, zipDir);
+            await vm.LoadCompleted;
+            await vm.RefreshCommand.ExecuteAsync(null);
+
+            vm.Versions.Select(v => v.Version).Should().Contain("8.4.0").And.Contain("8.3.0",
+                "在线源下架了用户装着的版本，不能因此把它从列表里抹掉");
+            vm.Versions.First(v => v.Version == "8.3.0").State.Should().Be(PackageState.Installed);
+        }
+        finally
+        {
+            composition.Dispose();
+            await registry.CancelAllAsync();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>固定返回一组版本的源（模拟"在线源只列当前发布版本"）。</summary>
+    private sealed class FixedSource(params string[] versions) : IPackageSource
+    {
+        public string SourceId => "builtin.fixed";
+        public PackageSourceKind Kind => PackageSourceKind.OneEnvApi;
+
+        public ValueTask<IReadOnlyList<OnlineVersionItem>> FetchVersionsAsync(PackageQuery query, CancellationToken ct)
+            => ValueTask.FromResult<IReadOnlyList<OnlineVersionItem>>(versions
+                .Select(v => new OnlineVersionItem
+                {
+                    Version = v,
+                    Url = "https://example.invalid/nginx-" + v + ".zip",
+                    SourceId = SourceId,
+                })
+                .ToArray());
+    }
+
+    // ---- 进度文案：百分比与字节（控件是纯计算，可直接断言） ----
+    [Fact(DisplayName = "进度文案：有总量给「百分比 + 已收/总量」，无总量只说已收字节")]
+    public void ProgressText_ShowsPercentAndBytes()
+    {
+        var withTotal = DownloadProgressControl.Compose(42, 44_000_000, 105_000_000);
+        withTotal.Should().StartWith("42%");
+        withTotal.Should().Contain("/", "要让用户看出还剩多少");
+
+        DownloadProgressControl.Compose(0, 1024, -1).Should().Be("1 KB",
+            "服务器没给 Content-Length 时不能编一个假百分比");
+        DownloadProgressControl.Compose(0, 0, -1).Should().BeEmpty("没开始下载就不该有文案");
+        DownloadProgressControl.Compose(0, 0, 0).Should().BeEmpty();
+    }
+
+    [Fact(DisplayName = "字节格式化：B 不带小数，KB 起保留一位")]
+    public void FormatBytes_IsReadable()
+    {
+        DownloadProgressControl.FormatBytes(512).Should().Be("512 B");
+        DownloadProgressControl.FormatBytes(1536).Should().Be(
+            string.Format(System.Globalization.CultureInfo.CurrentCulture, "{0:0.#} KB", 1.5));
+        DownloadProgressControl.FormatBytes(-1).Should().Be("-");
+    }
+
+    // ---- 进度投递：跨线程合并，最后一次快照不能丢 ----
+
+    [Fact(DisplayName = "进度投递：跨线程上报被合并，最后一次（Completed）不丢")]
+    public async Task CoalescingProgress_Coalesces_And_KeepsLast()
+    {
+        // 显式传上下文而不是改线程的 ambient 上下文：后者会把 await 续体也排进这个没人泵的队列。
+        var context = new RecordingSyncContext();
+        var applied = new List<long>();
+        var sink = new CoalescingProgress(p => applied.Add(p.ReceivedBytes), context);
+
+        // 后台线程（真实下载的形状）：按块连续上报。
+        await Task.Run(() =>
+        {
+            for (long i = 1; i <= 200; i++)
+                sink.Report(new DownloadProgress { ReceivedBytes = i, TotalBytes = 200 });
+        });
+
+        applied.Should().BeEmpty("投递前不该在后台线程直接改绑定属性");
+        context.Drain();
+
+        applied.Should().NotBeEmpty();
+        applied[^1].Should().Be(200, "最后一次快照丢失 = 进度条停在半路");
+        applied.Should().HaveCountLessThan(200, "200 次回调必须被合并，否则消息泵会被刷满");
+    }
+
+    // 只记录 Post、由测试显式 Drain 的上下文（模拟 UI 线程的消息泵）。
+    private sealed class RecordingSyncContext : SynchronizationContext
+    {
+        private readonly Queue<(SendOrPostCallback Callback, object? State)> _posts = new();
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            lock (_posts)
+                _posts.Enqueue((d, state));
+        }
+
+        public void Drain()
+        {
+            while (true)
+            {
+                (SendOrPostCallback Callback, object? State) next;
+                lock (_posts)
+                {
+                    if (_posts.Count == 0)
+                        return;
+                    next = _posts.Dequeue();
+                }
+
+                next.Callback(next.State);
+            }
         }
     }
 }

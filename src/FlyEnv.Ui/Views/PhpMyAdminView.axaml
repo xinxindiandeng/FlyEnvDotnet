@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="using:FlyEnv.Ui"
+             xmlns:controls="using:FlyEnv.Ui.Controls"
              x:Class="FlyEnv.Ui.Views.PhpMyAdminView">
   <!-- phpMyAdmin 一键建站（ext:phpmyadmin）：版本/根目录只读展示，域名与端口可改。 -->
   <UserControl.Resources>
@@ -21,6 +22,13 @@
       <Button Content="{x:Static ui:UiStrings.PmaBtnInstall}" Command="{Binding InstallCommand}"
               IsEnabled="{Binding !IsBusy}" />
     </StackPanel>
+
+    <!-- 下载进度（仅"安装最新版"期间出现）：条 + 百分比/字节。 -->
+    <controls:DownloadProgressControl IsVisible="{Binding IsProgressVisible}"
+                                      Percent="{Binding ProgressPercent}"
+                                      ReceivedBytes="{Binding ReceivedBytes}"
+                                      TotalBytes="{Binding TotalBytes}"
+                                      IsIndeterminate="{Binding IsProgressIndeterminate}" />
 
     <!-- 建站参数：PHP 版本 / 域名 / 端口 / 建站 -->
     <StackPanel Orientation="Horizontal" Spacing="8">
