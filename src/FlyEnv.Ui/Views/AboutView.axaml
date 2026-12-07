@@ -39,7 +39,7 @@
           <TextBlock Text="Serilog — Apache License 2.0" />
           <TextBlock Text="xUnit — Apache License 2.0" />
           <TextBlock Text="FluentAssertions — Apache License 2.0" />
-          <TextBlock Text="demo/FlyEnv (Vue3 原版) — GPL-3.0，参考实现" />
+          <TextBlock Text="{x:Static ui:UiStrings.AboutDemoReference}" />
         </ItemsControl.Items>
       </ItemsControl>
     </Expander>

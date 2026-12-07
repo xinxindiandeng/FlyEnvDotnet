@@ -39,8 +39,8 @@ public static class MessageDialog
             VerticalAlignment = VerticalAlignment.Center,
         };
 
-        var yes = new Button { Content = yesText ?? "确定", Width = 88 };
-        var no = new Button { Content = noText ?? "取消", Width = 88 };
+        var yes = new Button { Content = yesText ?? UiStrings.BtnOk, Width = 88 };
+        var no = new Button { Content = noText ?? UiStrings.BtnCancel, Width = 88 };
         var result = false;
         yes.Click += (_, _) => { result = true; dialog.Close(); };
         no.Click += (_, _) => dialog.Close();

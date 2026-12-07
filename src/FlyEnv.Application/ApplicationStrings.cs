@@ -60,6 +60,15 @@ internal static class ApplicationStrings
         StringCatalog.Register("app.notify.installFailed", "安装失败：{0} {1} — {2}");
         StringCatalog.Register("app.notify.servicePaused", "已暂停 {0}（进程 {1} 仍在，端口未释放；恢复后继续）");
         StringCatalog.Register("app.notify.serviceResumed", "已恢复 {0}（进程 {1}）");
+        // 通知标题（横幅主句；正文可含诊断细节，标题必须是用户母语）。
+        StringCatalog.Register("app.notify.title.installDone", "安装完成");
+        StringCatalog.Register("app.notify.title.installFailed", "安装失败");
+        StringCatalog.Register("app.notify.title.servicePaused", "服务已暂停");
+        StringCatalog.Register("app.notify.title.serviceResumed", "服务已恢复");
+        // AI 内置提示词模板名（AI 页下拉可见）。
+        StringCatalog.Register("app.ai.prompt.diagnose", "环境诊断");
+        StringCatalog.Register("app.ai.prompt.config", "配置生成");
+        StringCatalog.Register("app.ai.prompt.explain", "命令解释");
         // 站点（A15）
         StringCatalog.Register("app.site.invalidName", "站点域名无效：{0}");
         StringCatalog.Register("app.site.rootMissing", "站点根目录不存在：{0}");
@@ -240,6 +249,27 @@ internal static class ApplicationStrings
 
     /// <summary>服务恢复通知（{0}=模块，{1}=PID）。</summary>
     public static string NotifyServiceResumed => StringCatalog.Get("app.notify.serviceResumed");
+
+    /// <summary>通知标题：安装完成。</summary>
+    public static string NotifyTitleInstallDone => StringCatalog.Get("app.notify.title.installDone");
+
+    /// <summary>通知标题：安装失败。</summary>
+    public static string NotifyTitleInstallFailed => StringCatalog.Get("app.notify.title.installFailed");
+
+    /// <summary>通知标题：服务已暂停。</summary>
+    public static string NotifyTitleServicePaused => StringCatalog.Get("app.notify.title.servicePaused");
+
+    /// <summary>通知标题：服务已恢复。</summary>
+    public static string NotifyTitleServiceResumed => StringCatalog.Get("app.notify.title.serviceResumed");
+
+    /// <summary>AI 模板名：环境诊断。</summary>
+    public static string AiPromptDiagnose => StringCatalog.Get("app.ai.prompt.diagnose");
+
+    /// <summary>AI 模板名：配置生成。</summary>
+    public static string AiPromptConfig => StringCatalog.Get("app.ai.prompt.config");
+
+    /// <summary>AI 模板名：命令解释。</summary>
+    public static string AiPromptExplain => StringCatalog.Get("app.ai.prompt.explain");
 
     /// <summary>已处于暂停状态（{0}=模块）。</summary>
     public static string ServiceAlreadyPaused => StringCatalog.Get("app.service.alreadyPaused");

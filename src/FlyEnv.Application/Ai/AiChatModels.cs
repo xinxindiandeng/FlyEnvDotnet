@@ -28,7 +28,7 @@ public static class AiChatDefaults
         new AiPrompt
         {
             Id = "builtin-diagnose",
-            Name = "环境诊断",
+            Name = ApplicationStrings.AiPromptDiagnose,
             Content = "你是 FlyEnv 的开发环境助手。用户会描述本地服务（Nginx/Apache/MySQL/PHP/Redis 等）"
                 + "启动失败或访问异常的现象。请按「可能原因 → 排查命令 → 修复步骤」给出简洁可执行的建议，"
                 + "命令使用当前操作系统的写法，不确定时先让用户提供日志片段。",
@@ -36,14 +36,14 @@ public static class AiChatDefaults
         new AiPrompt
         {
             Id = "builtin-config",
-            Name = "配置生成",
+            Name = ApplicationStrings.AiPromptConfig,
             Content = "你是服务器配置助手。根据用户给出的需求生成 Nginx / Apache / PHP / MySQL 配置片段，"
                 + "只输出配置本身并附一段简短说明；涉及路径时使用占位符（如 {root}）并说明替换规则。",
         },
         new AiPrompt
         {
             Id = "builtin-explain",
-            Name = "命令解释",
+            Name = ApplicationStrings.AiPromptExplain,
             Content = "你是命令行助手。解释用户给出的命令/脚本的每一部分作用，指出潜在风险（删除、覆盖、提权），"
                 + "并在必要时给出更安全的等价写法。",
         },

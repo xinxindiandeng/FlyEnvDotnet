@@ -20,6 +20,7 @@ internal static partial class UiStrings
     // ---- 侧边栏（v2：搜索与空结果） ----
     public static string SidebarSearch => StringCatalog.Get("ui.sidebar.search");
     public static string SidebarNoMatch => StringCatalog.Get("ui.sidebar.noMatch");
+    public static string NotifyDismiss => StringCatalog.Get("ui.notify.dismiss");
     public static string ConfirmExit => StringCatalog.Get("ui.confirm.exit");
     public static string ConfirmTitle => StringCatalog.Get("ui.confirm.title");
     public static string ConfirmUntrusted => StringCatalog.Get("ui.confirm.untrusted");
@@ -54,6 +55,7 @@ internal static partial class UiStrings
 
     // ---- 包管理页：本地导入 ----
     public static string PkgBtnImport => StringCatalog.Get("ui.pkg.btn.import");
+    public static string PkgImportFilter => StringCatalog.Get("ui.pkg.importFilter");
     public static string PkgBtnOpenDownloads => StringCatalog.Get("ui.pkg.btn.openDownloads");
     public static string StatusImportMissing => StringCatalog.Get("ui.pkg.importMissing");
     public static string StatusImported => StringCatalog.Get("ui.pkg.imported");
@@ -86,6 +88,7 @@ internal static partial class UiStrings
     public static string MenuUpdate => StringCatalog.Get("ui.menu.update");
 
     // ---- 站点管理 ----
+    public static string SiteTab => StringCatalog.Get("ui.site.tab");
     public static string SiteHeader => StringCatalog.Get("ui.site.header");
     public static string SiteNameWatermark => StringCatalog.Get("ui.site.nameWatermark");
     public static string SiteRootWatermark => StringCatalog.Get("ui.site.rootWatermark");
@@ -191,6 +194,7 @@ internal static partial class UiStrings
     public static string AboutModules => StringCatalog.Get("ui.about.modules");
     public static string AboutCategories => StringCatalog.Get("ui.about.categories");
     public static string AboutCopyright => StringCatalog.Get("ui.about.copyright");
+    public static string AboutDemoReference => StringCatalog.Get("ui.about.demoReference");
 
     // ---- 状态栏 ----
     public static string StatusOverallHealth => StringCatalog.Get("ui.status.overallHealth");

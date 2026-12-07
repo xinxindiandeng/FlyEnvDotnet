@@ -18,7 +18,7 @@ public sealed class SiteExtensionPage : PageComponentBase
     }
 
     public override string Id => "ext:site";
-    public override string Title => "站点";
+    public override string Title => UiStrings.SiteTab;
     public override string Icon => "🌐";
     public override Control View => _view;
 }

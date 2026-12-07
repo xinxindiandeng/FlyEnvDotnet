@@ -279,7 +279,9 @@ public sealed class PackageManager
             await _notifier.NotifyAsync(new UserNotification
             {
                 Level = level,
-                Title = level == NotificationLevel.Success ? "安装完成" : "安装失败",
+                Title = level == NotificationLevel.Success
+                    ? ApplicationStrings.NotifyTitleInstallDone
+                    : ApplicationStrings.NotifyTitleInstallFailed,
                 Message = string.Format(CultureInfo.CurrentCulture, format, module, version, detail),
                 Flag = flag,
                 Key = key,

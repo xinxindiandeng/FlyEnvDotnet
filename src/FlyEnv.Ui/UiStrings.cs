@@ -75,6 +75,12 @@ internal static partial class UiStrings
     /// <summary>服务管理页签标题。</summary>
     public static string TabService => StringCatalog.Get("ui.tab.service");
 
+    /// <summary>通用确认按钮（确认对话框缺省值）。</summary>
+    public static string BtnOk => StringCatalog.Get("ui.btn.ok");
+
+    /// <summary>通用取消按钮（确认对话框缺省值）。</summary>
+    public static string BtnCancel => StringCatalog.Get("ui.btn.cancel");
+
     /// <summary>启动按钮。</summary>
     public static string BtnStart => StringCatalog.Get("ui.btn.start");
 

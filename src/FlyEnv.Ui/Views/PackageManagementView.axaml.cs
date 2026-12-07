@@ -53,7 +53,7 @@ public partial class PackageManagementView : UserControl
                 {
                     Title = UiStrings.PkgBtnImport,
                     AllowMultiple = false,
-                    FileTypeFilter = new[] { new FilePickerFileType("zip 安装包") { Patterns = new[] { "*.zip" } } },
+                    FileTypeFilter = new[] { new FilePickerFileType(UiStrings.PkgImportFilter) { Patterns = new[] { "*.zip" } } },
                 }).ConfigureAwait(true)
                 : null;
             if (files is { Count: > 0 })

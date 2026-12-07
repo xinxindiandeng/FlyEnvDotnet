@@ -115,7 +115,7 @@ public static class PageRegistrar
         // 扩展位页（ext:site：WebServer 分类注入站点管理页签；经注册表 IsExtension 匹配）。
         pages.Register(new PageDescriptor
         {
-            Id = "ext:site", Title = "站点", Icon = IconGlyphs.Site, Group = "extensions",
+            Id = "ext:site", Title = UiStrings.SiteTab, Icon = IconGlyphs.Site, Group = "extensions",
             Category = ModuleCategory.WebServer,
             IsExtension = true,
             Factory = () => new SiteExtensionPage(ctx.Sites),

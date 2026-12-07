@@ -221,14 +221,14 @@ public sealed class CronExpression
     /// <summary>常用预设（界面下拉用；与 demo ScheduleHelper 的常见档位对齐）。</summary>
     public static IReadOnlyList<CronPreset> Presets { get; } =
     [
-        new CronPreset("每分钟", "* * * * *"),
-        new CronPreset("每 5 分钟", "*/5 * * * *"),
-        new CronPreset("每 15 分钟", "*/15 * * * *"),
-        new CronPreset("每小时", "0 * * * *"),
-        new CronPreset("每天 00:00", "0 0 * * *"),
-        new CronPreset("每天 09:00", "0 9 * * *"),
-        new CronPreset("每周一 09:00", "0 9 * * 1"),
-        new CronPreset("每月 1 日 00:00", "0 0 1 * *"),
+        new CronPreset(CronStrings.PresetEveryMinute, "* * * * *"),
+        new CronPreset(CronStrings.PresetEvery5Min, "*/5 * * * *"),
+        new CronPreset(CronStrings.PresetEvery15Min, "*/15 * * * *"),
+        new CronPreset(CronStrings.PresetHourly, "0 * * * *"),
+        new CronPreset(CronStrings.PresetDailyMidnight, "0 0 * * *"),
+        new CronPreset(CronStrings.PresetDaily9, "0 9 * * *"),
+        new CronPreset(CronStrings.PresetWeeklyMonday9, "0 9 * * 1"),
+        new CronPreset(CronStrings.PresetMonthly1st, "0 0 1 * *"),
     ];
 }
 

@@ -136,7 +136,9 @@ public sealed partial class LifecycleCoordinator
             await _notifier.NotifyAsync(new UserNotification
             {
                 Level = level,
-                Title = level == NotificationLevel.Warning ? "服务已暂停" : "服务已恢复",
+                Title = level == NotificationLevel.Warning
+                    ? ApplicationStrings.NotifyTitleServicePaused
+                    : ApplicationStrings.NotifyTitleServiceResumed,
                 Message = string.Format(CultureInfo.CurrentCulture, format, flag.Name, pid),
                 Flag = flag,
                 Key = $"svc.{level}:{flag.Name}:{pid}",

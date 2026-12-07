@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using FlyEnv.Core.Localization;
 
 namespace FlyEnv.Ui.Tests;
@@ -35,15 +36,82 @@ public sealed class LocalizationContractTests
     public void LanguagePacks_KeySets_AlignAcrossCultures()
     {
         var zh = LoadPack("zh-CN");
-        var en = LoadPack("en-US");
 
-        zh.Count.Should().BeGreaterThan(200, "语言包应承载全部 UI 正文");
-        en.Keys.Should().BeEquivalentTo(zh.Keys,
-            "en-US 与 zh-CN 的 key 集合必须逐一对齐（新增 key 必须两边同步）");
+        zh.Count.Should().BeGreaterThan(400, "语言包应承载全部 UI 正文");
 
-        // 值不允许为空：空值会在界面上表现为空白而非回退文案。
-        foreach (var (key, value) in zh.Concat(en))
-            value.Should().NotBeNullOrEmpty($"key {key} 的文案不允许为空");
+        // 31 个内置包必须与 zh-CN 逐一对齐：只对齐 en-US 会漏掉其余 28 个包，
+        // 缺 key 时界面会静默回退中文（曾发生：新增功能 35 个 key 只有中英两包）。
+        foreach (var option in LanguagePacks.Supported)
+        {
+            var pack = LoadPack(option.Code);
+            pack.Keys.Should().BeEquivalentTo(zh.Keys,
+                $"{option.Code} 与 zh-CN 的 key 集合必须逐一对齐（新增 key 必须所有包同步）");
+
+            // 值不允许为空：空值会在界面上表现为空白而非回退文案。
+            foreach (var (key, value) in pack)
+                value.Should().NotBeNullOrEmpty($"{option.Code}.json 的 {key} 文案不允许为空");
+        }
+    }
+
+    [Fact]
+    public void LanguagePacks_Placeholders_MatchZhCn()
+    {
+        // {0}/{1} 是 string.Format 契约：翻译漏占位符会在运行时原样露出或吞掉参数。
+        var zh = LoadPack("zh-CN");
+        var placeholder = new Regex(@"\{\d+\}", RegexOptions.CultureInvariant);
+
+        foreach (var option in LanguagePacks.Supported)
+        {
+            var pack = LoadPack(option.Code);
+            foreach (var (key, value) in pack)
+            {
+                placeholder.Matches(value).Select(m => m.Value).OrderBy(v => v, StringComparer.Ordinal)
+                    .Should().Equal(
+                        placeholder.Matches(zh[key]).Select(m => m.Value).OrderBy(v => v, StringComparer.Ordinal),
+                        $"{option.Code}.json 的 {key} 占位符必须与 zh-CN 一致");
+            }
+        }
+    }
+
+    [Fact]
+    public void NewUiTexts_AreLocalized_NotEnglishPlaceholders()
+    {
+        // 2026-12 补齐的这批文案（曾整批缺失或英文占位）锁死"翻过"，防止再次回退。
+        // ui.site.btn.edit 在印尼语中恰为 "Edit"，属合法同形，故不在锁死列表。
+        var keys = new[]
+        {
+            "ui.sidebar.search", "ui.sidebar.noMatch",
+            "ui.site.useSsl", "ui.site.useSslHint",
+            "ui.pma.header", "ui.pma.noInstalled",
+            "ui.site.btn.save", "ui.site.editing",
+            "ui.settings.downloadsDir", "ui.settings.downloadsDirHint", "ui.settings.savedRestart",
+            "ui.site.notFound", "ui.about.demoReference", "ui.pkg.importFilter",
+            "ui.notify.dismiss",
+        };
+        var english = LoadPack("en-US");
+        foreach (var option in LanguagePacks.Supported)
+        {
+            if (option.Code == "en-US")
+                continue;
+
+            var pack = LoadPack(option.Code);
+            foreach (var key in keys)
+                pack[key].Should().NotBe(english[key], $"{option.Code}.json 的 {key} 仍是英文占位");
+        }
+    }
+
+    [Theory]
+    [InlineData("ja-JP", "app.cron.preset.everyMinute", "毎分")]
+    [InlineData("ru-RU", "app.cron.preset.everyMinute", "Каждую минуту")]
+    [InlineData("bn-BD", "app.cron.preset.everyMinute", "প্রতি মিনিটে")]
+    [InlineData("ja-JP", "app.notify.title.installDone", "インストール完了")]
+    [InlineData("en-US", "app.cron.defaultName", "Task")]
+    public void AppLayerStrings_AreServedFromLoadedPacks(string culture, string key, string expected)
+    {
+        // 应用层（cron 预设/校验、通知标题、AI 模板名）与 UI 壳共用同一个目录。
+        // 只测 JSON 对齐不够：这里证明运行时 Get(culture) 真的取到译文（否则界面仍回退中文）。
+        LanguagePacks.LoadAll();
+        StringCatalog.Get(key, culture).Should().Be(expected);
     }
 
     [Fact]
