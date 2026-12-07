@@ -30,6 +30,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# Windows 上 Python 的 stdout 默认是本地代码页（CI runner 是 cp1252）：
+# 打印中文/箭头会直接 UnicodeEncodeError 崩掉，而且报错位置看起来像"打包失败"。
+# 显式切 UTF-8 并把不可编码字符替换掉——日志编码不该让门禁红。
+for _stream in (sys.stdout, sys.stderr):
+    _stream.reconfigure(encoding="utf-8", errors="replace")
+
 DESKTOP = "src/FlyEnv.Hosts.Desktop/FlyEnv.Hosts.Desktop.csproj"
 MODULE_HOST = "src/FlyEnv.Hosts.ModuleHost/FlyEnv.Hosts.ModuleHost.csproj"
 HELPER = "src/FlyEnv.Helper/FlyEnv.Helper.csproj"
