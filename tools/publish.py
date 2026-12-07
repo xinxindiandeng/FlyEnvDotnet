@@ -23,7 +23,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 import shutil
 import subprocess
 import sys
@@ -50,6 +49,27 @@ def run(cmd: list[str], what: str) -> None:
     if result.returncode != 0:
         print(f"[publish] 失败：{what}（退出码 {result.returncode}）", file=sys.stderr)
         sys.exit(2)
+
+
+def snapshot_lock_files() -> dict[Path, bytes]:
+    """记下所有 packages.lock.json 的内容。
+
+    为什么必须记：`dotnet publish -r <rid>` 是 RID 还原，NuGet 会把锁文件改写成
+    带 `net10.0/<rid>` 段的新格式（version 1 → 2）。CI 的 `--locked-mode` 依赖这份文件，
+    一次本地打包就能把它带偏——上一轮 Linux 腿的 NU1004 就是这么来的。
+    用 `-p:RestorePackagesWithLockFile=false` 挡不住（锁文件存在时报 NU1005），
+    所以只能在打包前后自己还原。
+    """
+    return {p: p.read_bytes() for p in ROOT.glob("src/**/packages.lock.json")}
+
+
+def restore_lock_files(snapshot: dict[Path, bytes]) -> int:
+    changed = 0
+    for path, content in snapshot.items():
+        if path.read_bytes() != content:
+            path.write_bytes(content)
+            changed += 1
+    return changed
 
 
 def publish(project: str, rid: str, out: Path, extra: list[str]) -> None:
@@ -96,21 +116,8 @@ def size_report(out: Path, top: int = 8) -> int:
     return total
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="发布打包（自包含 + 原生宿主 + 体积门禁）")
-    parser.add_argument("--rid", default="win-x64", help="目标 RID（默认 win-x64）")
-    parser.add_argument("--out", default=None, help="输出目录（默认 out/publish/<rid>）")
-    parser.add_argument("--skip-aot", action="store_true",
-                        help="跳过原生宿主（本机没装 MSVC 时用；产物不完整，会明确警告）")
-    parser.add_argument("--budget-mb", type=float, default=180.0,
-                        help="体积预算（MB，默认 180）")
-    args = parser.parse_args()
-
-    out = Path(args.out) if args.out else ROOT / "out" / "publish" / args.rid
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True, exist_ok=True)
-
+def _build(args: argparse.Namespace, out: Path) -> int:
+    """打包主体：publish → 收原生宿主 → 剥 pdb → 体积表 → 门禁。"""
     publish(DESKTOP, args.rid, out, [])
 
     if args.skip_aot:
@@ -158,6 +165,32 @@ def main() -> int:
 
     print(f"\n[publish] 通过：{total / MB:.1f} MB（预算 {args.budget_mb:.0f} MB）")
     return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="发布打包（自包含 + 原生宿主 + 体积门禁）")
+    parser.add_argument("--rid", default="win-x64", help="目标 RID（默认 win-x64）")
+    parser.add_argument("--out", default=None, help="输出目录（默认 out/publish/<rid>）")
+    parser.add_argument("--skip-aot", action="store_true",
+                        help="跳过原生宿主（本机没装 MSVC 时用；产物不完整，会明确警告）")
+    parser.add_argument("--budget-mb", type=float, default=180.0,
+                        help="体积预算（MB，默认 180）")
+    args = parser.parse_args()
+
+    out = Path(args.out) if args.out else ROOT / "out" / "publish" / args.rid
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    # 打包前后锁文件必须一致：RID 还原会改写它，而 CI 的 --locked-mode 依赖原样。
+    locks = snapshot_lock_files()
+    try:
+        code = _build(args, out)
+    finally:
+        reverted = restore_lock_files(locks)
+        if reverted:
+            print(f"[publish] 已还原 {reverted} 份被 RID 还原改写的 packages.lock.json")
+    return code
 
 
 if __name__ == "__main__":
