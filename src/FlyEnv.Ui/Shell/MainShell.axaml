@@ -18,6 +18,10 @@
 
     <ContentControl x:Name="ContentHost" Grid.Row="1" Grid.Column="1" />
 
+    <!-- 通知横幅悬浮层：与内容区同格、右上对齐；隐藏时 IsVisible=false 不参与布局/命中测试。 -->
+    <ContentControl x:Name="NotificationHost" Grid.Row="1" Grid.Column="1"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" />
+
     <ContentControl x:Name="StatusBarHost" Grid.Row="2" Grid.ColumnSpan="2" />
   </Grid>
 </UserControl>

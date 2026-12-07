@@ -1,5 +1,8 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Markup.Xaml;
+using FlyEnv.Ui.Controls;
 using FlyEnv.Ui.Navigation;
 using FlyEnv.Ui.ViewModels;
 
@@ -58,11 +61,16 @@ public partial class MainShell : UserControl, IDisposable
         var titleBarHost = this.FindControl<ContentControl>("TitleBarHost")!;
         var sidebarHost = this.FindControl<ContentControl>("SidebarHost")!;
         var contentHost = this.FindControl<ContentControl>("ContentHost")!;
+        var notificationHost = this.FindControl<ContentControl>("NotificationHost")!;
         var statusBarHost = this.FindControl<ContentControl>("StatusBarHost")!;
 
         titleBarHost.Content = _titleBar;
         sidebarHost.Content = _sidebar;
         contentHost.Content = ContentRegion;
+        notificationHost.Content = new NotificationBannerControl(shell);
+        // 隐藏时 IsVisible=false：既不占布局空间，也不拦截内容区的点击。
+        notificationHost.Bind(Visual.IsVisibleProperty,
+            new Binding(nameof(ShellViewModel.HasNotification)) { Source = shell });
         statusBarHost.Content = new StatusBarRegion(shell);
 
         nav.CurrentChanged += OnCurrentChanged;

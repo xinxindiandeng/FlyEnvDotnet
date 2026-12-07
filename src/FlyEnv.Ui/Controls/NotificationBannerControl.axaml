@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FlyEnv.Ui.ViewModels"
+             xmlns:ui="using:FlyEnv.Ui"
+             x:Class="FlyEnv.Ui.Controls.NotificationBannerControl"
+             x:DataType="vm:ShellViewModel"
+             IsVisible="{Binding HasNotification}">
+  <!--
+    本地通知横幅（安装完成/失败、服务暂停/恢复）：悬浮在内容区右上角，不占布局。
+    强调色用四条互斥 DynamicResource 色条（与状态栏健康点同一做法），主题切换自动跟随；
+    关闭按钮 Command 走 VM，8 秒自动收起由窗口层的 DispatcherTimer 驱动。
+  -->
+  <Border Classes="card" Width="380" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Top"
+          Margin="0,14,18,0" BoxShadow="0 8 24 -10 #33000000">
+    <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,12,10,12">
+      <Grid Grid.Column="0" Width="3" Margin="0,0,10,0">
+        <Border CornerRadius="2" Background="{DynamicResource Brush.Info}"
+                IsVisible="{Binding NotificationIsInfo}" />
+        <Border CornerRadius="2" Background="{DynamicResource Brush.Success}"
+                IsVisible="{Binding NotificationIsSuccess}" />
+        <Border CornerRadius="2" Background="{DynamicResource Brush.Warning}"
+                IsVisible="{Binding NotificationIsWarning}" />
+        <Border CornerRadius="2" Background="{DynamicResource Brush.Danger}"
+                IsVisible="{Binding NotificationIsError}" />
+      </Grid>
+
+      <StackPanel Grid.Column="1" Spacing="2">
+        <TextBlock Text="{Binding NotificationTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding NotificationMessage}" Classes="caption" TextWrapping="Wrap"
+                   Foreground="{DynamicResource Brush.TextSecondary}" />
+      </StackPanel>
+
+      <Button Grid.Column="2" Classes="icon" Content="×" VerticalAlignment="Top"
+              ToolTip.Tip="{x:Static ui:UiStrings.NotifyDismiss}"
+              Command="{Binding DismissCommand}" />
+    </Grid>
+  </Border>
+</UserControl>

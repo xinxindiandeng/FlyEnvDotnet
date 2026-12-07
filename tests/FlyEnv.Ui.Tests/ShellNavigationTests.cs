@@ -1,9 +1,11 @@
+using FlyEnv.Application.Events;
 using FlyEnv.Application.Registry;
 using System.IO;
 using FlyEnv.Core.Errors;
 using FlyEnv.Core.Events;
 using FlyEnv.Core.Lifecycle;
 using FlyEnv.Core.ModuleContracts;
+using FlyEnv.Core.Notifications;
 using FlyEnv.Core.PackageContracts;
 using FlyEnv.Core.Platform;
 using FlyEnv.Core.ValueObjects;
@@ -112,6 +114,30 @@ public sealed class ShellNavigationTests
         public IReadOnlyList<ModuleFlag> QueryableFlags() => _all.Select(d => d.Flag).ToArray();
         public void RegisterExtension(ModuleDescriptor descriptor) { }
         public bool TryUnregisterExtension(ModuleFlag flag) => false;
+    }
+
+    /// <summary>同步派发的事件总线替身（生产总线经通道异步派发，测试要的是确定性）。</summary>
+    private sealed class StubEventBus : IEventBus
+    {
+        private Func<UserNotified, CancellationToken, Task>? _userNotified;
+        public bool UserNotifiedSubscriptionDisposed { get; private set; }
+
+        public Task PublishAsync<T>(T @event, CancellationToken ct) where T : DomainEvent
+            => @event is UserNotified e && _userNotified is not null
+                ? _userNotified(e, ct)
+                : Task.CompletedTask;
+
+        public IDisposable Subscribe<T>(Func<T, CancellationToken, Task> handler) where T : DomainEvent
+        {
+            if (typeof(T) == typeof(UserNotified))
+                _userNotified = (Func<UserNotified, CancellationToken, Task>)(object)handler;
+            return new Subscription(this);
+        }
+
+        private sealed class Subscription(StubEventBus owner) : IDisposable
+        {
+            public void Dispose() => owner.UserNotifiedSubscriptionDisposed = true;
+        }
     }
 
     // ---- 分组装配 ----
@@ -320,6 +346,67 @@ public sealed class ShellNavigationTests
         failures.Should().Be(1);          // nginx 失败计入；php 未安装直接跳过
         lifecycle.StartCalls.Should().Be(1);
     }
+
+    // ---- 本地通知横幅（UserNotified → 用户可见） ----
+
+    [Theory(DisplayName = "ShellViewModel：通知事件 → 横幅显示，级别映射四态强调色")]
+    [InlineData(NotificationLevel.Info)]
+    [InlineData(NotificationLevel.Success)]
+    [InlineData(NotificationLevel.Warning)]
+    [InlineData(NotificationLevel.Error)]
+    public async Task ShellViewModel_Notification_ShowsBannerWithLevel(NotificationLevel level)
+    {
+        var bus = new StubEventBus();
+        using var shell = NewShellWithBus(bus);
+        shell.HasNotification.Should().BeFalse();
+
+        await bus.PublishAsync(
+            new UserNotified { Level = level, Title = "标题", Message = "正文", Key = "k" },
+            CancellationToken.None);
+
+        shell.HasNotification.Should().BeTrue();
+        shell.NotificationTitle.Should().Be("标题");
+        shell.NotificationMessage.Should().Be("正文");
+        shell.NotificationIsInfo.Should().Be(level == NotificationLevel.Info);
+        shell.NotificationIsSuccess.Should().Be(level == NotificationLevel.Success);
+        shell.NotificationIsWarning.Should().Be(level == NotificationLevel.Warning);
+        shell.NotificationIsError.Should().Be(level == NotificationLevel.Error);
+
+        shell.DismissCommand.Execute(null);
+        shell.HasNotification.Should().BeFalse();
+    }
+
+    [Fact(DisplayName = "ShellViewModel：通知经注入的 UI 调度器回主线程（调度前不改可观察状态）")]
+    public async Task ShellViewModel_Notification_UsesInjectedDispatcher()
+    {
+        var bus = new StubEventBus();
+        var pending = new List<Action>();
+        using var shell = NewShellWithBus(bus, pending.Add);
+
+        await bus.PublishAsync(
+            new UserNotified { Level = NotificationLevel.Success, Title = "t", Message = "m", Key = "k" },
+            CancellationToken.None);
+
+        shell.HasNotification.Should().BeFalse("后台线程不得直接改绑定状态");
+        pending.Should().ContainSingle();
+        pending[0]();
+        shell.HasNotification.Should().BeTrue();
+    }
+
+    [Fact(DisplayName = "ShellViewModel：Dispose 取消通知订阅，且可重复调用")]
+    public void ShellViewModel_Dispose_UnsubscribesNotification()
+    {
+        var bus = new StubEventBus();
+        var shell = NewShellWithBus(bus);
+
+        shell.Dispose();
+        bus.UserNotifiedSubscriptionDisposed.Should().BeTrue();
+        shell.Dispose();
+    }
+
+    private static ShellViewModel NewShellWithBus(StubEventBus bus, Action<Action>? uiPost = null)
+        => new(new StubRegistry(new[] { Nginx }),
+            new ModuleRuntimeStore(new StubLifecycle(), new StubStore()), 1, bus, uiPost);
 
     private static PackageIndexEntry Entry(string app, string version, PackageState state) => new()
     {

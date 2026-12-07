@@ -67,7 +67,10 @@ public static class DesktopComposition
         var vm = new MainViewModel(descriptors, moduleRuntime, bootstrapper.Events);
 
         // 外壳视图模型（一键启停/状态栏/托盘命令；生命周期模块列表来自注册表）。
-        var shell = new ShellViewModel(bootstrapper.Registry, moduleRuntime, descriptors.Count);
+        // 通知订阅：事件在后台线程到达，经 lambda 延迟解析 Dispatcher（组合根早于 Avalonia 生命周期，
+        // 与下面 CronViewModel 同一理由——此处只传递"怎么回 UI 线程"）。
+        var shell = new ShellViewModel(bootstrapper.Registry, moduleRuntime, descriptors.Count,
+            bootstrapper.Events, action => Avalonia.Threading.Dispatcher.UIThread.Post(action));
 
         // 诊断中心 VM（X4/P4 步骤 5）：健康矩阵绑 A7 聚合查询，曲线绑 I6 环形缓冲切片。
         // 第 5 个参数：运行权限状态。用 lambda（延迟求值）而不是立即取值，理由同 cron 的

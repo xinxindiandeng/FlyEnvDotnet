@@ -2,10 +2,13 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FlyEnv.Application.Events;
 using FlyEnv.Application.Registry;
 using FlyEnv.Core.Errors;
+using FlyEnv.Core.Events;
 using FlyEnv.Core.Lifecycle;
 using FlyEnv.Core.ModuleContracts;
+using FlyEnv.Core.Notifications;
 using FlyEnv.Core.PackageContracts;
 
 namespace FlyEnv.Ui.ViewModels;
@@ -13,13 +16,15 @@ namespace FlyEnv.Ui.ViewModels;
 /// <summary>
 /// 外壳视图模型（P8 界面 01 顶栏工具条 / 07 托盘 / 12 系统菜单 / 00 状态栏共享）。
 /// 一键启停（对 <see cref="IModuleRegistry.LifecycleFlags"/> 原子生效、防重入、失败聚结不中断）、
-/// 状态栏摘要（模块数 + 运行中 + 整体健康）、退出/日志/关于请求经回调由窗口层装配。
-/// 无 Avalonia 依赖 → 可在无显示环境单测。
+/// 状态栏摘要（模块数 + 运行中 + 整体健康）、通知横幅（订阅 <see cref="UserNotified"/>）、
+/// 退出/日志/关于请求经回调由窗口层装配。
+/// 无 Avalonia 依赖（调度器经委托注入）→ 可在无显示环境单测。
 /// </summary>
-public sealed partial class ShellViewModel : ObservableObject
+public sealed partial class ShellViewModel : ObservableObject, IDisposable
 {
     private readonly ModuleRuntimeStore _runtime;
     private readonly IReadOnlyList<ModuleFlag> _lifecycleFlags;
+    private IDisposable? _notificationSubscription;
 
     /// <summary>是否忙碌（一键启停闸门）。</summary>
     [ObservableProperty]
@@ -36,6 +41,34 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>状态栏：运行中模块数。</summary>
     [ObservableProperty]
     private int _runningCount;
+
+    /// <summary>是否有待展示的通知（横幅显隐的唯一事实源）。</summary>
+    [ObservableProperty]
+    private bool _hasNotification;
+
+    /// <summary>通知标题（短句，如「安装完成」）。</summary>
+    [ObservableProperty]
+    private string _notificationTitle = string.Empty;
+
+    /// <summary>通知正文（模块/版本/失败原因等上下文）。</summary>
+    [ObservableProperty]
+    private string _notificationMessage = string.Empty;
+
+    /// <summary>通知级别（决定横幅强调色）。</summary>
+    [ObservableProperty]
+    private NotificationLevel _notificationLevel = NotificationLevel.Info;
+
+    /// <summary>横幅强调色：信息。</summary>
+    public bool NotificationIsInfo => NotificationLevel == NotificationLevel.Info;
+
+    /// <summary>横幅强调色：成功。</summary>
+    public bool NotificationIsSuccess => NotificationLevel == NotificationLevel.Success;
+
+    /// <summary>横幅强调色：警告。</summary>
+    public bool NotificationIsWarning => NotificationLevel == NotificationLevel.Warning;
+
+    /// <summary>横幅强调色：错误。</summary>
+    public bool NotificationIsError => NotificationLevel == NotificationLevel.Error;
 
     /// <summary>状态栏摘要文本（"{0} 模块 · {1} 运行中"；随 RunningCount 刷新）。</summary>
     public string ModuleSummary
@@ -69,13 +102,51 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <param name="registry">模块注册表（生命周期模块列表）。</param>
     /// <param name="runtime">模块运行态门面（组合根统一注入；一键启停/运行计数）。</param>
     /// <param name="totalModules">模块总数（状态栏摘要）。</param>
-    public ShellViewModel(IModuleRegistry registry, ModuleRuntimeStore runtime, int totalModules)
+    /// <param name="events">事件总线（null=不订阅通知，测试可用假总线驱动）。</param>
+    /// <param name="uiPost">UI 线程调度器（生产传 <c>Dispatcher.UIThread.Post</c>；null=同步执行，供无 UI 测试）。</param>
+    public ShellViewModel(IModuleRegistry registry, ModuleRuntimeStore runtime, int totalModules,
+        IEventBus? events = null, Action<Action>? uiPost = null)
     {
         _runtime = runtime;
         _lifecycleFlags = registry.LifecycleFlags();
         TotalModules = totalModules;
         Version = AppVersionInfo.Current;
         RunningCount = runtime.RunningServices().Count;
+
+        // 通知事件在后台线程到达：必须 Post 回 UI 线程再改 ObservableProperty。
+        // 用委托注入而不是直接引用 Dispatcher，保持本类无 Avalonia 依赖（与 CronViewModel 同一取舍）。
+        _notificationSubscription = events?.Subscribe<UserNotified>((e, _) =>
+        {
+            void Apply() => ShowNotification(e.Level, e.Title, e.Message);
+            if (uiPost is null)
+                Apply();
+            else
+                uiPost(Apply);
+            return Task.CompletedTask;
+        });
+    }
+
+    /// <summary>展示一条通知（新通知覆盖上一条；用户点关闭或自动超时后收起）。</summary>
+    public void ShowNotification(NotificationLevel level, string title, string message)
+    {
+        NotificationLevel = level;
+        NotificationTitle = title;
+        NotificationMessage = message;
+        HasNotification = true;
+    }
+
+    /// <summary>收起通知横幅。</summary>
+    public void DismissNotification() => HasNotification = false;
+
+    /// <summary>关闭按钮（横幅右上角）。</summary>
+    [RelayCommand]
+    private void Dismiss() => DismissNotification();
+
+    /// <summary>取消事件订阅（窗口释放/测试收尾；可重复调用）。</summary>
+    public void Dispose()
+    {
+        _notificationSubscription?.Dispose();
+        _notificationSubscription = null;
     }
 
     /// <summary>全部启动（对生命周期模块逐个启动；任一失败仅聚结提示，不中断）。</summary>
@@ -128,6 +199,16 @@ public sealed partial class ShellViewModel : ObservableObject
         OnPropertyChanged(nameof(ModuleSummary));
         OnPropertyChanged(nameof(GroupDoGlyph));
         OnPropertyChanged(nameof(IsRunning));
+    }
+
+    // 强调色四选一：用互斥布尔驱动四条 DynamicResource 色条，避免转换器返回静态色在切主题后过期
+    //（与状态栏健康点同一做法）。
+    partial void OnNotificationLevelChanged(NotificationLevel value)
+    {
+        OnPropertyChanged(nameof(NotificationIsInfo));
+        OnPropertyChanged(nameof(NotificationIsSuccess));
+        OnPropertyChanged(nameof(NotificationIsWarning));
+        OnPropertyChanged(nameof(NotificationIsError));
     }
 
     // 一键启停：版本解析与逐模块启停统一走 ModuleRuntimeStore；本层只管忙碌闸门/文案/摘要。

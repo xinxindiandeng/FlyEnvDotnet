@@ -23,6 +23,7 @@ public sealed class MainWindow : Window, IDisposable
     private readonly ShellViewModel _shellVm;
     private readonly TrayIconController? _tray;
     private readonly DispatcherTimer _statusTimer;
+    private readonly DispatcherTimer _notificationTimer;
     private readonly bool _closeToTray;
     private readonly Action? _requestShutdown;
     private bool _closingConfirmed;
@@ -63,6 +64,15 @@ public sealed class MainWindow : Window, IDisposable
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _statusTimer.Tick += (_, _) => shell.RefreshSummary();
         _statusTimer.Start();
+
+        // 通知横幅自动收起：新通知到达时重置计时；用户点 × 后计时无副作用（Dismiss 幂等）。
+        _notificationTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+        _notificationTimer.Tick += (_, _) =>
+        {
+            _notificationTimer.Stop();
+            shell.DismissNotification();
+        };
+        shell.PropertyChanged += OnShellPropertyChanged;
 
         // 托盘（关闭即托盘常驻；退出走托盘/系统菜单；关于经托盘菜单）。
         _tray = new TrayIconController(this, shell);
@@ -123,7 +133,7 @@ public sealed class MainWindow : Window, IDisposable
     private void RequestExit()
     {
         if (!MessageDialog.Confirm(this, UiStrings.ConfirmExit, UiStrings.ConfirmTitle,
-                UiStrings.ToolbarExit, "取消"))
+                UiStrings.ToolbarExit, UiStrings.BtnCancel))
             return;
         _closingConfirmed = true;
         _ = ShutdownAsync();
@@ -158,9 +168,21 @@ public sealed class MainWindow : Window, IDisposable
     }
 
     /// <summary>释放资源（窗口关闭时调用，防泄漏）。</summary>
+    // 新通知到达 → 重置自动收起计时（关闭按钮路径由 VM 直接改 HasNotification，不会重启计时）。
+    private void OnShellPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(ShellViewModel.HasNotification) || !_shellVm.HasNotification)
+            return;
+        _notificationTimer.Stop();
+        _notificationTimer.Start();
+    }
+
     public void Dispose()
     {
         _statusTimer.Stop();
+        _notificationTimer.Stop();
+        _shellVm.PropertyChanged -= OnShellPropertyChanged;
+        _shellVm.Dispose();
         _shell.Dispose();
         _tray?.Dispose();
         _nav.Dispose();

@@ -22,6 +22,7 @@ using FlyEnv.Core.Lifecycle;
 using FlyEnv.Core.Localization;
 using FlyEnv.Core.ModuleContracts;
 using FlyEnv.Core.Monitoring;
+using FlyEnv.Core.Notifications;
 using FlyEnv.Core.PackageContracts;
 using FlyEnv.Hosts.Desktop;
 using FlyEnv.Infrastructure.Execution;
@@ -158,6 +159,32 @@ internal static partial class Program
         main.Show();
         Pump(Task.CompletedTask);
         Add("main-window", Light, main);
+
+        // 通知横幅（2026-12-07）：此前 UserNotified 事件没有界面消费者，横幅只存在于单测里。
+        // 取证必须走线上链路：事件 → 真实 EventBus → ShellViewModel（Dispatcher.Post 回 UI 线程）
+        // → 横幅控件绘制。直接调 ShowNotification 只能证明"我让它显示它就显示"，证明不了订阅真的接上了。
+        Pump(context.Events.PublishAsync(new UserNotified
+        {
+            Level = NotificationLevel.Warning,
+            Title = "服务已暂停",
+            Message = "nginx 已暂停（进程仍在，端口未释放）",
+            Flag = runningFlag,
+            Key = "runtime.paused:nginx",
+        }, CancellationToken.None));
+        var bannerDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (!context.Shell.HasNotification && DateTime.UtcNow < bannerDeadline)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(10);
+        }
+        if (!context.Shell.HasNotification)
+            throw new InvalidOperationException(
+                "[shots] 已发布 UserNotified 但横幅未出现：事件到了却没有界面消费者");
+        Pump(Task.CompletedTask);
+        Add("main-window-notification", Light, main);
+        // 复位：横幅悬浮在内容区右上角，留着会让后面每张截图的语义都变成"有通知"。
+        context.Shell.DismissNotification();
+        Pump(Task.CompletedTask);
 
         // 主窗口内切页 + 截图：页面未注册则跳过（不制造"空图"假证据）。
         bool CapturePage(string pageId, string name, string variant)
