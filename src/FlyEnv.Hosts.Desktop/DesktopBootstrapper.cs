@@ -103,8 +103,12 @@ public sealed partial class DesktopBootstrapper : IAsyncDisposable
         var auth = new TokenIpcAuth(t => t == _moduleHostToken);
         _router = new IpcRouter(_options.PipeName, _registry, auth);
 
+        // 宿主启动方式：部署包用同目录的原生 exe（AOT），开发期退化到 dotnet + dll。
+        // 判据集中在 ModuleHostLaunch：这条路径没有编译期信号，写错了只会在发布后表现为
+        // 「装好了但模块全起不来」（用户机器没装 .NET 时）。
+        var hostLaunch = ModuleHostLaunch.Resolve(AppContext.BaseDirectory, File.Exists);
         var hostArgs = _options.ModuleHostArgumentPrefix.Count == 0
-            ? new[] { Path.Combine(AppContext.BaseDirectory, "FlyEnv.Hosts.ModuleHost.dll") }
+            ? hostLaunch.Arguments.ToArray()
             : _options.ModuleHostArgumentPrefix.ToArray();
 
         _snapshots = new SnapshotCenter();
@@ -157,7 +161,9 @@ public sealed partial class DesktopBootstrapper : IAsyncDisposable
         var hostMetrics = new ProcTreeMetricsCollector();
         _orchestrator = new ModuleHostOrchestrator(_executor, new ModuleHostOptions
         {
-            ExecutablePath = _options.ModuleHostExecutable,
+            ExecutablePath = string.IsNullOrEmpty(_options.ModuleHostExecutable)
+                ? hostLaunch.Executable
+                : _options.ModuleHostExecutable,
             ArgumentPrefix = hostArgs,
             MemoryLimitBytes = 512L * 1024 * 1024,
             // drain 通知走 IPC 广播（宿主停接新任务、完成在途后退出；等待超时强杀兜底）。
@@ -276,8 +282,11 @@ public sealed record DesktopOptions
     /// <summary>IPC 管道名（Desktop 监听名）。</summary>
     public string PipeName { get; init; } = "flyenv.desktop";
 
-    /// <summary>ModuleHost 可执行文件（部署后为 flyenv-mh；开发期用 dotnet 宿主）。</summary>
-    public string ModuleHostExecutable { get; init; } = "dotnet";
+    /// <summary>
+    /// ModuleHost 可执行文件覆盖值（空=自动解析：同目录原生 exe 优先，否则 dotnet + dll）。
+    /// 只有测试/特殊部署需要显式指定。
+    /// </summary>
+    public string ModuleHostExecutable { get; init; } = string.Empty;
 
     /// <summary>插在引擎参数前的参数前缀（开发期为 ModuleHost dll 路径）。</summary>
     public IReadOnlyList<string> ModuleHostArgumentPrefix { get; init; } = Array.Empty<string>();

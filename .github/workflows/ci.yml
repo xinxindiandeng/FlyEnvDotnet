@@ -161,3 +161,45 @@ jobs:
             echo "::error title=Linux 测试失败::用例：${fails:0:900}；断言：${why:0:900}"
           fi
           exit "$code"
+
+  # 发布工程（阻塞）：产物必须齐全且体积在预算内。
+  # 为什么单独一条腿：`dotnet publish` 单跑 Desktop 时，
+  #   ① ModuleHost / Helper 是 AOT 独立可执行文件，被引用时只复制 dll、不产出 exe——
+  #      缺 exe 会在运行期退化成 dotnet + dll，用户机器没装 .NET 就「装好了但模块全起不来」；
+  #   ② 原生库 pdb（libSkiaSharp 80 MB + libHarfBuzzSharp 20 MB）会被一起发布，体积翻倍。
+  # 这两条都不会报错，只能在打包环节守住。windows-latest 自带 MSVC，AOT 可跑。
+  package:
+    name: package (win-x64, self-contained)
+    runs-on: windows-latest
+    needs: build-test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # AOT 宿主需要 MSVC 链接器；runner 镜像自带 VS Build Tools，但环境变量未必就位。
+      - name: Setup MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Publish package
+        shell: pwsh
+        run: |
+          python tools/publish.py --rid win-x64 | Tee-Object -FilePath publish.md
+          if ($LASTEXITCODE -ne 0) {
+            $tail = (Get-Content publish.md -Tail 20) -join ' | '
+            echo "::error title=打包失败::${tail:0:900}"
+            exit 1
+          }
+          Get-Content publish.md | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-win-x64
+          path: out/publish/win-x64
+          retention-days: 14
