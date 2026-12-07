@@ -211,6 +211,25 @@ public class ConfigTextFileTests : IDisposable
         ConfigTextFile.DetectSyntax("/etc/" + file).Should().Be(expected);
     }
 
+    // 编辑器高亮语言是替换 CodeEditor 后的新接缝：截图只能证明"页面渲染了"，
+    // 证明不了"选对语言"（全选 plaintext 也一样能出图）。
+    [Theory]
+    [InlineData("json", "json")]
+    [InlineData("JSON", "json")]
+    [InlineData("ini", "ini")]
+    [InlineData("xml", "xml")]
+    [InlineData("yaml", "yaml")]
+    [InlineData("script", "shell")]
+    [InlineData("log", "plaintext")]
+    [InlineData("plain", "plaintext")]
+    [InlineData("nonsense", "plaintext")]
+    [InlineData("", "plaintext")]
+    [InlineData(null, "plaintext")]
+    public void ToLanguageId_maps_syntax_family_to_editor_language(string? syntax, string expected)
+    {
+        ConfigTextFile.ToLanguageId(syntax).Should().Be(expected);
+    }
+
     [Fact]
     public void Describe_reports_size_encoding_newline_and_syntax()
     {
