@@ -15,6 +15,9 @@
     <IsAotCompatible>true</IsAotCompatible>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- 依赖可复现：中央版本管理只钉直接依赖，传递依赖靠 packages.lock.json 固定。
+         CI 用 locked mode 还原，锁文件与 csproj 不一致时直接失败（2026-12-07 审计 N-3）。 -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <AnalysisLevel>latest</AnalysisLevel>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>

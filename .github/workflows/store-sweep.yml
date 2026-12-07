@@ -94,7 +94,7 @@ jobs:
 
       - name: Restore + build CLI
         run: |
-          dotnet restore src/FlyEnv.Cli/FlyEnv.Cli.csproj
+          dotnet restore src/FlyEnv.Cli/FlyEnv.Cli.csproj --locked-mode
           dotnet build src/FlyEnv.Cli/FlyEnv.Cli.csproj -c Release --no-restore
 
       - name: Sweep (small)
@@ -186,7 +186,7 @@ jobs:
 
       - name: Restore + build CLI
         run: |
-          dotnet restore src/FlyEnv.Cli/FlyEnv.Cli.csproj
+          dotnet restore src/FlyEnv.Cli/FlyEnv.Cli.csproj --locked-mode
           dotnet build src/FlyEnv.Cli/FlyEnv.Cli.csproj -c Release --no-restore
 
       - name: Sweep (large)
