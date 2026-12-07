@@ -105,7 +105,7 @@ demo 22 区：AI / About / AppFont / AutoHide / AutoLanch / AutoStartService / A
 ### 3.5 i18n（原最大单项差距，已大幅收窄）
 
 demo：31 个语言包（ar/az/bg/bn/cs/da/de/el/en/es/fi/fr/hr/hu/id/it/ja/ko/nl/no/pl/pt/pt-br/ro/ru/sv/tr/uk/vi/zh/zh-hant）。
-.NET：**31 个**（zh-CN、zh-Hant、en-US、ja-JP、ko-KR、de-DE、fr-FR、es-ES、ru-RU、pt-BR、it-IT、pt-PT、nl-NL、pl-PL、tr-TR、uk-UA、id-ID、vi-VN、sv-SE、da-DK、nb-NO、cs-CZ、ro-RO、fi-FI、hu-HU、el-GR、bg-BG、hr-HR、ar-SA、az-AZ、bn-BD，各 390 key 全量对齐），管线数据驱动（内嵌 JSON + culture 注册），**补语言只需加 JSON 文件 + 一行注册**，无代码改动。
+.NET：**31 个**（zh-CN、zh-Hant、en-US、ja-JP、ko-KR、de-DE、fr-FR、es-ES、ru-RU、pt-BR、it-IT、pt-PT、nl-NL、pl-PL、tr-TR、uk-UA、id-ID、vi-VN、sv-SE、da-DK、nb-NO、cs-CZ、ro-RO、fi-FI、hu-HU、el-GR、bg-BG、hr-HR、ar-SA、az-AZ、bn-BD，各 **467** key 全量对齐；2026-12-07 第九批把 28 个包残留的英文占位（侧栏搜索/空结果、站点 SSL、下载目录等 44 项）全部真本地化，并清掉界面里最后一处硬编码中文；同日后置审计 N-1 修复新增 `ui.notify.dismiss`，N-2 交互面再补 31 个 `app.*` key（cron 预设/校验、AI 模板名、通知标题/正文），各包 436→467），管线数据驱动（内嵌 JSON + culture 注册），**补语言只需加 JSON 文件 + 一行注册**，无代码改动。
 
 ### 3.6 demo 有而 .NET 无的 UI 能力
 
@@ -396,16 +396,57 @@ demo 的 AI 组件（`render/components/AI`，约 4000 行）是「Ollama 对话
 | 缺陷 A：诊断页「暂无告警」从没画出来 | 空 `ListBox` 白底盖住占位 + 列表隐藏后 Grid 塌成 0 高。改为 `HasAlerts` 控制列表可见性 + Grid `MinHeight`；反证：改回常显 → 门禁 2/24 红（`976×100`、密度 100%、各 97,368 px） |
 | 缺陷 B：截图内容曾依赖源文件行尾 | 原始字符串字面量保留源码行尾，python 文本模式改写把 `Program.cs` 从 LF 变 CRLF → 编辑器状态栏 `181 B·LF` → `191 B·CRLF`，门禁误红。修法：写盘前 `Replace("\r\n","\n")` |
 
+**(8) 第九批（2026-12-07）：i18n 收尾到 435 key，占位清零，硬编码清零**
+
+| 项 | 结果 |
+|---|---|
+| key 对齐 | 31 个包 × **435** key 完全一致（此前 28 个包各缺 35 key、zh-Hant 缺 3 个）；缺口来自页面新增文案未回填语言包 |
+| 英文占位清偿 | 28 个包的 44 项（侧栏搜索/空结果、站点 SSL、下载目录、PMA 页头等）从英文占位改为真翻译；`NewUiTexts_AreLocalized_NotEnglishPlaceholders` 以"与 en-US 不同"锁定（印尼语 `ui.site.btn.edit` = "Edit" 属正常同形，白名单排除） |
+| 硬编码中文 | `AboutView.axaml` 许可清单尾行、`PageRegistrar`/`SiteExtensionPage` 页签标题、"zip 安装包"文件过滤器、确认框默认按钮、"取消"按钮 → 全部改走 `UiStrings` 新 key；新增 `ui.btn.ok`/`ui.btn.cancel` |
+| 门禁补强 | `LocalizationContractTests` 新增：全包 key 集合与 zh-CN 等价且无空值、占位符集合逐 key 相等（防 `{0}` 漂移）、新增文案批次"非英文占位" |
+| 验证 | Release `-warnaserror` 0 警告 0 错误；1597 个测试全绿；`--smoke` 37/37；`--check` 37/37 与基线匹配 |
+
+**现存唯一的 i18n 遗留**：非英文包仍句子式译文，未做母语者校对（机器翻译级），但不影响契约测试与界面展示。
+
+**(9) 2026-12-07：审计 N-1 修复——本地通知接上界面横幅**
+
+| 项 | 结果 |
+|---|---|
+| 缺陷 | `UserNotified` 只广播、无 UI 订阅：安装完成/失败、服务暂停/恢复在 GUI 中永远不可见（复审 N-1，P1） |
+| 修复 | `ShellViewModel` 订阅事件（经注入的 `uiPost` 回 UI 线程）+ 横幅状态；新增 `NotificationBannerControl`（四级别独立配色条、标题/正文、× 收起）；`MainShell` 右上角悬浮宿主，`HasNotification` 控制可见性；`MainWindow` 8s 自动收起（新通知重置计时）；`Dispose` 退订 |
+| 测试 | 级别 Theory（Info/Success/Warning/Error）、注入派发器不越线程、Dispose 退订、重复 Dispose 幂等；Ui 测试 575→**581** |
+| 像素证据 | 新增 `main-window-notification.png`（走真实 EventBus → Dispatcher → 绘制，不直接调 ShowNotification）；37 张旧基线**零像素差异**，基线 38 张 |
+| i18n | 新增 `ui.notify.dismiss`（31 包各 **436** key，契约测试覆盖） |
+| 验证 | Release `-warnaserror` 0 警告 0 错误；**1603** 个测试全绿；`--smoke` 38/38；`--check` 38/38 与基线匹配 |
+
+**(10) 2026-12-07：审计 N-3/N-5 修复——依赖锁定与语言映射测试**
+
+| 项 | 结果 |
+|---|---|
+| N-3 锁文件 | `Directory.Build.props` 开 `RestorePackagesWithLockFile`，21 个工程生成 `packages.lock.json`（无绝对路径）；`ci.yml` 两腿 + `store-sweep.yml` 还原改 `--locked-mode`，本地 `dotnet restore --locked-mode` 通过 |
+| N-5 语言映射 | `ConfigTextFileTests` 新增 11 条 Theory 锁死 `ToLanguageId`（json/ini/xml/yaml→原名、script→shell、log/plain/未知/空/null→plaintext、大小写不敏感） |
+| 验证 | Release `-warnaserror` 0 警告 0 错误；**1614** 个测试全绿（Application 373→384）；`--smoke` 38/38；`--check` 38/38 |
+
+**(11) 2026-12-07：审计 N-2 交互面 / N-4 升级 / N-6 裁决**
+
+| 项 | 结果 |
+|---|---|
+| N-2 交互面 i18n | 31 个语言包各补 **31 个 `app.*` key**（cron 8 预设名 + 12 校验 + AI 3 模板名 + 通知 4 标题 + 4 正文），各包 436→**467**；`CronExpression.Presets`、`AiChatDefaults.BuiltinPrompts`、`PackageManager`/`LifecycleCoordinator.Pause` 通知标题改走 `StringCatalog`；新增契约用例验证 `Get(culture)` 真取译文 |
+| N-2 未做 | `ApplicationStrings` 其余 49 条长诊断（启动/站点/隧道/更新失败详情）按策略②后置：避免 49×30 条技术长句机翻；状态栏错误详情可能仍为中文 |
+| N-4 依赖升级 | Serilog 4.4.2、Console sink 6.1.2、CommunityToolkit.Mvvm 8.4.2、Test.Sdk 18.12.0、xunit 2.9.3、Roslyn 5.12.0；锁文件同步，无 API 断裂；FluentAssertions 仍 6.12（Xceed 许可） |
+| N-6 分层 | 维持现状，触发条件写死为「开始做 Web/MCP 宿主」时再抽 Core 端口 |
+| 验证 | Release `-warnaserror` 0 警告 0 错误；**1619** 个测试全绿（Ui 581→586）；`--smoke` 38/38；`--check` 38/38；`dotnet restore --locked-mode` 通过 |
+
 ### 3.7 .NET 独有（demo 不具备的后端纵深）
 
 看门狗（策略矩阵/内存阈值/自动重启）、三层探活监控（L1-L3 协议探针）、审计留痕与查询、快照 CAS 与 L0-L4 更新编排（配置热更/资产替换/滚动更新/核心更新）、站点协调器（hosts+证书+nginx -t+vhost）、隧道协调器（cloudflared 单飞）、shim 注入（语言 CLI 直用）、PID 持久化与启动对账、IPC 多宿主与心跳、离线包安装链路。这些在 demo 中均无对应物（demo 依托 Electron 主进程）。
 
 ## 四、完成度量化与建议优先级
 
-**量化**：模块形态 59/71 ≈ **83%**（2026-11-30 五批移植 +32：可安装/可探测/可启停形态的模块 100% 对齐）；全局页 ≈ **92%**（形态等价 + 2 个独有 + 自定义模块管理页）；设置分区 ≈ **75%**（22 区中 14 区已对应，7 区裁决不迁移/暂缓；AutoHide 2026-11-30 落地，closeToTray 真正生效；**EditorConfig 2026-12-01 已落地**）；**自定义模块 ≈ 98%**（四批落地：定义持久化/运行时注册/三页签运行面/图形化增删改/**配置与日志图形化编辑 + 内嵌终端（stdin 端到端已验证）+ isSudo 真实提权（第七批，含降级重启与 Privilege 审计）**；剩 UAC 人工验收与侧栏互斥联动）；i18n ≈ **100%**（31/31，**390** key 全对齐；28 个包的 sudo 文案英文占位已于第八批全部本地化，见 3.6.7(7)）；**AI 助手 ≈ demo 核心面**（流式对话/提示词模板/会话持久化，2026-12-01 落地；macOS 专属引导修复 Task 未迁移，见 3.6.3）；运行态/导航/启停架构 ≈ **100%**（经 2026-11-29~30 重构已超越 demo 的单点收敛）；后端纵深为 **demo 的超集**。
+**量化**：模块形态 59/71 ≈ **83%**（2026-11-30 五批移植 +32：可安装/可探测/可启停形态的模块 100% 对齐）；全局页 ≈ **92%**（形态等价 + 2 个独有 + 自定义模块管理页）；设置分区 ≈ **75%**（22 区中 14 区已对应，7 区裁决不迁移/暂缓；AutoHide 2026-11-30 落地，closeToTray 真正生效；**EditorConfig 2026-12-01 已落地**）；**自定义模块 ≈ 98%**（四批落地：定义持久化/运行时注册/三页签运行面/图形化增删改/**配置与日志图形化编辑 + 内嵌终端（stdin 端到端已验证）+ isSudo 真实提权（第七批，含降级重启与 Privilege 审计）**；剩 UAC 人工验收与侧栏互斥联动）；i18n ≈ **100%**（31/31，**467** key 全对齐且不再有英文占位——2026-12-07 第九批清偿、N-1/N-2 交互面补齐，见 3.6.7(8)(9)(11)）；**AI 助手 ≈ demo 核心面**（流式对话/提示词模板/会话持久化，2026-12-01 落地；macOS 专属引导修复 Task 未迁移，见 3.6.3）；运行态/导航/启停架构 ≈ **100%**（经 2026-11-29~30 重构已超越 demo 的单点收敛）；后端纵深为 **demo 的超集**。
 
 **若以“补齐 demo 体验”为目标，建议顺序（2026-11-30 执行状态）**：
-1. ~~**i18n 批量补语言**~~ ✅ 已完成：新增 zh-Hant/ja-JP/ko-KR/de-DE/fr-FR/es-ES 六包；2026-12-01 第二批新增 ru-RU/pt-BR/it-IT，第三批一次性补齐其余 17 包，现与 demo 语言清单一致 **31/31（100%）**，全部 key 对齐（2026-12-02 第八批后为 390 key）、占位符零偏差，由契约测试锁定。剩余工作仅为母语者校对措辞（第八批已把 28 个包的 sudo 文案从英文占位改成真本地化，仍需母语者过一遍）；
+1. ~~**i18n 批量补语言**~~ ✅ 已完成：新增 zh-Hant/ja-JP/ko-KR/de-DE/fr-FR/es-ES 六包；2026-12-01 第二批新增 ru-RU/pt-BR/it-IT，第三批一次性补齐其余 17 包，现与 demo 语言清单一致 **31/31（100%）**，全部 key 对齐（2026-12-07 第九批后为 **467** key）、占位符零偏差，由契约测试锁定。剩余工作仅为母语者校对措辞（第八批已把 28 个包的 sudo 文案从英文占位改成真本地化，第九批再把其余 44 项英文占位与全部硬编码中文清掉，仍需母语者过一遍）；
 2. **设置分区补齐**：✅ 已收口（14/22 对应，7 区逐项裁决不迁移/暂缓，见 3.4 表；AutoHide 2026-11-30 落地并修复退出死锁）；**EditorConfig 已于 2026-12-01 落地、2026-12-06 换成 TKCode.Arc CodeEditor**（见 3.6.2）；
 3. **~~`/setup` 首次运行向导~~** ⚠️ 审计误报更正：demo `/setup` 路由即设置页（Setup/Index.vue = 各分区集合），.NET SettingsView 已形态对应，非独立向导；
 4. **按 demo `asideIndex` 高频模块补移植**（etcd/qdrant/typesense 等数据类，或 bun/deno/perl/rust 等语言类——每个仅需模块类 + profile 2 个文件 + 测试一行，X7 管线已就绪）；

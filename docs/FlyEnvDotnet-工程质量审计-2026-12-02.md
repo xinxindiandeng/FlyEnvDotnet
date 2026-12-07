@@ -411,3 +411,79 @@ if (string.IsNullOrWhiteSpace(site.Name) || site.Name.Contains(' '))
 - **F-14 提权 TOCTOU**：属威胁模型内的低危项，缓解方案（请求文件加锁/换 `%PROGRAMDATA%`）会改动提权协议，需与 `isSudo` 方案文档一起评审。
 - **F-24 zip-bomb 上限、F-25 IPC 无界流**：均为 P3 加固项，未改动。
 - **F-17/F-18**：无实测收益（profile 合计 <120 KB；AI 会话已有条数上限），留待有基准数据后再定。
+
+---
+
+## 8. 复审（2026-12-07）：编辑器替换与 i18n 收尾之后
+
+> 范围：`src/` 12 个生产工程 + `tests/`；方式：读码 + Release 严格构建 + 全量测试 + 截图门禁 + 定向 grep。
+> 基线：**485 个 .cs / 43,331 行**（上轮 358 / 32,688），测试 **267 个文件 / 29,438 行**（测试:源码 ≈ 0.68:1）。
+> 实测：Release `-warnaserror` **0 警告 0 错误**；测试 **1597/1597**（Core 65、Ui 575、Infra 261、Application 373、Flow 21、Contract 302）；`--smoke` 37/37；`--check` 37/37。
+> 当日修复后复测（N-1/N-3/N-5/N-2 交互面/N-4）：测试 **1619/1619**（Ui 586、Application 384）；`--smoke` **38/38**；`--check` **38/38**。
+> 依赖：`dotnet list package --vulnerable --include-transitive` **21 个工程全部无已知漏洞**。
+
+### 8.1 旧缺陷无回归（逐项复核）
+
+| 旧项 | 复核证据 |
+|---|---|
+| F-0 管道背压死锁 | `CommandExecutionService`/`ElevatedCommandHost` 仍是「读流与等待并行 + 有上限读」，回归用例在册 |
+| F-1 任务登记竞态 | `BackgroundTaskRegistry` 仍是「先占位再 Task.Run」，已取消分支自清理 |
+| F-20 hosts 非原子写 | `HostsFileService.WriteAllLinesAsync` 仍走临时文件 + `File.Replace` |
+| F-23 站点名注入 | `SiteNameValidator` 在协调器 4 处 + 渲染器断言，覆盖别名 |
+| F-4/F-5/F-15 | 终端批量刷新、日志尾部 256 KiB 窗口、app.log 10 MiB×5 轮转均在位 |
+| F-6 CI 门禁 | `ci.yml`（Windows 阻塞 / Linux 探索）+ `store-sweep.yml`（手动/每周） |
+| 规范 | TODO/FIXME **0**、`#pragma warning disable` **0**、`async void` **0**、`#nullable disable` **0**、`lock(this)` **0** |
+
+空 `catch {}` 由 4 处增至 16 处，但全部集中在**清理路径**（Unix 权限位还原、临时文件删除、事件退订、已释放 CTS），无一处吞业务异常，判为合理。
+
+### 8.2 本轮新发现
+
+**N-1（P1，已修复 2026-12-07）本地通知通道没有 UI 消费端。**
+`UserNotifier` 会广播 `UserNotified` 并落 JSONL，`DesktopBootstrapper.cs:169` 注释写「事件给 UI 弹提示」；但全库 `Subscribe<UserNotified>` 只出现在 FlowTests，UI/Desktop 无任何订阅，托盘也不弹系统通知。结果：**安装完成/失败、服务暂停/恢复在 GUI 中永远不可见**（CLI `pause` 是独立进程，事件也不会跨进程到达桌面端）。
+测试只断言了「事件已发出」，没断言「用户能看到」——又一处「探针照不到用户层」。
+修法：`ShellViewModel` 订阅并在状态栏/横幅展示（补一条「发布 → 界面出现文案」的组件级测试）；若确认不做，则删除误导注释与空转事件，避免下次审计再被骗。
+
+> **修复记录（2026-12-07）**：`ShellViewModel` 订阅 `UserNotified`（注入 `Action<Action>? uiPost` 延迟解析 Dispatcher，保持 VM 无 Avalonia 依赖），四级别状态 + `DismissCommand`；新增 `NotificationBannerControl` 悬浮于内容区右上角（`HasNotification` 控制可见性），窗口 8s 自动收起、`Dispose` 退订。证据：3 条组件测试（级别 Theory / 派发器不越线程 / 退订幂等）、发布 → `HasNotification` → 横幅的单元链路，以及 `main-window-notification.png` 像素基线——该图由**真实 EventBus 发布**触发（非直接调 ShowNotification），37 张旧基线零差异。`ui.notify.dismiss` 31 包补齐（436 key）。
+
+**N-2（P2，部分修复 2026-12-07）i18n 只覆盖 UI 壳，应用层用户可见文案仍是中文。**
+`UiStrings` 的 435 个 `ui.*` key 已 31 语言齐平，但：
+- `ModuleItem.cs:147` 把 `OperationResult.Error.Message` 直接写进状态栏，其来源是 `ApplicationStrings` 的 53 个中文 key（启动失败、站点/hosts、隧道、更新、PMA 等，全是用户会看到的错误）；
+- 定时任务预设名 `CronExpression.cs:224-231`（8 条）被 `CronView.axaml:78` 直接绑定，非中文界面仍显示中文；
+- `CronStrings` 12 条校验错误拼进已本地化的前缀后仍是中文；
+- `AiChatDefaults` 的 3 个提示词模板名/内容为中文（非中文用户看到的模板名与 AI 回复语言也是中文）；
+- `CliStrings` 85 条（控制台专用）亦为中文。
+影响：非中文用户「界面是母语、报错和选项是中文」。修法（二选一）：① 把这 ~83 个用户可见 key 纳入 `Lang/*.json`（另加契约测试，约 83×30 条翻译）；② 明确策略「诊断型错误保持中文，UI 只显示本地化通用语 + 详情进日志」，并改掉「i18n 就绪」的过强表述。当前我倾向前者中的交互面（cron 预设/校验、AI 模板名、通知）先做，诊断长文案后置。
+
+> **修复记录（交互面已做，2026-12-07）**：31 个语言包各新增 **31 个 `app.*` key**（8 个 cron 预设名、12 条 cron 校验、3 个 AI 模板名、4 个通知标题、4 条通知正文），各包 436→**467**；`CronExpression.Presets`、`AiChatDefaults.BuiltinPrompts`、`PackageManager`/`LifecycleCoordinator.Pause` 的通知标题全部改走 `StringCatalog`，不再有中文字面量；新增契约用例证明 `Get(culture)` 真取到译文（ja/ru/bn）。**未做**：`ApplicationStrings` 其余 49 条长诊断（启动/停止/网站/隧道/更新失败详情）——这些是排障正文，交由下一批按策略②评估「本地化通用语 + 详情进日志」，避免 49×30 条技术长句的机翻质量风险。注入到界面状态栏的 `OperationResult.Error.Message` 因此仍可能是中文（已有 `code` 字段可另译）。
+
+**N-3（P2，已修复 2026-12-07）依赖可复现性：无 NuGet 锁文件。**
+中央版本管理只钉了直接依赖，传递依赖每次还原都可能漂移（本次审计的 `--outdated` 也暴露了多个可升版本）。建议 `RestorePackagesWithLockFile=true` + CI `dotnet restore --locked-mode`，把「今天能构建」变成「随时能复现」。
+
+> **修复记录**：`Directory.Build.props` 开 `RestorePackagesWithLockFile`，21 个工程各生成 `packages.lock.json`（无绝对路径，可跨机复用）；`ci.yml` 两腿与 `store-sweep.yml` 的还原均加 `--locked-mode`，本地实测通过。
+
+**N-4（P3，已修复 2026-12-07）版本升级清单（按风险排序）。**
+Serilog 4.0.2→4.4.2、Serilog.Sinks.Console 6.0.0→6.1.2、CommunityToolkit.Mvvm 8.3.2→8.4.2、Microsoft.NET.Test.Sdk 17.11.1→18.12.0、xunit 2.9.2→2.9.3、Microsoft.CodeAnalysis.CSharp 4.8→5.12（源生成器）。
+**刻意不动**：FluentAssertions 6.12→8.x 涉及 Xceed 商业许可，保持 6.12 正确；xunit.runner.visualstudio 4.0.2 属 xunit v3 线，不是直接升级项。
+
+> **修复记录**：清单六项全部升级（含 Roslyn 5.12 源生成器），锁文件同步；Release 严格构建 0 警告，全量测试通过——无 API 断裂。
+
+**N-5（P3，已修复 2026-12-07）编辑器语言映射无测试。**
+`ConfigTextFile.ToLanguageId`（json/ini/xml/yaml/script→shell，其余 plaintext）是替换 CodeEditor 后新增的接缝，只有截图冒烟证明「页面能渲染」，没有断言「高亮语言选对了」。5 条参数化用例即可锁死。
+
+> **修复记录**：`ConfigTextFileTests` 新增 11 条 Theory（四类映射、大小写、log/plain/未知/空/null 回退 plaintext）。
+
+**N-6（P3，观察，维持）跨层引用。**
+`FlyEnv.Application` 有 34 个文件 `using FlyEnv.Infrastructure.*`，与架构文档 4.3 的分层图（Infrastructure 在 Application 之下）方向相反。当前是「应用层直接编排具体实现」的务实取舍，不影响正确性；但若准备做 Web/MCP 端，建议先收敛到 Core 端口。
+
+> **裁决（2026-12-07）**：本轮不改。收敛需要为每个具体实现抽 Core 端口（34 文件连锁改动），收益只在「第二宿主」出现时兑现；触发条件写死为「开始做 Web/MCP 宿主」。在那之前以架构文档记录事实为准，不制造空壳端口。
+
+### 8.3 评级更新
+
+工程质量、代码规范、线程安全、进程安全、稳定性、安全均维持原评级（旧 P0/P1 已修复且无回归）；**性能**因 F-4/F-5/F-15/F-16 落地上调为「良好」；**i18n**：UI 壳 **100%（31×467）**，应用层交互面（cron 预设/校验、AI 模板名、通知标题/正文）**已本地化**，长诊断文案（`ApplicationStrings` 其余 49 条）待策略裁决。
+
+### 8.4 仍未测（诚实声明）
+
+- 无运行时剖析：启动耗时、RSS、GC 压力仍无数据，本文不臆造。
+- 无模糊/渗透测试；F-14 提权 TOCTOU 仍在威胁模型内保留。
+- Linux 仍为探索性 CI 腿，未做人工验收。
+- 截图像素基线仅本机可信；runner 上只跑「非空白」冒烟。

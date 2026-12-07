@@ -1,0 +1,270 @@
+# FlyEnv.NET 完成度复审（2026-12-07）
+
+> 审计对象：`G:\学习demo\CSharpDemo\FlyEnvDotnet`（分支 `ci`，HEAD `8cba51a`）
+> 审计方式：**实测优先**——构建、全量测试、模块/页面/语言包/基线计数、CI 运行结果、工作区差异，全部现跑现取；文档只作为线索，不作为证据。
+> 与既有文档的关系：`FlyEnvDotnet-对比审计-完成进度.md` 记「与 demo 的对齐过程」，`FlyEnvDotnet-工程质量审计-2026-12-02.md` 记「代码质量缺陷与修复」。本文是**第三份、独立复核**：只回答两个问题——**做到什么程度了**、**还差什么**，并把上一轮文档里已经过时的数字纠正过来。
+
+---
+
+## 0. 实测基线（全部为本次现跑结果）
+
+| 项 | 实测值 | 取证方式 |
+|---|---|---|
+| Release 构建 | **0 警告 0 错误**（6.45 s） | `dotnet build FlyEnv.slnx -c Release -warnaserror` |
+| 全量测试 | **1619 例：1617 通过 / 2 失败** | `dotnet test -c Release --no-build` |
+| 失败归因 | 2 例均为**沙箱**拦 `reg.exe`（`EnvironmentZeroPollution`），非代码缺陷 | 失败堆栈 |
+| 分项 | Core 65 / Application 384 / Infrastructure 261 / Ui 586 / Flow 21 / Contract 302 | 同上 |
+| 源码规模 | **486 个 `.cs` / 43,562 行** | 文件遍历统计 |
+| 测试规模 | **267 个 `.cs` / 29,572 行**（测试:源码 ≈ **0.68 : 1**） | 同上 |
+| 模块数 | **70 个**（41 服务型 + 29 工具型），16 个分类，69 份 `PlatformProfile.json` | 扫描 `[ServiceModule]` |
+| 页面数 | **15 个注册**（11 全局 + 1 模块模板 + 3 扩展） | `PageRegistrar.cs` |
+| i18n | **31 个语言包 × 467 key，全部相等**（无一包缺 key） | `Lang/*.json` 逐包计数 |
+| 应用层文案 | 代码注册 **60** 个 `app.*`，其中 **仅 11 个**进了语言包，**49 个未本地化** | `ApplicationStrings.cs` × `zh-CN.json` 差集 |
+| 截图基线 | **38 张 PNG** | `tools/FlyEnv.Ui.Shots/baseline/` |
+| CI | HEAD `8cba51a` **两条腿全绿**（Windows 阻塞含渲染冒烟；Linux 探索腿也绿） | GitHub Actions API |
+| 工作区 | **83 项未提交**（59 改 + 24 新增） | `git status --porcelain` |
+| 规范红线 | `TODO/FIXME/HACK/NotImplementedException` **0 处** | 全库 grep |
+
+> 与上轮文档的差异（**本文以实测为准**）：
+> - 模块数文档写 **68**，实测 **70**（新增了 AI 编码 CLI 一类，见 §2.1）。
+> - i18n key 数文档里 **435 / 436 / 467** 三个数字并存，实测 **467**（435 是第九批前、436 是 N-1 后）。
+> - 截图基线文档速览表仍写 **24 张**，实测 **38 张**。
+
+---
+
+## 1. 结论速览
+
+| 维度 | 完成度 | 状态 | 依据 |
+|---|---|---|---|
+| **可安装 / 可探测 / 可启停 形态的模块** | **100%** | ✅ 已对齐 | 69 个走 `InstallableModuleBase`（7 个兼实现 `IDatabaseModule`）+ 1 个声明式示例，档案齐备 |
+| 模块总量（对 demo 71 项口径） | **83%（59/71）** | ⚠️ 口径不可复现 | 剩余 12 项均为管理面/依附型（§3） |
+| 全局页与导航 | **~92%** | ✅ | 11 个全局页 + 模块页模板 + 3 个扩展页 |
+| 设置分区（对 demo 22 区） | **~75%** | ✅ 已裁决 | 14 区对应，7 区判定不迁移/暂缓 |
+| 自定义模块（CustomerModule） | **~98%** | ✅ | 定义面 + 运行面 + 图形化增删改 + 提权执行 |
+| AI 助手 | **~70%** | ✅ 核心面 | 流式对话/模板/持久化；demo 的 macOS 引导 Task 未迁移 |
+| 定时任务 Cron | **~75%** | ✅ 核心面 | 解析/调度/落盘/立即执行；系统计划任务列表未迁移 |
+| UI 壳 i18n | **100%（31×467）** | ✅ | 契约测试锁死 key 集合与占位符 |
+| 应用层 i18n（报错/诊断） | **~18%（11/60）** | ⚠️ 已知缺口 | 49 条长诊断仍为中文（§5 P2-2） |
+| 后端纵深（.NET 独有） | **超集** | ⭐ | 看门狗/探活/审计/快照/更新编排/站点/隧道/shim/IPC 全部在位 |
+| 工程质量 | **良好** | ✅ | 1619 测试、CI 双绿、0 警告、0 TODO、锁文件 |
+| 发布工程 | **~40%** | ⚠️ 未做 | Release 输出 578 MB（552 MB 是 17 平台原生库），无 RID/裁剪/签名（§5 P2-4） |
+| **综合（对 demo 的产品面）** | **≈ 85%** | — | 缺的是管理面面板 + 人工验收，不是核心能力 |
+| **综合（工程可交付度）** | **≈ 90%** | — | 缺发布工程与人工验收两项 |
+
+一句话结论：**核心功能已经"能日常用"，剩下的差距集中在三处——管理面 UI 面板（12 项）、应用层文案本地化（49 条）、发布工程（体积/签名）。另有一项流程问题比功能更急：83 项已完成的修复还没提交。**
+
+---
+
+## 2. 功能面完成度
+
+### 2.1 模块层：70 个，69 个同构 + 1 个声明式示例
+
+按 `[ServiceModule]` 特性实测统计（不是文档引用）：
+
+| 分类 | 数量 | 模块 |
+|---|---|---|
+| Language（语言/运行时） | 17 | node java python php go rust bun deno perl zig erlang flutter gradle dotnet ruby swoole-cli roadrunner |
+| DataBaseServer | 7 | mysql mariadb postgresql mongodb clickhouse neo4j qdrant |
+| AiCoding（AI 编码 CLI） | 6 | claudecode codex copilotcli opencode kimi antigravity |
+| WebServer | 5 | nginx apache caddy frankenphp httpserver |
+| ServiceGovernance | 5 | consul etcd temporal temporalcli nacos |
+| SearchEngine | 5 | elasticsearch meilisearch typesense zincsearch solr |
+| Ai | 4 | ollama n8n cliproxyapi hermes |
+| NetworkTunnel | 3 | cloudflared frpc frps |
+| Console | 3 | git composer mkcert |
+| CacheAndQueue | 3 | redis memcached rabbitmq |
+| Other | 3 | emqx tomcat + 声明式示例 |
+| DnsServer / ContainerRuntime / FtpServer / ObjectStorage | 2+2+2+2 | adguardhome numa / docker podman / pureftpd ftpsrv / minio rustfs |
+| EmailServer | 1 | mailpit |
+
+**关键判据**：41 个服务型 + 29 个工具型（`IsService=false`，无参调用只打印用法）。
+工具型不进「服务总览」「启动组」，但**安装功能完整**——这是上一轮修正过的语义，实测代码一致。
+
+每个**可安装**模块 = 1 个模块类 + 1 份 `PlatformProfile.json`（声明 win/linux/macos 三平台 binLayout、端口、启停模板；69 份档案对应 69 个可安装模块，声明式示例无档案），
+新增模块的成本仍是「2 个文件 + 1 行测试」，X7 源生成管线没有退化。
+
+### 2.2 页面与导航：15 个注册页
+
+- **全局页 11**：服务总览、AI 助手、定时任务、自定义模块管理、启动组、设置、诊断、审计、日志中心、软件更新、关于。
+- **模块页模板 1**：`module:<flag>`，通用 5 页签（服务/包/配置/错误日志/访问日志）。
+- **扩展页 3**：`ext:site`（站点管理）、`ext:php-ext`（PHP 扩展）、`ext:phpmyadmin`。
+
+### 2.3 关键功能组件状态（逐项实测）
+
+| 能力 | 状态 | 证据 |
+|---|---|---|
+| 自定义模块增删改 | ✅ | `global:customer-modules` + 保存即时生效（落盘→注册→页面表→侧栏） |
+| 配置/日志图形化编辑 | ✅ | TKCode.Arc CodeEditor（Monaco 架构），保留原编码/行尾/`.bak` |
+| 内嵌终端 | ✅ | stdin 端到端由真实子进程夹具验证（`EchoFixture`） |
+| isSudo 提权 | ✅ 代码完成 / ⚠️ 人工验收缺 | `--elevated-run` 分流、token 三重校验、审计留痕 |
+| 本地通知横幅 | ✅（**未提交**） | `UserNotified` → `ShellViewModel` → `NotificationBannerControl` |
+| 视觉回归门禁 | ✅ | 38 张基线，`--smoke` 守空白、`--check` 守像素 |
+| 商店全量遍历 | ✅ 工具就绪 / ⚠️ 有未复测项 | `sweep --small/--large` + JSONL 报告 |
+
+### 2.4 设置、托盘、CLI
+
+- **设置**：语言/主题/关闭即托盘/启动隐藏/开机自启/自动启动服务/代理/模块显隐/自动检查更新/UI 字体/代码字体/许可证/UIConfig/ForceStart 取舍。
+- **托盘**：显示主界面 / 全部启动 / 退出；`AutoHide` + `closeToTray` 已真实生效（含退出死锁修复）。
+- **CLI**：`start/stop`、`site`（建站/改站/别名/SSL/隧道）、`path`、`privilege`、`sweep`、`pkg`——共 **6 组**子命令面，85 条控制台文案（中文，见 §5 P2-2）。
+
+### 2.5 i18n：UI 壳 100%，应用层 18%
+
+| 层 | key 数 | 本地化 |
+|---|---|---|
+| UI 壳（`ui.*`） | 467 × 31 包 | ✅ 100%，契约测试锁 key 集合/占位符/非英文占位 |
+| 应用层交互面（cron 预设/校验、AI 模板、通知标题正文） | 语言包内共 31 条 `app.*`（其中 11 条来自 `ApplicationStrings`） | ✅ |
+| 应用层长诊断（`app.ipc.*`/`app.orchestration.*` 等） | **49 条未进包** | ❌ 中文 |
+
+结论：**界面语言可以切换，报错语言不能**。这是当前最容易被用户感知的"半成品感"来源。
+
+### 2.6 视觉门禁：38 张
+
+浅色/深色/窄窗三形态，覆盖主窗口、模块页、设置页、自定义模块三页签、终端、AI、Cron、诊断、审计、徽章族、isSudo 三态、通知横幅。
+门禁本身有自证（`--self-test` 比对器、`--smoke-self-test` 空白判定），并在 CI 上**只跑冒烟不跑像素**——理由充分（runner 字体栈不同），但代价是**像素回归只能在开发机守**。
+
+---
+
+## 3. 与 demo 的差距（12 个模块 + 若干低频组件）
+
+> ⚠️ **口径不可复现**：`demo/` 在 `.gitignore` 里（第 34 行），且本地目录当前为**空**（0 个文件）。
+> 下面的清单来自上一轮审计记录，**本次无法逐项复核**。
+> 口径说明：demo 71 个模块中 59 个已对齐，**差 12 个**；表末两组是 UI 组件与辅助进程，不在 71 之内。
+
+| 项 | 性质 | 现状 |
+|---|---|---|
+| mcp | MCP 服务器管理面（配置型 UI） | 未做 |
+| startupgroup | 宿主管理界面 | 已以全局页形态存在（`global:startup-group`） |
+| tools | 第三方工具/源管理入口 | 未评估 |
+| dns | DNS 管理面板 | 部分（numa/adguardhome 以模块形态存在） |
+| cloudflaretunnel | 隧道配置 UI | 数据面已有（`TunnelCoordinator`），UI 未做 |
+| phppm | PHP-FPM 子服务管理 | 未做（依附 php 模块） |
+| openclaw | AI 交互面板 | 未做 |
+| hosts | hosts 文件编辑器 | 已由 `SiteCoordinator` 承载 |
+| Feedback / FloatBtn / AppDrawer / Capturer | 低频 UI 组件 | 未做 |
+| FlyEnvHelper / LanguageProjects | 辅助进程 / 项目语言页 | 不迁移（无对应进程） |
+
+**判断**：这 12 项里，**没有一项属于"核心工作流缺失"**——装服务、起停、建站、看日志、改配置、定时任务、AI 对话都已闭环。剩余是"管理面板"与"演示性组件"。
+
+---
+
+## 4. 工程质量现状
+
+**做得好的（本轮复核仍成立）**
+
+1. 自定义 Roslyn Analyzer 把架构红线编译期报错（`.Result`/裸 `Thread`/未登记 `Task.Run`/字符串 `Process.Start`）。
+2. 参数数组全程不经 shell；超时即树杀；孤儿 PID 对账。
+3. 原子写 + `.bak` 回退贯穿 settings/config/chat/site/hosts。
+4. 事件总线每订阅者独立有界通道；页面缓存 LRU + 真 `Dispose`。
+5. 契约测试 302 例，且专门防"探针假绿"（语言包测试曾对漏 key 结构性不可能失败，已改读 JSON 本身）。
+6. **CI 真的会红，也真的被修到绿**：本轮 5 次连续失败（构建/冒烟）→ 定位 → 修复 → `8cba51a` 双绿，不是靠放宽门禁过关。
+
+**本轮新发现（详见 §5）**
+
+- 83 项改动未提交（流程风险，P1）。
+- 三处文档数字漂移（口径风险，P1）。
+- demo 副本未入库（可复现性风险，P2）。
+- 49 条应用层文案未本地化（体验缺口，P2）。
+- 商店遍历有未复测项（质量证据缺口，P2）。
+- 产物未按 RID 裁剪（578 MB 含 17 平台原生库，发布工程缺口，P2）。
+
+---
+
+## 5. 本轮发现的问题
+
+### P1-1　83 项已完成改动没有提交，远端"绿"不等于本地"绿"
+
+- **证据**：`git status --porcelain` = 83 项（59 改 + 24 新增）；HEAD `8cba51a` 的 CI 双绿，但**通知横幅、31 包 i18n 补齐、21 份 `packages.lock.json`、依赖升级**全部只存在于工作区。
+- **影响**：CI 绿给人"这批都验过了"的错觉；一旦机器故障或误 `checkout`，这批工作直接消失。这也是本轮审计最该先处理的事——**它比任何功能缺口都更接近"不可挽回"**。
+- **建议**：按逻辑拆 4 个提交（通知横幅 / i18n 交互面 / 锁文件+依赖升级 / 文档），推上去让 CI 对**真实代码**绿一次。
+
+### P1-2　三处文档数字漂移，会误导下一轮审计
+
+| 项 | 文档写 | 实测 |
+|---|---|---|
+| 模块数 | 68 | **70** |
+| i18n key | 435 / 436 / 467 并存 | **467** |
+| 截图基线 | 速览表 24 张 | **38 张** |
+
+- **影响**：完成度百分比直接建立在这些数字上；下一轮审计要么重复核对，要么继承错误。
+- **建议**：把「模块数 / 页面数 / key 数 / 基线数」做成一条脚本（4 条 grep/统计），写进 CI 或 pre-commit，文档只引用脚本输出。
+
+### P2-1　demo 参考副本未入库，对比口径不可复现
+
+- **证据**：`.gitignore:34 demo/`；本地 `demo/FlyEnv` 为空。
+- **影响**：71 项对照、剩余 12 项清单，换人换机都无法复核；"83%"这个数字只能信文档。
+- **建议**：把对照结论落成 `docs/demo-模块对照清单.md`（模块名 + 三件套路径 + 判定 + 日期），demo 本身不入库（它自带 `.git`）。
+
+### P2-2　49 条应用层文案未本地化
+
+- **证据**：`ApplicationStrings` 注册 60 个 `app.*`，语言包只覆盖 11 个，差集 49 条（`app.ipc.*`、`app.orchestration.*`、站点/隧道/更新失败详情）。
+- **影响**：非中文用户"界面是母语、报错是中文"。
+- **建议**：按既定策略②落地——**界面只显示本地化通用语 + 错误码，详情进日志**；比 49×30 条机翻更可控。
+
+### P2-3　商店遍历有未复测项
+
+- **证据**（12-06 日志）：small 批 14/22 通过、3 缺陷（`ruby` 加密包、`apache`/`nginx` StartFailed）；large 批 `neo4j` StartFailed；`elasticsearch` ProbeFailed。
+- **已核对修复**：`neo4j` 档案已改 `{root}/bin/neo4j.bat` + `skipSmokeStart`；`elasticsearch` 已加 `startupGraceSeconds`。
+- **仍未复测**：`nginx`/`apache` 的 StartFailed（当日之后有 `5d9243e` 修启动链，但**没有新的遍历证据**）；`ruby` 属设计内拒绝（`infra.package.archiveEncrypted`）。
+- **建议**：跑一次 `sweep --small` 收口，把 JSONL 报告入库——**遍历的价值在"证据留档"，不在跑过一次**。
+
+### P2-4　发布工程未做：产物未按 RID 裁剪
+
+- **实测**：`src/FlyEnv.Hosts.Desktop/bin/Release/net10.0` 共 **578 MB**，其中 **552 MB 是 `runtimes/` 下 17 个平台的原生库**（linux-arm/musl/bionic/osx/win 全在），托管程序集仅约 26 MB；pdb 占 304 MB。
+- **证据**：`FlyEnv.Hosts.Desktop.csproj` 与 `Directory.Build.props` 均无 `PublishTrimmed`/`PublishSingleFile`/`SelfContained`/`RuntimeIdentifier`。
+- **影响**：分发体积、首启 JIT 成本；也意味着"一次构建、全平台塞进同一个目录"。
+- **注意**：31 个语言包意味着**不能**开 `InvariantGlobalization`；裁剪对 Avalonia XAML 反射敏感，必须用 38 张基线做回归。
+- **建议**：先按 RID 发布（`-r win-x64`）拿到真实发布包体积，再决定是否 `PublishTrimmed`。
+
+### P3-1　UAC 真实弹窗未人工验收
+沙箱拦 `runas`，只能真机点"是/否"。方案 §11.5 已有三步清单，属**待执行**而非待开发。
+
+### P3-2　Linux 腿虽绿但未人工验收
+CI 的 Linux 腿是 `continue-on-error`（探索性），hosts 写入、shim 生成、无 UAC 降级都没被真人跑过。当前把它当阻塞门禁会一上手就红——**维持现状是对的**。
+
+---
+
+## 6. 建议的下一步顺序
+
+| 序 | 动作 | 理由 | 成本 |
+|---|---|---|---|
+| 1 | **提交并推送现有 83 项**（拆 4 个逻辑提交） | 未提交的完成度等于 0，且随时可能丢 | 1 小时 |
+| 2 | 用脚本固化四个计数（模块/页面/key/基线）并写进 CI | 让下一轮审计不必再人工核对 | 1 小时 |
+| 3 | 落一份 `docs/demo-模块对照清单.md` | 恢复对比口径的可复现性 | 2 小时 |
+| 4 | 跑 `sweep --small` 收口 P2-3，JSONL 入库 | 把"能装能起"从说法变成证据 | 1 小时 + 下载时间 |
+| 5 | 裁决 49 条长诊断策略并落地 | 消除"界面母语、报错中文" | 1 天 |
+| 6 | 发布工程：RID 发布 + 裁剪 + 签名 | 决定"能不能发出去" | 1–2 天 |
+| 7 | UAC 与 Linux 人工验收清单执行 | 两项只能在真机做 | 半天 |
+
+**不建议现在做的**：继续移植模块（边际价值已很低）、抽 Core 端口（触发条件是"做 Web/MCP 宿主"）、补低频 UI 组件（Feedback/FloatBtn 等）。
+
+---
+
+## 7. 审计局限（必须声明）
+
+1. **未做运行时剖析**：启动耗时、RSS、GC 压力仍无数据，本文不给"快/慢"结论。
+2. **Contract 2 例失败为环境所致**：沙箱拦 `reg.exe`，放开环境应复跑确认（历史一致）。
+3. **demo 副本缺失**：§3 的 12 项清单来自文档，本次无法逐项复核。
+4. **未做渗透测试**：安全结论沿用上一轮读码结论（F-23 站点名注入已修、F-14 提权 TOCTOU 保留）。
+5. **遍历数据为 12-06 日志**：修复后未重跑，故只标"已核对档案"与"未复测"，不标"已通过"。
+
+---
+
+## 附：复现本文全部数字
+
+```bash
+# 构建 + 测试
+dotnet build FlyEnv.slnx -c Release -warnaserror
+dotnet test  FlyEnv.slnx -c Release --no-build
+
+# 模块 / 页面 / 语言包 / 基线
+grep -rh "\[ServiceModule" --include=*.cs src/FlyEnv.Modules | wc -l     # 70
+grep -c 'Id = "' src/FlyEnv.Ui/Composition/PageRegistrar.cs              # 15
+python -c "import json,glob;print({p.split('/')[-1]:len(json.load(open(p,encoding='utf-8'))) for p in glob.glob('src/FlyEnv.Ui/Lang/*.json')})"
+ls tools/FlyEnv.Ui.Shots/baseline/*.png | wc -l                          # 38
+
+# 规范红线
+grep -rn "TODO\|FIXME\|NotImplementedException" --include=*.cs src/ | wc -l   # 0
+
+# CI
+# https://api.github.com/repos/xinxindiandeng/FlyEnvDotnet/actions/runs?per_page=1
+```
