@@ -119,6 +119,7 @@
   "ui.btn.restart": "Khởi động lại",
   "ui.btn.uninstall": "Gỡ cài đặt",
   "ui.status.uninstalled": "Đã gỡ cài đặt",
+  "ui.status.uninstallFailed": "Gỡ cài đặt thất bại: {0}",
   "ui.service.ports": "Cổng {0}",
   "ui.status.openFailed": "Không thể mở: {0}",
   "ui.tray.show": "Hiện cửa sổ chính",

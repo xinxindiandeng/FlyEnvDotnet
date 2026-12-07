@@ -119,6 +119,7 @@
   "ui.btn.restart": "Перезапустити",
   "ui.btn.uninstall": "Видалити",
   "ui.status.uninstalled": "Видалено",
+  "ui.status.uninstallFailed": "Не вдалося видалити: {0}",
   "ui.service.ports": "Порти {0}",
   "ui.status.openFailed": "Не вдалося відкрити: {0}",
   "ui.tray.show": "Показати головне вікно",

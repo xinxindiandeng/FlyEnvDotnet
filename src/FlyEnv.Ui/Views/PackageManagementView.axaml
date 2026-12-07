@@ -26,7 +26,7 @@
         </ListBox.ItemTemplate>
       </ListBox>
       <controls:PlaceholderControl x:Name="Empty" IsVisible="False"
-                                   Text="{x:Static ui:UiStrings.PkgNoVersions}" />
+                                   Text="{Binding EmptyText}" />
     </Grid>
 
     <!-- 下载进度：条 + 百分比/字节；没有下载时整块不占位（0% 的空条只是噪声）。 -->
@@ -36,8 +36,16 @@
                                       ReceivedBytes="{Binding ReceivedBytes}"
                                       TotalBytes="{Binding TotalBytes}"
                                       IsIndeterminate="{Binding IsProgressIndeterminate}" />
-    <Button Content="{x:Static ui:UiStrings.BtnInstall}" Command="{Binding InstallCommand}" />
-    <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding StatusText}" />
+    <!-- 操作按状态切换（对齐原版）：已安装显示「卸载」，其余显示「安装」。 -->
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <Button Content="{x:Static ui:UiStrings.BtnInstall}" Command="{Binding InstallCommand}"
+              IsVisible="{Binding CanInstall}" />
+      <Button Content="{x:Static ui:UiStrings.BtnUninstall}" Command="{Binding UninstallCommand}"
+              IsVisible="{Binding CanUninstall}" />
+    </StackPanel>
+    <!-- 状态栏只放本地化前缀 + 错误码；诊断正文挂悬停（对齐失败文案口径）。 -->
+    <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding StatusText}"
+               ToolTip.Tip="{Binding StatusDetailTip}" />
   </StackPanel>
 </ScrollViewer>
 </UserControl>

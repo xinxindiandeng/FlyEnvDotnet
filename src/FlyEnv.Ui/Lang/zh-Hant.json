@@ -119,6 +119,7 @@
   "ui.btn.restart": "重新啟動",
   "ui.btn.uninstall": "解除安裝",
   "ui.status.uninstalled": "已解除安裝",
+  "ui.status.uninstallFailed": "卸載失敗：{0}",
   "ui.service.ports": "連接埠 {0}",
   "ui.status.openFailed": "無法開啟：{0}",
   "ui.tray.show": "顯示主介面",

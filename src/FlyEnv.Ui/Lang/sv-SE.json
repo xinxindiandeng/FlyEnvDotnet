@@ -119,6 +119,7 @@
   "ui.btn.restart": "Starta om",
   "ui.btn.uninstall": "Avinstallera",
   "ui.status.uninstalled": "Avinstallerad",
+  "ui.status.uninstallFailed": "Avinstallationen misslyckades: {0}",
   "ui.service.ports": "Port {0}",
   "ui.status.openFailed": "Kan inte öppna: {0}",
   "ui.tray.show": "Visa huvudfönstret",

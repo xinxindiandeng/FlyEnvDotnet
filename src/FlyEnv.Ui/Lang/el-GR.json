@@ -119,6 +119,7 @@
   "ui.btn.restart": "Επανεκκίνηση",
   "ui.btn.uninstall": "Απεγκατάσταση",
   "ui.status.uninstalled": "Απεγκαταστάθηκε",
+  "ui.status.uninstallFailed": "Η απεγκατάσταση απέτυχε: {0}",
   "ui.service.ports": "Θύρες: {0}",
   "ui.status.openFailed": "Δεν ήταν δυνατό το άνοιγμα: {0}",
   "ui.tray.show": "Εμφάνιση κύριου παραθύρου",

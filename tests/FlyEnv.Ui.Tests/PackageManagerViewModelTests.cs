@@ -331,14 +331,17 @@ public sealed class PackageManagerViewModelTests
         vm.StatusText.Should().Be(UiStrings.StatusExtracting);
     }
 
-    [Fact(DisplayName = "进度：带 Error → 显示下载错误（不能停在「下载中」让人干等）")]
+    [Fact(DisplayName = "进度：带 Error → 状态栏给通用语 + 码，诊断正文进悬停详情")]
     public void Progress_WithError_ShowsError()
     {
         var vm = NewBareVm();
 
         ((IProgress<DownloadProgress>)vm).Report(new DownloadProgress { ReceivedBytes = 37, TotalBytes = 100, Error = "连接被重置" });
 
-        vm.StatusText.Should().Contain("连接被重置");
+        vm.StatusText.Should().Contain(FailureText.NoCode, "状态栏只放可检索的码");
+        vm.StatusText.Should().NotContain("连接被重置", "诊断正文不进状态栏——非中文用户看不懂中文报错");
+        vm.StatusDetail.Should().Be("连接被重置", "正文不能丢：它要挂在悬停提示上");
+        vm.StatusDetailTip.Should().Be("连接被重置");
     }
 
     // 只需要一个不落盘的 VM（进度/导入失败路径不走 manager）。
@@ -513,6 +516,151 @@ public sealed class PackageManagerViewModelTests
         }
     }
 
+    // ---- 卸载：原版是"能装也能删"，删不干净等于没删 ----
+
+    [Fact(DisplayName = "卸载：真删磁盘目录 + 徽章消失 + 按钮切回「安装」")]
+    public async Task Uninstall_DeletesDirectoryAndClearsBadge()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vmpkg-" + Guid.NewGuid().ToString("N"));
+        var zipDir = Path.Combine(root, "zips");
+        WriteZip(zipDir, "8.2.0");
+        var (composition, registry) = BuildComposition(root, zipDir);
+        try
+        {
+            var vm = new PackageManagerViewModel(composition.Manager, composition.Platform, Nginx, zipDir);
+            await vm.RefreshCommand.ExecuteAsync(null);
+            vm.SelectedVersion = vm.Versions.First(v => v.Version == "nginx-8.2.0");
+            vm.CanInstall.Should().BeTrue("未安装的版本只能装");
+            vm.CanUninstall.Should().BeFalse("未安装的版本没有可卸的东西");
+
+            await vm.InstallCommand.ExecuteAsync(null);
+            vm.CanUninstall.Should().BeTrue("装好之后按钮要切成「卸载」");
+            vm.CanInstall.Should().BeFalse();
+
+            var entry = (await composition.Store.ListAsync(Nginx, CancellationToken.None)).Single();
+            Directory.Exists(entry.ExtractDir).Should().BeTrue();
+
+            await vm.UninstallCommand.ExecuteAsync(null);
+
+            vm.StatusText.Should().Be(UiStrings.StatusUninstalled);
+            Directory.Exists(entry.ExtractDir).Should().BeFalse("卸载必须删磁盘目录——只删索引是上一版的假卸载");
+            vm.Versions.Should().ContainSingle().Which.State.Should().BeNull("卸载后 Installed 徽章要消失");
+            (await composition.Store.ListAsync(Nginx, CancellationToken.None)).Should().BeEmpty();
+            vm.CanInstall.Should().BeTrue("卸完又能装了");
+            vm.CanUninstall.Should().BeFalse();
+        }
+        finally
+        {
+            composition.Dispose();
+            await registry.CancelAllAsync();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact(DisplayName = "卸载：未选版本 → 提示先选，不误删任何东西")]
+    public async Task Uninstall_WithoutSelection_Hints()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vmpkg-" + Guid.NewGuid().ToString("N"));
+        var zipDir = Path.Combine(root, "zips");
+        WriteZip(zipDir, "8.2.0");
+        var (composition, registry) = BuildComposition(root, zipDir);
+        try
+        {
+            var vm = new PackageManagerViewModel(composition.Manager, composition.Platform, Nginx, zipDir);
+            await vm.RefreshCommand.ExecuteAsync(null);
+            vm.SelectedVersion = null;
+
+            await vm.UninstallCommand.ExecuteAsync(null);
+
+            vm.StatusText.Should().Be(UiStrings.StatusSelectFirst);
+            vm.IsBusy.Should().BeFalse("提前返回不能把按钮锁死");
+        }
+        finally
+        {
+            composition.Dispose();
+            await registry.CancelAllAsync();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    // ---- 空态文案：把"正在查"显示成"没有"会让人以为源里真的没东西 ----
+
+    [Fact(DisplayName = "空态：忙碌时说「查询中」，空闲时才说「暂无版本」")]
+    public void EmptyText_DistinguishesFetchingFromEmpty()
+    {
+        var vm = NewBareVm();
+
+        vm.EmptyText.Should().Be(UiStrings.PkgNoVersions);
+
+        vm.IsBusy = true;
+        vm.EmptyText.Should().NotBe(UiStrings.PkgNoVersions);
+        vm.EmptyText.Should().Contain("nginx", "要说清正在查哪个模块的版本");
+    }
+
+    // ---- 进页面自动拉在线版本：只拉一次，失败保持静默 ----
+
+    [Fact(DisplayName = "自动加载：同一页面实例只查一次在线源（切页签回来不重复请求）")]
+    public async Task LoadOnline_FetchesOnlyOnce()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vmpkg-" + Guid.NewGuid().ToString("N"));
+        var counting = new CountingSource();
+        var (composition, registry) = BuildComposition(root, Path.Combine(root, "zips"), counting);
+        try
+        {
+            var vm = new PackageManagerViewModel(composition.Manager, composition.Platform, Nginx, Path.Combine(root, "zips"));
+
+            await vm.LoadOnlineCommand.ExecuteAsync(null);
+            await vm.LoadOnlineCommand.ExecuteAsync(null);
+
+            counting.Calls.Should().Be(1, "自动加载是「进页面顺手拉一次」，不是每次挂载都发请求");
+        }
+        finally
+        {
+            composition.Dispose();
+            await registry.CancelAllAsync();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact(DisplayName = "自动加载：在线源不可达 → 保持静默，不把本地列表糊成失败")]
+    public async Task LoadOnline_FailureStaysSilent()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "vmpkg-" + Guid.NewGuid().ToString("N"));
+        // zip 放在源目录之外：本地源目录保持为空，这样"唯一可查的源"就是那个必失败的源
+        // （否则 LocalDir 源会正常返回版本，这条用例就测不到失败路径）。
+        var cacheDir = Path.Combine(root, "cache");
+        var zipPath = WriteZip(cacheDir, "8.2.0");
+        var emptyZipDir = Path.Combine(root, "no-zips");
+        Directory.CreateDirectory(emptyZipDir);
+        var (composition, registry) = BuildComposition(root, emptyZipDir, new ThrowingSource());
+        try
+        {
+            await composition.Store.RegisterAsync(new PackageIndexEntry
+            {
+                Identity = PackageManager.BuildIdentity(Nginx, "8.2.0", composition.Platform),
+                State = PackageState.Downloaded,
+                ZipPath = zipPath,
+                Url = "https://example.invalid/nginx-8.2.0.zip",
+            }, CancellationToken.None);
+
+            var vm = new PackageManagerViewModel(composition.Manager, composition.Platform, Nginx, emptyZipDir);
+            await vm.LoadCompleted;
+            var before = vm.StatusText;
+
+            await vm.LoadOnlineCommand.ExecuteAsync(null);
+
+            vm.Versions.Should().ContainSingle("本地版本不能被一次失败的在线查询抹掉");
+            vm.StatusText.Should().Be(before, "用户没主动查，失败不该抢状态栏");
+            vm.StatusDetail.Should().BeNull("静默失败连悬停详情都不该留");
+        }
+        finally
+        {
+            composition.Dispose();
+            await registry.CancelAllAsync();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>固定返回一组版本的源（模拟"在线源只列当前发布版本"）。</summary>
     private sealed class FixedSource(params string[] versions) : IPackageSource
     {
@@ -528,6 +676,16 @@ public sealed class PackageManagerViewModelTests
                     SourceId = SourceId,
                 })
                 .ToArray());
+    }
+
+    /// <summary>查询必失败的源（模拟离线/源不可达：自动加载必须静默）。</summary>
+    private sealed class ThrowingSource : IPackageSource
+    {
+        public string SourceId => "builtin.throwing";
+        public PackageSourceKind Kind => PackageSourceKind.OneEnvApi;
+
+        public ValueTask<IReadOnlyList<OnlineVersionItem>> FetchVersionsAsync(PackageQuery query, CancellationToken ct)
+            => throw new InvalidOperationException("源不可达");
     }
 
     // ---- 进度文案：百分比与字节（控件是纯计算，可直接断言） ----

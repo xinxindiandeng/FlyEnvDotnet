@@ -119,6 +119,7 @@
   "ui.btn.restart": "Reiniciar",
   "ui.btn.uninstall": "Desinstalar",
   "ui.status.uninstalled": "Desinstalado",
+  "ui.status.uninstallFailed": "Error al desinstalar: {0}",
   "ui.service.ports": "Puertos {0}",
   "ui.status.openFailed": "No se puede abrir: {0}",
   "ui.tray.show": "Mostrar ventana principal",

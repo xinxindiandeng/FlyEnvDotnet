@@ -119,6 +119,7 @@
   "ui.btn.restart": "Mulai ulang",
   "ui.btn.uninstall": "Copot pemasangan",
   "ui.status.uninstalled": "Telah dicopot",
+  "ui.status.uninstallFailed": "Gagal menghapus instalasi: {0}",
   "ui.service.ports": "Port {0}",
   "ui.status.openFailed": "Tidak dapat membuka: {0}",
   "ui.tray.show": "Tampilkan jendela utama",

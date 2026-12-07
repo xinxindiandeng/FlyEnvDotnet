@@ -32,6 +32,8 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
     private readonly Func<string, Task<bool>>? _confirmUntrusted;
     // 进度投递：后台线程按块上报 → 合并后回 UI 线程（见 CoalescingProgress）。
     private readonly CoalescingProgress _progressSink;
+    // 在线列表是否已拉过（同一页面实例只自动拉一次；用户点「刷新」不受限）。
+    private bool _onlineFetched;
 
     /// <summary>在线版本列表（刷新后填充；含本地源 local.dir 版本）。</summary>
     [ObservableProperty]
@@ -63,9 +65,25 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
     /// <summary>进度条是否走不确定态（总量未知时百分比永远是 0，画成 0% 会像卡死）。</summary>
     public bool IsProgressIndeterminate => IsDownloading && TotalBytes <= 0;
 
+    /// <summary>「安装」按钮是否显示：选中项不是"已安装"时都能装（含未选中）。</summary>
+    public bool CanInstall => SelectedVersion?.State != PackageState.Installed;
+
+    /// <summary>「卸载」按钮是否显示：只有已安装的版本能卸。</summary>
+    public bool CanUninstall => SelectedVersion?.State == PackageState.Installed;
+
     /// <summary>状态文本（查询/下载/安装结果）。</summary>
     [ObservableProperty]
     private string _statusText = UiStrings.StatusReady;
+
+    /// <summary>
+    /// 失败详情（诊断正文）：状态栏只放本地化前缀 + 错误码，正文挂悬停提示。
+    /// 没有正文时为 null（空字符串会弹出空白提示框）。
+    /// </summary>
+    [ObservableProperty]
+    private string? _statusDetail;
+
+    /// <summary>悬停提示用：详情为空时给 null——空字符串会弹出空白提示框。</summary>
+    public string? StatusDetailTip => string.IsNullOrEmpty(StatusDetail) ? null : StatusDetail;
 
     /// <summary>是否忙碌（禁用按钮）。</summary>
     [ObservableProperty]
@@ -73,6 +91,14 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
 
     /// <summary>本地包目录（downloads；供 UI 提示放置位置）。</summary>
     public string DownloadsDir => _downloadsDir;
+
+    /// <summary>
+    /// 空列表占位文案：「正在获取版本」与「没有版本」必须分开说。
+    /// 原版也是这么区分的——把"正在查"显示成"没有"，用户会以为源里真的没东西。
+    /// </summary>
+    public string EmptyText => IsBusy
+        ? string.Format(CultureInfo.CurrentCulture, UiStrings.StatusFetching, _flag.Name)
+        : UiStrings.PkgNoVersions;
 
     /// <summary>构造模块包管理视图模型。</summary>
     /// <param name="manager">软件包管理器。</param>
@@ -182,6 +208,7 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
     {
         // 先等本地载入结束：两个任务都在写 Versions，谁后完成谁说了算——不排序就是随机覆盖。
         await LoadCompleted.ConfigureAwait(true);
+        _onlineFetched = true; // 用户已经手动拉过，自动加载不必再来一次
         IsBusy = true;
         StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusFetching, _flag.Name);
         try
@@ -195,14 +222,51 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
             StatusText = merged.Count == 0
                 ? string.Format(CultureInfo.CurrentCulture, UiStrings.PkgEmptyHint, _flag.Name, _downloadsDir)
                 : string.Format(CultureInfo.CurrentCulture, UiStrings.StatusFetched, merged.Count);
+            StatusDetail = null; // 上一次失败的悬停正文要跟着消失，否则会挂在成功文案上误导人
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusFetchFailed, ex.Message);
+            // 状态栏只放「查询失败：unknown」，异常正文进详情与日志（见 FailureText）。
+            (StatusText, StatusDetail) = FailureText.FromException(UiStrings.StatusFetchFailed, ex);
         }
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// 进页面时**静默**拉一次在线版本（对齐原版：不用点「刷新」）。
+    /// </summary>
+    /// <remarks>
+    /// 与 <see cref="RefreshAsync"/> 的区别只在"打扰程度"：
+    /// ① 同一页面实例只拉一次（<c>_onlineFetched</c>），切页签回来不重复请求；
+    /// ② 失败保持静默——本地列表已经可见，把"在线源不可达"糊到状态栏会让人以为本地也坏了；
+    /// ③ 不置 IsBusy（用户仍可立刻安装本地版本）。
+    /// 由 View 在挂载时触发，而不是构造里发起：构造保持零网络，单测才好断言。
+    /// </remarks>
+    [RelayCommand]
+    private async Task LoadOnlineAsync()
+    {
+        if (_onlineFetched || IsBusy)
+            return;
+
+        await LoadCompleted.ConfigureAwait(true);
+        _onlineFetched = true; // 先置位：并发触发（切页签）不重复请求
+        try
+        {
+            var items = await _manager.FetchVersionsAsync(_flag, _platform, CancellationToken.None).ConfigureAwait(true);
+            var entries = await _manager.ListAsync(_flag, CancellationToken.None).ConfigureAwait(true);
+            var merged = MergeWithLocal(items, entries);
+            if (merged.Count == 0)
+                return; // 在线源没有版本：保留本地结果与文案，不覆盖成"空"
+
+            Versions = new ObservableCollection<OnlineVersionItem>(merged);
+            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusFetched, merged.Count);
+        }
+        catch (Exception)
+        {
+            // 静默：自动加载失败不该抢状态栏（用户没主动要求这次查询）。
         }
     }
 
@@ -244,7 +308,7 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusImportFailed, ex.Message);
+            (StatusText, StatusDetail) = FailureText.FromException(UiStrings.StatusImportFailed, ex);
         }
     }
 
@@ -263,7 +327,7 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusOpenFailed, ex.Message);
+            (StatusText, StatusDetail) = FailureText.FromException(UiStrings.StatusOpenFailed, ex);
         }
     }
 
@@ -303,12 +367,11 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
             var result = await _manager.InstallAsync(
                     SelectedVersion, _flag, _platform, this, CancellationToken.None, localZip)
                 .ConfigureAwait(true);
-            StatusText = result.Succeeded
-                ? string.Format(CultureInfo.CurrentCulture, UiStrings.StatusInstalled, result.ExtractDir)
-                : string.Format(CultureInfo.CurrentCulture, UiStrings.StatusInstallFailed, result.Error);
             // 安装成功后刷新状态徽章（该版本转 Installed；进度条保持已满）。
             if (result.Succeeded)
             {
+                StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusInstalled, result.ExtractDir);
+                StatusDetail = null; // 上一次失败的悬停正文别挂在成功文案上
                 // 先记住版本号：替换 Versions 集合时 ListBox 会把 SelectedVersion 置空，
                 // 之后再读 SelectedVersion.Version 会抛 NRE，把"安装成功"误报成"安装异常"。
                 var installedVersion = SelectedVersion.Version;
@@ -316,14 +379,71 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
                 Versions = new ObservableCollection<OnlineVersionItem>(AnnotateStates(Versions, states));
                 SelectedVersion = Versions.FirstOrDefault(v => v.Version == installedVersion);
             }
+            else
+            {
+                // PackageInstallResult.Error 是裸字符串（不带错误码）：走 FromDetail，正文进详情与日志。
+                (StatusText, StatusDetail) = FailureText.FromDetail(UiStrings.StatusInstallFailed, result.Error);
+            }
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusInstallError, ex.Message);
+            (StatusText, StatusDetail) = FailureText.FromException(UiStrings.StatusInstallError, ex);
         }
         finally
         {
             IsDownloading = false;
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// 卸载选中的已安装版本（删解压目录 + 移索引；下载缓存保留，重装不必再下一遍）。
+    /// </summary>
+    /// <remarks>
+    /// 对齐原版：版本行上的按钮按状态在「安装 / 卸载」之间切换，而不是只能装不能删。
+    /// 没有做原版那种「输入 Force Delete 才执行」的强确认——删除范围被 ManagedVersionPath
+    /// 限制在托管目录内，最坏结果是重装一次（zip 还在），不值得每次卸载都让用户打字。
+    /// </remarks>
+    [RelayCommand]
+    private async Task UninstallAsync()
+    {
+        await LoadCompleted.ConfigureAwait(true);
+
+        var target = SelectedVersion;
+        if (target is null)
+        {
+            StatusText = UiStrings.StatusSelectFirst;
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _manager.UninstallAsync(
+                    PackageManager.BuildIdentity(_flag, target.Version, _platform), CancellationToken.None)
+                .ConfigureAwait(true);
+
+            if (!result.Succeeded)
+            {
+                (StatusText, StatusDetail) = FailureText.Describe(UiStrings.StatusUninstallFailed, result.Error);
+                return;
+            }
+
+            StatusText = UiStrings.StatusUninstalled;
+            StatusDetail = null;
+            // 状态徽章要跟着消失：这里必须"清空缺失项"，否则已卸版本还挂着 Installed 徽章。
+            var states = await QueryStatesAsync(CancellationToken.None);
+            Versions = new ObservableCollection<OnlineVersionItem>(AnnotateStates(Versions, states, clearMissing: true));
+            // 换集合后要把选中项重新指到新对象上：旧对象仍带着 Installed 状态，
+            // 留着它会让「卸载」按钮继续显示（无 ListBox 的环境下 SelectionChanged 不会帮你清）。
+            SelectedVersion = Versions.FirstOrDefault(v => v.Version == target.Version);
+        }
+        catch (Exception ex)
+        {
+            (StatusText, StatusDetail) = FailureText.FromException(UiStrings.StatusUninstallFailed, ex);
+        }
+        finally
+        {
             IsBusy = false;
         }
     }
@@ -340,9 +460,12 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
     }
 
     // 用本地状态标注在线版本项（保守保留列表顺序与来源字段）。
+    // clearMissing=true 用于卸载后：索引里已经没有这个版本了，必须把旧徽章抹掉。
     private static IEnumerable<OnlineVersionItem> AnnotateStates(
-        IEnumerable<OnlineVersionItem> items, IDictionary<string, PackageState> states)
-        => items.Select(i => states.TryGetValue(i.Version, out var s) ? i with { State = s } : i);
+        IEnumerable<OnlineVersionItem> items, IDictionary<string, PackageState> states, bool clearMissing = false)
+        => items.Select(i => states.TryGetValue(i.Version, out var s)
+            ? i with { State = s }
+            : clearMissing ? i with { State = null } : i);
 
     // IProgress<DownloadProgress>：交给适配器合并后回 UI 线程（见 CoalescingProgress）。
     void IProgress<DownloadProgress>.Report(DownloadProgress value) => _progressSink.Report(value);
@@ -355,8 +478,9 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
         ProgressPercent = value.Percent;
         if (value.Completed)
             StatusText = UiStrings.StatusExtracting;
+        // 下载器回传的是裸字符串：状态栏给通用语，正文进详情与日志。
         else if (value.Error is not null)
-            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusDownloadError, value.Error);
+            (StatusText, StatusDetail) = FailureText.FromDetail(UiStrings.StatusDownloadError, value.Error);
     }
 
     // 派生属性不会跟着字段一起通知（源生成器只通知字段本身）。
@@ -369,4 +493,15 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
     }
 
     partial void OnTotalBytesChanged(long value) => OnPropertyChanged(nameof(IsProgressIndeterminate));
+
+    partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(EmptyText));
+
+    partial void OnStatusDetailChanged(string? value) => OnPropertyChanged(nameof(StatusDetailTip));
+
+    // 选中项变了，「安装 / 卸载」哪个出现也跟着变（派生属性，源生成器不会自动通知）。
+    partial void OnSelectedVersionChanged(OnlineVersionItem? value)
+    {
+        OnPropertyChanged(nameof(CanInstall));
+        OnPropertyChanged(nameof(CanUninstall));
+    }
 }

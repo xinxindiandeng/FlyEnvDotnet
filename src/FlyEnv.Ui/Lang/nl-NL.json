@@ -119,6 +119,7 @@
   "ui.btn.restart": "Herstarten",
   "ui.btn.uninstall": "Verwijderen",
   "ui.status.uninstalled": "Verwijderd",
+  "ui.status.uninstallFailed": "Verwijderen mislukt: {0}",
   "ui.service.ports": "Poorten {0}",
   "ui.status.openFailed": "Kan niet openen: {0}",
   "ui.tray.show": "Hoofdvenster tonen",

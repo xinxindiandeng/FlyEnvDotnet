@@ -121,6 +121,7 @@
   "ui.btn.restart": "Restart",
   "ui.btn.uninstall": "Uninstall",
   "ui.status.uninstalled": "Uninstalled",
+  "ui.status.uninstallFailed": "Uninstall failed: {0}",
   "ui.service.ports": "Port {0}",
   "ui.status.openFailed": "Cannot open: {0}",
   "ui.tray.show": "Show window",

@@ -119,6 +119,7 @@
   "ui.btn.restart": "Uruchom ponownie",
   "ui.btn.uninstall": "Odinstaluj",
   "ui.status.uninstalled": "Odinstalowano",
+  "ui.status.uninstallFailed": "Odinstalowanie nie powiodło się: {0}",
   "ui.service.ports": "Porty {0}",
   "ui.status.openFailed": "Nie można otworzyć: {0}",
   "ui.tray.show": "Pokaż okno główne",

@@ -60,6 +60,22 @@ internal static class FailureText
     }
 
 
+    /// <summary>
+    /// 只有正文、没有错误码的场景（下载器 / 安装器回传的就是裸字符串）。
+    /// 状态栏用稳定占位当"码"，正文进详情与日志。
+    /// </summary>
+    /// <param name="format">本地化前缀（含 <c>{0}</c>）。</param>
+    /// <param name="detail">诊断正文（可为空）。</param>
+    /// <returns>状态栏文案与详情（无正文时详情为 null）。</returns>
+    internal static (string Text, string? Detail) FromDetail(string format, string? detail)
+    {
+        var text = string.Format(CultureInfo.CurrentCulture, format, NoCode);
+        if (string.IsNullOrEmpty(detail))
+            return (text, null); // 空字符串会弹出空白提示框，统一归一成 null
+        Log(detail);
+        return (text, detail);
+    }
+
     /// <summary>只要状态栏文案（通用语无占位符时用；正文照样进日志）。</summary>
     /// <param name="text">本地化通用语。</param>
     /// <param name="error">错误信封（可为空）。</param>

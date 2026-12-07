@@ -119,6 +119,7 @@
   "ui.btn.restart": "Yeniden başlat",
   "ui.btn.uninstall": "Kaldır",
   "ui.status.uninstalled": "Kaldırıldı",
+  "ui.status.uninstallFailed": "Kaldırma başarısız: {0}",
   "ui.service.ports": "Bağlantı noktaları {0}",
   "ui.status.openFailed": "Açılamıyor: {0}",
   "ui.tray.show": "Ana pencereyi göster",

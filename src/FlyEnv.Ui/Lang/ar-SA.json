@@ -119,6 +119,7 @@
   "ui.btn.restart": "إعادة التشغيل",
   "ui.btn.uninstall": "إلغاء التثبيت",
   "ui.status.uninstalled": "تم إلغاء التثبيت",
+  "ui.status.uninstallFailed": "فشل إلغاء التثبيت: {0}",
   "ui.service.ports": "المنفذ {0}",
   "ui.status.openFailed": "تعذّر الفتح: {0}",
   "ui.tray.show": "إظهار الواجهة الرئيسية",

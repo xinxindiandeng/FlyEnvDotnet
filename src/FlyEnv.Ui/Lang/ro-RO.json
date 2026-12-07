@@ -119,6 +119,7 @@
   "ui.btn.restart": "Repornește",
   "ui.btn.uninstall": "Dezinstalează",
   "ui.status.uninstalled": "Dezinstalat",
+  "ui.status.uninstallFailed": "Dezinstalarea a eșuat: {0}",
   "ui.service.ports": "Porturi {0}",
   "ui.status.openFailed": "Nu se poate deschide: {0}",
   "ui.tray.show": "Afișează fereastra principală",

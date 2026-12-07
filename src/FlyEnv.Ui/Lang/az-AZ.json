@@ -119,6 +119,7 @@
   "ui.btn.restart": "Yenidən başlat",
   "ui.btn.uninstall": "Sil",
   "ui.status.uninstalled": "Silindi",
+  "ui.status.uninstallFailed": "Silmə alınmadı: {0}",
   "ui.service.ports": "Port {0}",
   "ui.status.openFailed": "Açmaq mümkün deyil: {0}",
   "ui.tray.show": "Əsas pəncərəni göstər",

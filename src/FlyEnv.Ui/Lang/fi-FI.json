@@ -119,6 +119,7 @@
   "ui.btn.restart": "Käynnistä uudelleen",
   "ui.btn.uninstall": "Poista asennus",
   "ui.status.uninstalled": "Asennus poistettu",
+  "ui.status.uninstallFailed": "Asennuksen poisto epäonnistui: {0}",
   "ui.service.ports": "Portit {0}",
   "ui.status.openFailed": "Ei voi avata: {0}",
   "ui.tray.show": "Näytä pääikkuna",

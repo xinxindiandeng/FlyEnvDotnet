@@ -73,6 +73,7 @@ internal static partial class UiStrings
     public static string BtnRestart => StringCatalog.Get("ui.btn.restart");
     public static string BtnUninstall => StringCatalog.Get("ui.btn.uninstall");
     public static string StatusUninstalled => StringCatalog.Get("ui.status.uninstalled");
+    public static string StatusUninstallFailed => StringCatalog.Get("ui.status.uninstallFailed");
     public static string ServicePorts => StringCatalog.Get("ui.service.ports");
     public static string StatusOpenFailed => StringCatalog.Get("ui.status.openFailed");
 

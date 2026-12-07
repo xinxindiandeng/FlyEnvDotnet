@@ -119,6 +119,7 @@
   "ui.btn.restart": "Start på nytt",
   "ui.btn.uninstall": "Avinstaller",
   "ui.status.uninstalled": "Avinstallert",
+  "ui.status.uninstallFailed": "Avinstallering mislyktes: {0}",
   "ui.service.ports": "Port {0}",
   "ui.status.openFailed": "Kan ikke åpne: {0}",
   "ui.tray.show": "Vis hovedvinduet",

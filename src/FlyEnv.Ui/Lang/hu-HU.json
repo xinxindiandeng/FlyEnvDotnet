@@ -119,6 +119,7 @@
   "ui.btn.restart": "Újraindítás",
   "ui.btn.uninstall": "Eltávolítás",
   "ui.status.uninstalled": "Eltávolítva",
+  "ui.status.uninstallFailed": "Az eltávolítás nem sikerült: {0}",
   "ui.service.ports": "Portok: {0}",
   "ui.status.openFailed": "Nem sikerült megnyitni: {0}",
   "ui.tray.show": "Főablak megjelenítése",

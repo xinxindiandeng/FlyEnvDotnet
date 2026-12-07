@@ -25,6 +25,9 @@ public sealed partial class ServiceManagementViewModel : ObservableObject
     private readonly IPackageStore _store;
     private readonly ModuleFlag _flag;
     private readonly string _logsDir;
+    // 卸载接缝（组合根注入 PackageManager.UninstallAsync：删目录 + 移索引）。
+    // null = 未接入（只读场景/旧测试），此时拒绝卸载而不是"删个索引假装卸载了"。
+    private readonly Func<string, CancellationToken, Task<OperationResult>>? _uninstallVersion;
 
     /// <summary>已安装版本列表（启动目标选择）。</summary>
     [ObservableProperty]
@@ -67,12 +70,14 @@ public sealed partial class ServiceManagementViewModel : ObservableObject
     /// <param name="flag">目标模块标识。</param>
     /// <param name="logsDir">日志目录（R3）。</param>
     public ServiceManagementViewModel(
-        ModuleRuntimeStore runtime, IPackageStore store, ModuleFlag flag, string logsDir)
+        ModuleRuntimeStore runtime, IPackageStore store, ModuleFlag flag, string logsDir,
+        Func<string, CancellationToken, Task<OperationResult>>? uninstallVersion = null)
     {
         _moduleRuntime = runtime;
         _store = store;
         _flag = flag;
         _logsDir = logsDir;
+        _uninstallVersion = uninstallVersion;
         // 初始运行态（启动对账后可能已有 Adopted 登记）。
         Runtime = _moduleRuntime.Runtime(flag);
     }
@@ -167,10 +172,29 @@ public sealed partial class ServiceManagementViewModel : ObservableObject
         TryOpenDirectory(dir);
     }
 
-    /// <summary>卸载（停服 → 移除全部已安装登记；A16 状态机关联操作）。</summary>
+    /// <summary>
+    /// 卸载**选中版本**（停服 → 删解压目录 → 移索引；A16 状态机关联操作）。
+    /// 旧实现是"把这个模块所有已安装版本的索引全删掉、目录一个不删"：
+    /// 用户点完卸载，磁盘没腾出来，模块页还当它装着（<c>ModuleInstallProbe</c> 看的是目录）。
+    /// </summary>
     [RelayCommand]
     private async Task UninstallAsync()
     {
+        if (SelectedVersion is null)
+        {
+            StatusText = UiStrings.StatusSelectFirst;
+            return;
+        }
+
+        if (_uninstallVersion is null)
+        {
+            // 没接卸载能力就如实说，而不是删个索引冒充"已卸载"。
+            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusUninstallFailed, FailureText.NoCode);
+            StatusDetail = null;
+            return;
+        }
+
+        var version = SelectedVersion;
         if (Runtime is not null)
         {
             var stop = await _moduleRuntime.StopAsync(_flag).ConfigureAwait(true);
@@ -181,13 +205,26 @@ public sealed partial class ServiceManagementViewModel : ObservableObject
             }
             Runtime = null;
         }
-        var entries = await _store.ListAsync(_flag, CancellationToken.None).ConfigureAwait(true);
-        var installed = entries.Where(x => x.State == PackageState.Installed).ToArray();
-        foreach (var e in installed)
-            await _store.RemoveAsync(e.Identity, CancellationToken.None).ConfigureAwait(true);
-        InstalledVersions = new ObservableCollection<string>();
-        SelectedVersion = null;
-        StatusText = UiStrings.StatusUninstalled;
+
+        IsBusy = true;
+        try
+        {
+            var result = await _uninstallVersion(version, CancellationToken.None).ConfigureAwait(true);
+            if (!result.Succeeded)
+            {
+                (StatusText, StatusDetail) = FailureText.Describe(UiStrings.StatusUninstallFailed, result.Error);
+                return;
+            }
+
+            // 先刷新已装列表（它自己会写"暂无已安装版本"/"就绪"），再把结果覆盖成"已卸载"。
+            await RefreshAsync().ConfigureAwait(true);
+            StatusText = UiStrings.StatusUninstalled;
+            StatusDetail = null;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     // ---- 内部实现 ----

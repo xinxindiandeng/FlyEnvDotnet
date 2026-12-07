@@ -119,6 +119,7 @@
   "ui.btn.restart": "পুনরায় চালু",
   "ui.btn.uninstall": "আনইনস্টল",
   "ui.status.uninstalled": "আনইনস্টল হয়েছে",
+  "ui.status.uninstallFailed": "আনইনস্টল ব্যর্থ হয়েছে: {0}",
   "ui.service.ports": "পোর্ট {0}",
   "ui.status.openFailed": "খোলা যাচ্ছে না: {0}",
   "ui.tray.show": "প্রধান উইন্ডো দেখান",

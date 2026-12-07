@@ -119,6 +119,7 @@
   "ui.btn.restart": "Restartovat",
   "ui.btn.uninstall": "Odinstalovat",
   "ui.status.uninstalled": "Odinstalováno",
+  "ui.status.uninstallFailed": "Odinstalace se nezdařila: {0}",
   "ui.service.ports": "Porty {0}",
   "ui.status.openFailed": "Nelze otevřít: {0}",
   "ui.tray.show": "Zobrazit hlavní okno",

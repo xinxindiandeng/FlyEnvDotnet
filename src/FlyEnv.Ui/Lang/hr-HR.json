@@ -119,6 +119,7 @@
   "ui.btn.restart": "Ponovno pokreni",
   "ui.btn.uninstall": "Deinstaliraj",
   "ui.status.uninstalled": "Deinstalirano",
+  "ui.status.uninstallFailed": "Deinstalacija nije uspjela: {0}",
   "ui.service.ports": "Portovi: {0}",
   "ui.status.openFailed": "Nije moguće otvoriti: {0}",
   "ui.tray.show": "Prikaži glavni prozor",

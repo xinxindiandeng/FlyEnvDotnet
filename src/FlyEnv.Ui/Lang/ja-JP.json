@@ -119,6 +119,7 @@
   "ui.btn.restart": "再起動",
   "ui.btn.uninstall": "アンインストール",
   "ui.status.uninstalled": "アンインストール済み",
+  "ui.status.uninstallFailed": "アンインストールに失敗しました：{0}",
   "ui.service.ports": "ポート {0}",
   "ui.status.openFailed": "開けません：{0}",
   "ui.tray.show": "メイン画面を表示",

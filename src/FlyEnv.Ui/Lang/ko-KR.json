@@ -119,6 +119,7 @@
   "ui.btn.restart": "재시작",
   "ui.btn.uninstall": "제거",
   "ui.status.uninstalled": "제거됨",
+  "ui.status.uninstallFailed": "제거하지 못했습니다: {0}",
   "ui.service.ports": "포트 {0}",
   "ui.status.openFailed": "열 수 없음: {0}",
   "ui.tray.show": "메인 화면 표시",

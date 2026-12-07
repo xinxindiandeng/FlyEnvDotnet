@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using FlyEnv.Core.Errors;
 using FlyEnv.Core.Events;
 using FlyEnv.Core.ExtensionContracts;
 using FlyEnv.Core.ModuleContracts;
@@ -264,6 +265,79 @@ public sealed class PackageManager
     /// <param name="ct">取消令牌。</param>
     public Task RemoveAsync(PackageIdentity id, CancellationToken ct)
         => _store.RemoveAsync(id, ct);
+
+    /// <summary>
+    /// 卸载某个已安装版本：**删掉解压目录** + 移除索引登记 + 广播 uninstalled。
+    /// </summary>
+    /// <param name="id">包标识。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>操作结果（路径不托管、删除失败都返回失败——不做"删一半"）。</returns>
+    /// <remarks>
+    /// 为什么不能只删索引：解压目录还在，<c>ModuleInstallProbe</c> 仍判"已安装"，
+    /// 配置/日志页签不消失、磁盘空间也不回收——这是上一版"卸载"的真实行为。
+    /// 只删**托管目录**：必须是 paths.modules 的严格子目录，且路径链上没有符号链接。
+    /// 上游对同一件事还有二次 inode 校验与确认令牌，这里保留最要命的两道（边界 + 链接）：
+    /// 桌面应用里"删错目录"不可逆，而多一道 inode 校验挡不住人为误操作。
+    /// 下载缓存（zip）刻意保留：重装不必再下一遍，包管理页也还能看到"已下载"。
+    /// </remarks>
+    public async Task<OperationResult> UninstallAsync(PackageIdentity id, CancellationToken ct)
+    {
+        var entry = await _store.ResolveAsync(id, ct).ConfigureAwait(false);
+        if (entry is null)
+        {
+            return Fail("pkg.uninstall.notFound",
+                string.Format(CultureInfo.InvariantCulture, "package not registered: {0}", id.IdentityKey));
+        }
+
+        if (!string.IsNullOrWhiteSpace(entry.ExtractDir))
+        {
+            // 删前校验：校验与删除之间目录可能被替换，所以这里是"最后一道"，不是"唯一一道"。
+            if (!ManagedVersionPath.IsManaged(_paths.ModulesDir, entry.ExtractDir, out var reason))
+            {
+                return Fail("pkg.uninstall.unsafePath",
+                    string.Format(CultureInfo.InvariantCulture, "refused to delete {0}: {1}", entry.ExtractDir, reason));
+            }
+
+            try
+            {
+                Directory.Delete(entry.ExtractDir, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 目录被占用（服务还在跑 / 文件被编辑器打开）时如实报错，别把索引删掉留个孤儿目录。
+                return Fail("pkg.uninstall.deleteFailed", ex.Message);
+            }
+
+            TryRemoveEmptyModuleDir(entry.ExtractDir);
+        }
+
+        await _store.RemoveAsync(id, ct).ConfigureAwait(false);
+        await _events.PublishAsync(
+            new PackageEvent { Kind = PackageEventKinds.Uninstalled, IdentityKey = id.IdentityKey }, ct)
+            .ConfigureAwait(false);
+        return OperationResult.Ok();
+    }
+
+    // 版本目录删掉后模块目录空了就一并收掉：否则 <modules>/<flag> 会长期留一个空壳。
+    // 只在"确实为空"时删，且必须是 modules 根的子目录——不做任何递归猜测。
+    private void TryRemoveEmptyModuleDir(string extractDir)
+    {
+        try
+        {
+            var parent = Path.GetDirectoryName(extractDir);
+            if (parent is null || !ManagedVersionPath.IsStrictDescendant(_paths.ModulesDir, parent))
+                return;
+            if (Directory.Exists(parent) && !Directory.EnumerateFileSystemEntries(parent).Any())
+                Directory.Delete(parent);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 收空目录失败不影响卸载结果：版本目录已经删掉了。
+        }
+    }
+
+    private static OperationResult Fail(string code, string message)
+        => OperationResult.Fail(new ErrorEnvelope { Code = new ErrorCode(code), Message = message });
 
     // 发本地通知（未注入通道时静默跳过）。
     // 决策：通知失败不影响安装结果——事实（包索引）已登记，通知只是告知；

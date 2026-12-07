@@ -18,6 +18,9 @@ public static class PackageEventKinds
     /// <summary>安装完成（状态机 Installed）。</summary>
     public const string Installed = "installed";
 
+    /// <summary>卸载完成（版本目录已删除、索引登记已移除）。</summary>
+    public const string Uninstalled = "uninstalled";
+
     /// <summary>安装失败（状态机 Failed）。</summary>
     public const string Failed = "failed";
 

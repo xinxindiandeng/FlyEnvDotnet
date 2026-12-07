@@ -119,6 +119,7 @@
   "ui.btn.restart": "Рестартиране",
   "ui.btn.uninstall": "Деинсталиране",
   "ui.status.uninstalled": "Деинсталирано",
+  "ui.status.uninstallFailed": "Деинсталирането е неуспешно: {0}",
   "ui.service.ports": "Портове: {0}",
   "ui.status.openFailed": "Не може да се отвори: {0}",
   "ui.tray.show": "Показване на главния прозорец",

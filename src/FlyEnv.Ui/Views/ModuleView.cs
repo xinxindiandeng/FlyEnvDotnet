@@ -71,7 +71,10 @@ public partial class ModuleView : UserControl, IDisposable
         _installed = ModuleInstallProbe.IsInstalled(modulesDir, descriptor.Flag);
 
         // 服务/配置/日志共享同一 VM（能力拆分，EventBus 订阅仅服务视图一处）。
-        var serviceVm = new ServiceManagementViewModel(runtime, store, descriptor.Flag, logsDir);
+        // 卸载接缝：走 PackageManager（删解压目录 + 移索引 + 广播 uninstalled），
+        // 只删托管目录——旧实现只删索引，磁盘和页签都还当它装着。
+        var serviceVm = new ServiceManagementViewModel(runtime, store, descriptor.Flag, logsDir,
+            (version, ct) => manager.UninstallAsync(PackageManager.BuildIdentity(descriptor.Flag, version, platform), ct));
         _serviceView = new ServiceManagementView(serviceVm, events);
 
         // 页签登记：内置三页（配置/日志）与扩展页签都要求"本地已装"。
@@ -107,7 +110,9 @@ public partial class ModuleView : UserControl, IDisposable
         // 事件总线是异步派发的，所以这里再 marshal 回 UI 线程重建控件。
         _installWatch = events.Subscribe<PackageEvent>((e, _) =>
         {
-            if (string.Equals(e.Kind, "installed", StringComparison.OrdinalIgnoreCase))
+            // 装完/卸载后页签集合都要跟着变：只处理 installed 的话，卸载后配置/日志页签会赖着不走。
+            if (string.Equals(e.Kind, PackageEventKinds.Installed, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(e.Kind, PackageEventKinds.Uninstalled, StringComparison.OrdinalIgnoreCase))
                 Dispatcher.UIThread.Post(RefreshInstallState);
             return Task.CompletedTask;
         });
