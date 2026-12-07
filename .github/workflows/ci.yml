@@ -125,19 +125,23 @@ jobs:
       - name: Install font dependencies
         run: sudo apt-get update && sudo apt-get install -y libfontconfig1 fonts-dejavu-core
 
-      # 与 Windows 腿同一条命令（--locked-mode），但 Linux 上首跑就失败了：
-      # 锁文件是在 Windows 生成的，两边解析出的依赖图可能不同（NU1004 一类）。
-      # 这条腿是探索性的，不阻塞主线；但"为什么红"必须能取回来——
-      # job 日志要登录才能下载，所以把错误码与首行原因抬进注解。
+      # 这条腿**不能**加 --locked-mode（Windows 腿加了）。
+      # 原因：FlyEnv.Helper 与 FlyEnv.Hosts.ModuleHost 开了 PublishAot，SDK 据此把
+      # RuntimeIdentifier 推断成"当前平台"，锁文件里记的是 win-x64；在 Linux 上还原时
+      # RID 变成 linux-x64，locked mode 直接 NU1004：
+      #   project's runtime identifiers have changed: linux-x64 vs lock file's win-x64
+      # 这是锁文件与 AOT 的固有不兼容，不是配置错误——NuGet 没有"一份锁文件覆盖多 RID"的机制。
+      # 取舍：Windows 是权威腿（阻塞、锁死）；Linux 只验证"代码能编译能跑"，用普通还原。
+      # 若要把这两个 AOT 项目从锁文件里摘出去，等于让最怕漂移的项目失去保护，不做。
       - name: Restore
         shell: bash
         run: |
           set +e
-          dotnet restore FlyEnv.slnx --locked-mode 2>&1 | tee restore.log
+          dotnet restore FlyEnv.slnx 2>&1 | tee restore.log
           code=${PIPESTATUS[0]}
           if [ "$code" -ne 0 ]; then
             detail=$(grep -E 'NU[0-9]{4}|error' restore.log | head -12 | sed 's/^[[:space:]]*//' | paste -sd ' | ' -)
-            echo "::error title=Linux 还原失败（locked-mode）::${detail:0:900}"
+            echo "::error title=Linux 还原失败::${detail:0:900}"
           fi
           exit "$code"
 

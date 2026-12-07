@@ -216,6 +216,13 @@
 - **注意**：31 个语言包意味着**不能**开 `InvariantGlobalization`；裁剪对 Avalonia XAML 反射敏感，必须用 38 张基线做回归。
 - **建议**：先按 RID 发布（`-r win-x64`）拿到真实发布包体积，再决定是否 `PublishTrimmed`。
 
+### P2-5　锁文件与 AOT 项目不兼容：`--locked-mode` 只能用于 Windows 腿
+
+- **现象**：Linux 腿还原失败，注解给出 `NU1004: runtime identifiers have changed: linux-x64 vs lock file's win-x64`（涉及 `FlyEnv.Helper`、`FlyEnv.Hosts.ModuleHost`）。
+- **根因**：这两个工程开了 `PublishAot`，SDK 据此把 `RuntimeIdentifier` 推断成**当前平台**，锁文件因此记的是 `win-x64`；换到 Linux 就成了不一致。**不是配置错误，是锁文件与 AOT 的固有不兼容**——NuGet 没有"一份锁文件覆盖多 RID"的机制。
+- **处置**：Windows 腿保留 `--locked-mode`（权威、阻塞）；Linux 腿改普通还原并在 `ci.yml` 写明原因；**不**把两个 AOT 项目摘出锁文件（它们最怕依赖漂移）。
+- **影响**：Linux 侧的依赖可复现性不成立。要成立，得按 RID 分别锁，或改用不推断 RID 的构建配置——都属发布工程范畴（P2-4），一起做。
+
 ### P3-1　UAC 真实弹窗未人工验收
 沙箱拦 `runas`，只能真机点"是/否"。方案 §11.5 已有三步清单，属**待执行**而非待开发。
 
@@ -247,6 +254,25 @@ CI 的 Linux 腿是 `continue-on-error`（探索性），hosts 写入、shim 生
 3. **demo 副本缺失**：§3 的 12 项清单来自文档，本次无法逐项复核。
 4. **未做渗透测试**：安全结论沿用上一轮读码结论（F-23 站点名注入已修、F-14 提权 TOCTOU 保留）。
 5. **遍历数据为 12-06 日志**：修复后未重跑，故只标"已核对档案"与"未复测"，不标"已通过"。
+
+---
+
+## 8. 执行记录（2026-12-07 当日落地）
+
+审计当天的建议 1–3 已执行，建议 4–7 仍待做：
+
+| 动作 | 结果 |
+|---|---|
+| **提交并推送 83 项待提交改动**（拆 5 笔：i18n 交互面 / 通知横幅 / 锁文件+依赖升级 / 语言映射测试 / 文档） | 工作区清零，远端 CI 对**真实代码**跑绿（Windows 阻塞腿） |
+| **`tools/facts.py` + CI 事实表步骤** | 模块/页面/语言包/基线/规模/红线一条命令复算，写进 step summary；顺手纠正本文初稿被 `bin/obj` 污染的规模数字 |
+| **`docs/demo-模块对照清单.md`** | 固化「71 − 59 = 12（8 管理面 + 4 低频组件）」口径、三级判定规则与重建步骤 |
+| **Linux 腿 NU1004 定位与处置** | 锁文件与 AOT 的 RID 冲突（新增 P2-5），Linux 腿改普通还原并注释原因 |
+| 仍待做 | sweep 复跑（需外网，CI 的 `store-sweep` 可手动触发）、49 条长诊断裁决、发布工程（RID/裁剪/签名）、UAC 与 Linux 人工验收 |
+
+> 顺带澄清 P2-3 的现状：12-05 那次 sweep 报出的 `apache`/`bun`/`golang`/`zincsearch`/`cliproxyapi`/`memcached`
+> 「可执行文件不存在」，其 `binLayout` 现在都已改成包内真实布局（如 `{root}/Apache24/bin/httpd.exe`、
+> `{root}/go/bin/go.exe`、`{root}/bun-windows-x64/bun.exe`），tar.xz/7z/单文件包也已支持。
+> **结论从"有缺陷"下调为"证据待刷新"**——需要一次新的遍历来确认，而不是继续按旧日志当缺陷。
 
 ---
 
