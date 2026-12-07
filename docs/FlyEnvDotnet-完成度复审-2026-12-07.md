@@ -14,8 +14,8 @@
 | 全量测试 | **1619 例：1617 通过 / 2 失败** | `dotnet test -c Release --no-build` |
 | 失败归因 | 2 例均为**沙箱**拦 `reg.exe`（`EnvironmentZeroPollution`），非代码缺陷 | 失败堆栈 |
 | 分项 | Core 65 / Application 384 / Infrastructure 261 / Ui 586 / Flow 21 / Contract 302 | 同上 |
-| 源码规模 | **486 个 `.cs` / 43,562 行** | 文件遍历统计 |
-| 测试规模 | **267 个 `.cs` / 29,572 行**（测试:源码 ≈ **0.68 : 1**） | 同上 |
+| 源码规模 | **414 个 `.cs` / 42,700 行**（排除 `bin/`、`obj/` 构建产物） | `python tools/facts.py` |
+| 测试规模 | **219 个 `.cs` / 28,990 行**（测试:源码 ≈ **0.68 : 1**） | 同上 |
 | 模块数 | **70 个**（41 服务型 + 29 工具型），16 个分类，69 份 `PlatformProfile.json` | 扫描 `[ServiceModule]` |
 | 页面数 | **15 个注册**（11 全局 + 1 模块模板 + 3 扩展） | `PageRegistrar.cs` |
 | i18n | **31 个语言包 × 467 key，全部相等**（无一包缺 key） | `Lang/*.json` 逐包计数 |
@@ -37,7 +37,7 @@
 | 维度 | 完成度 | 状态 | 依据 |
 |---|---|---|---|
 | **可安装 / 可探测 / 可启停 形态的模块** | **100%** | ✅ 已对齐 | 69 个走 `InstallableModuleBase`（7 个兼实现 `IDatabaseModule`）+ 1 个声明式示例，档案齐备 |
-| 模块总量（对 demo 71 项口径） | **83%（59/71）** | ⚠️ 口径不可复现 | 剩余 12 项均为管理面/依附型（§3） |
+| 模块总量（对 demo 71 项口径） | **83%（59/71）** | ⚠️ 口径不可复现 | 剩余 12 项 = 8 管理面 + 4 低频组件（§3） |
 | 全局页与导航 | **~92%** | ✅ | 11 个全局页 + 模块页模板 + 3 个扩展页 |
 | 设置分区（对 demo 22 区） | **~75%** | ✅ 已裁决 | 14 区对应，7 区判定不迁移/暂缓 |
 | 自定义模块（CustomerModule） | **~98%** | ✅ | 定义面 + 运行面 + 图形化增删改 + 提权执行 |
@@ -124,11 +124,13 @@
 
 ---
 
-## 3. 与 demo 的差距（12 个模块 + 若干低频组件）
+## 3. 与 demo 的差距（12 个 = 8 管理面 + 4 低频组件）
 
 > ⚠️ **口径不可复现**：`demo/` 在 `.gitignore` 里（第 34 行），且本地目录当前为**空**（0 个文件）。
-> 下面的清单来自上一轮审计记录，**本次无法逐项复核**。
-> 口径说明：demo 71 个模块中 59 个已对齐，**差 12 个**；表末两组是 UI 组件与辅助进程，不在 71 之内。
+> 下面的清单来自上一轮审计记录，**本次无法逐项复核**；判定规则与重建方法见
+> `docs/demo-模块对照清单.md`。
+> 口径：71 − 59 = **12**，其中 8 项管理面/依附型 + 4 项低频 UI 组件。
+> `FlyEnvHelper` / `LanguageProjects` **不计入**这 12 项（无对应进程与数据模型，属明确不迁移）。
 
 | 项 | 性质 | 现状 |
 |---|---|---|
@@ -138,10 +140,9 @@
 | dns | DNS 管理面板 | 部分（numa/adguardhome 以模块形态存在） |
 | cloudflaretunnel | 隧道配置 UI | 数据面已有（`TunnelCoordinator`），UI 未做 |
 | phppm | PHP-FPM 子服务管理 | 未做（依附 php 模块） |
-| openclaw | AI 交互面板 | 未做 |
+| openclaw | AI 交互面板 | 未做（与 AI 助手功能重叠，需先裁决） |
 | hosts | hosts 文件编辑器 | 已由 `SiteCoordinator` 承载 |
 | Feedback / FloatBtn / AppDrawer / Capturer | 低频 UI 组件 | 未做 |
-| FlyEnvHelper / LanguageProjects | 辅助进程 / 项目语言页 | 不迁移（无对应进程） |
 
 **判断**：这 12 项里，**没有一项属于"核心工作流缺失"**——装服务、起停、建站、看日志、改配置、定时任务、AI 对话都已闭环。剩余是"管理面板"与"演示性组件"。
 
@@ -256,15 +257,15 @@ CI 的 Linux 腿是 `continue-on-error`（探索性），hosts 写入、shim 生
 dotnet build FlyEnv.slnx -c Release -warnaserror
 dotnet test  FlyEnv.slnx -c Release --no-build
 
-# 模块 / 页面 / 语言包 / 基线
-grep -rh "\[ServiceModule" --include=*.cs src/FlyEnv.Modules | wc -l     # 70
-grep -c 'Id = "' src/FlyEnv.Ui/Composition/PageRegistrar.cs              # 15
-python -c "import json,glob;print({p.split('/')[-1]:len(json.load(open(p,encoding='utf-8'))) for p in glob.glob('src/FlyEnv.Ui/Lang/*.json')})"
-ls tools/FlyEnv.Ui.Shots/baseline/*.png | wc -l                          # 38
-
-# 规范红线
-grep -rn "TODO\|FIXME\|NotImplementedException" --include=*.cs src/ | wc -l   # 0
+# 模块 / 页面 / 语言包 / 基线 / 规模 / 规范红线 —— 一条命令
+python tools/facts.py          # Markdown 表格
+python tools/facts.py --json   # 机器可读（CI 与后续脚本消费）
 
 # CI
 # https://api.github.com/repos/xinxindiandeng/FlyEnvDotnet/actions/runs?per_page=1
 ```
+
+> `tools/facts.py` 是本轮补的：上一版附录让读者自己 grep 五条命令，而 grep 的口径
+> 很容易出错——本文初稿的「486 个 .cs / 43,562 行」就是把 `bin/`、`obj/` 里的生成文件
+> 也数了进去，排除构建产物后实为 **414 / 42,700**。计数一旦写死在文档里就必然漂移，
+> 所以把它做成脚本，CI 每次构建都跑一遍。

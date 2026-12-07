@@ -36,6 +36,17 @@ jobs:
       - name: Build (warnings are errors)
         run: dotnet build FlyEnv.slnx -c Release --no-restore -warnaserror
 
+      # 仓库事实表（模块/页面/语言包/基线/规模）：审计文档里的数字必须能一条命令复算，
+      # 否则每轮复审都要人工重数，且必然漂移——上一轮同一份文档里就同时存在
+      # 模块 68/70、i18n 435/436/467、基线 24/38 三套数。
+      # 只记录不阻塞：这是"读数"工具；语言包是否逐一对齐由契约测试负责判红。
+      - name: Repo facts (informational)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python tools/facts.py | Tee-Object -FilePath facts.md
+          Get-Content facts.md | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
       - name: Test
         run: dotnet test FlyEnv.slnx -c Release --no-build --logger "console;verbosity=normal"
 
