@@ -104,7 +104,8 @@ public sealed class FailureTextTests
         Directory.Exists(viewModels).Should().BeTrue(viewModels + " 不存在");
 
         // 只禁 ErrorEnvelope.Message（诊断正文）；计划器的 ErrorMessage 是"可直接展示的指引"，不算。
-        string[] forbidden = ["Error?.Message", "Error!.Message"];
+        // 三种写法都要覆盖：?./!./局部变量名——少一种，换个写法就能绕过闸门。
+        string[] forbidden = ["Error?.Message", "Error!.Message", "error.Message", "envelope.Message"];
         var offenders = new List<string>();
 
         foreach (var file in Directory.EnumerateFiles(viewModels, "*.cs", SearchOption.AllDirectories))
