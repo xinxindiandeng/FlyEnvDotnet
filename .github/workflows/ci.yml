@@ -125,8 +125,21 @@ jobs:
       - name: Install font dependencies
         run: sudo apt-get update && sudo apt-get install -y libfontconfig1 fonts-dejavu-core
 
+      # 与 Windows 腿同一条命令（--locked-mode），但 Linux 上首跑就失败了：
+      # 锁文件是在 Windows 生成的，两边解析出的依赖图可能不同（NU1004 一类）。
+      # 这条腿是探索性的，不阻塞主线；但"为什么红"必须能取回来——
+      # job 日志要登录才能下载，所以把错误码与首行原因抬进注解。
       - name: Restore
-        run: dotnet restore FlyEnv.slnx --locked-mode
+        shell: bash
+        run: |
+          set +e
+          dotnet restore FlyEnv.slnx --locked-mode 2>&1 | tee restore.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 0 ]; then
+            detail=$(grep -E 'NU[0-9]{4}|error' restore.log | head -12 | sed 's/^[[:space:]]*//' | paste -sd ' | ' -)
+            echo "::error title=Linux 还原失败（locked-mode）::${detail:0:900}"
+          fi
+          exit "$code"
 
       - name: Build (warnings are errors)
         run: dotnet build FlyEnv.slnx -c Release --no-restore -warnaserror
