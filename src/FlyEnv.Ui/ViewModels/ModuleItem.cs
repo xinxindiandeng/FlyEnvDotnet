@@ -64,6 +64,16 @@ public sealed partial class ModuleItem : ObservableObject
     [ObservableProperty]
     private string _statusText = string.Empty;
 
+    /// <summary>
+    /// 失败详情（完整诊断正文）：**不进状态栏**，只作悬停提示。
+    /// 为什么分开：应用层 49 条长诊断仍是中文（见审计 N-2），直接塞进状态栏会让
+    /// 非中文用户看到"界面母语、报错中文"。策略是「状态栏=本地化通用语+错误码，
+    /// 详情走悬停与日志」，这样既保住排障信息，又不在界面上混语言。
+    /// 没有正文时为 null（空字符串会弹出空白提示框）。
+    /// </summary>
+    [ObservableProperty]
+    private string? _statusDetail;
+
     /// <summary>构造模块项。</summary>
     /// <param name="descriptor">模块描述符。</param>
     /// <param name="runtime">模块运行态门面（组合根统一注入的唯一实例）。</param>
@@ -138,13 +148,20 @@ public sealed partial class ModuleItem : ObservableObject
         try
         {
             var result = await op(CancellationToken.None).ConfigureAwait(true);
-            StatusText = result.Succeeded
-                ? okText
-                : string.Format(CultureInfo.CurrentCulture, failText, result.Error!.Message);
+            if (result.Succeeded)
+            {
+                StatusText = okText;
+                StatusDetail = null; // 成功要清掉上次失败的正文，否则悬停还挂着旧报错
+            }
+            else
+            {
+                // 状态栏只放本地化前缀 + 错误码，中文诊断正文进详情（见 FailureText）。
+                (StatusText, StatusDetail) = FailureText.Describe(failText, result.Error);
+            }
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(CultureInfo.CurrentCulture, failText, ex.Message);
+            (StatusText, StatusDetail) = FailureText.FromException(failText, ex);
         }
         finally
         {

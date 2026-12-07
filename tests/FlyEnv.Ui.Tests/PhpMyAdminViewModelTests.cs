@@ -123,8 +123,8 @@ public sealed class PhpMyAdminViewModelTests
         vm.StatusText.Should().NotStartWith("ui.", "未注册 key 才会原样返回");
     }
 
-    [Fact(DisplayName = "协调器失败：把真实原因显示出来，而不是笼统的「失败」")]
-    public async Task CreateSite_WhenCoordinatorFails_ShowsRealReason()
+    [Fact(DisplayName = "协调器失败：状态栏给错误码，真实原因进详情（策略②）")]
+    public async Task CreateSite_WhenCoordinatorFails_ShowsCodeAndKeepsReasonAsDetail()
     {
         using var fx = new Fixture();
         await fx.RegisterInstalledAsync(PmaFlag, "5.2.3");
@@ -139,7 +139,11 @@ public sealed class PhpMyAdminViewModelTests
 
         await vm.CreateSiteCommand.ExecuteAsync(null);
 
-        vm.StatusText.Should().Contain("duplicate server name");
+        // 状态栏不再出现中文长诊断（非中文用户会看到"界面母语、报错中文"），
+        // 但真实原因不能丢：它必须挂在详情上（悬停可见）并落日志。
+        vm.StatusText.Should().Contain("app.site.confTestFailed", "状态栏要给可检索的错误码");
+        vm.StatusText.Should().NotContain("duplicate server name", "状态栏不承载诊断正文");
+        vm.StatusDetail.Should().Contain("duplicate server name", "完整原因必须留在详情里");
     }
 
     [Fact(DisplayName = "版本列表按语义版本降序：5.10.0 排在 5.9.0 之前（字符串排序会排反）")]

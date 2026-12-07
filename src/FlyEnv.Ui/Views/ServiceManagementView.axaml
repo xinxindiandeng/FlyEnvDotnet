@@ -61,7 +61,9 @@
       <Button Content="{x:Static ui:UiStrings.BtnUninstall}" Command="{Binding UninstallCommand}" />
     </WrapPanel>
 
-    <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding StatusText}" />
+    <!-- 状态栏只显示本地化前缀 + 错误码；完整诊断正文挂在悬停提示上（见 FailureText）。 -->
+    <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding StatusText}"
+               ToolTip.Tip="{Binding StatusDetail}" />
   </StackPanel>
 </ScrollViewer>
 </UserControl>

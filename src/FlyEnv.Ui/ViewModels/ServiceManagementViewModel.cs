@@ -42,6 +42,13 @@ public sealed partial class ServiceManagementViewModel : ObservableObject
     [ObservableProperty]
     private string _statusText = UiStrings.StatusReady;
 
+    /// <summary>
+    /// 失败详情（诊断正文）：状态栏只放本地化前缀 + 错误码，正文挂悬停提示。
+    /// 没有正文时为 null（空字符串会弹出空白提示框）。
+    /// </summary>
+    [ObservableProperty]
+    private string? _statusDetail;
+
     /// <summary>是否忙碌（禁用启停按钮）。</summary>
     [ObservableProperty]
     private bool _isBusy;
@@ -136,7 +143,7 @@ public sealed partial class ServiceManagementViewModel : ObservableObject
             var stop = await _moduleRuntime.StopAsync(_flag).ConfigureAwait(true);
             if (!stop.Succeeded)
             {
-                StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusStopFailed, stop.Error?.Message ?? string.Empty);
+                (StatusText, StatusDetail) = FailureText.Describe(UiStrings.StatusStopFailed, stop.Error);
                 return;
             }
             Runtime = null;
@@ -169,7 +176,7 @@ public sealed partial class ServiceManagementViewModel : ObservableObject
             var stop = await _moduleRuntime.StopAsync(_flag).ConfigureAwait(true);
             if (!stop.Succeeded)
             {
-                StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusStopFailed, stop.Error?.Message ?? string.Empty);
+                (StatusText, StatusDetail) = FailureText.Describe(UiStrings.StatusStopFailed, stop.Error);
                 return;
             }
             Runtime = null;
@@ -193,13 +200,20 @@ public sealed partial class ServiceManagementViewModel : ObservableObject
         try
         {
             var result = await op(CancellationToken.None).ConfigureAwait(true);
-            StatusText = result.Succeeded
-                ? okText
-                : string.Format(CultureInfo.CurrentCulture, failText, result.Error!.Message);
+            if (result.Succeeded)
+            {
+                StatusText = okText;
+                StatusDetail = null; // 成功要清掉上次失败的正文
+            }
+            else
+            {
+                // 状态栏只放本地化前缀 + 错误码，中文诊断正文进详情（见 FailureText）。
+                (StatusText, StatusDetail) = FailureText.Describe(failText, result.Error);
+            }
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(CultureInfo.CurrentCulture, failText, ex.Message);
+            (StatusText, StatusDetail) = FailureText.FromException(failText, ex);
         }
         finally
         {

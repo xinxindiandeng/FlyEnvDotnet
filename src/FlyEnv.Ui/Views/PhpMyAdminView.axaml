@@ -45,7 +45,8 @@
     <TextBlock Text="{Binding RootLabel}" Opacity="0.75" TextWrapping="Wrap"
                IsVisible="{Binding HasInstalled}" />
 
-    <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
+    <!-- 状态栏只放本地化前缀 + 错误码；诊断正文悬停可见（见 FailureText）。 -->
+    <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" ToolTip.Tip="{Binding StatusDetail}" />
 
     <TextBlock Text="{x:Static ui:UiStrings.PmaHint}" Margin="0,6,0,0"
                Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" />

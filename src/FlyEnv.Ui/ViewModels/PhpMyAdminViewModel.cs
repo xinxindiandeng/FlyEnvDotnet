@@ -62,9 +62,16 @@ public sealed partial class PhpMyAdminViewModel : ObservableObject
     [ObservableProperty]
     private bool _skipHosts;
 
-    /// <summary>状态文本（成功/失败原因直接给用户看）。</summary>
+    /// <summary>状态文本（成功结果；失败时只放本地化前缀 + 错误码）。</summary>
     [ObservableProperty]
     private string _statusText = UiStrings.StatusReady;
+
+    /// <summary>
+    /// 失败详情（诊断正文）：状态栏不承载中文长诊断，正文挂悬停提示并落日志。
+    /// 没有正文时为 null（空字符串会弹出空白提示框）。
+    /// </summary>
+    [ObservableProperty]
+    private string? _statusDetail;
 
     /// <summary>根目录展示文本（已装版本的解压目录）。</summary>
     [ObservableProperty]
@@ -168,7 +175,11 @@ public sealed partial class PhpMyAdminViewModel : ObservableObject
         var plan = PhpMyAdminSitePlanner.Plan(SelectedExtractDir, SelectedPhpVersion, Domain, Port);
         if (!plan.Succeeded || plan.Spec is null)
         {
+            // 计划消息是「可直接展示的用户指引」（先装 phpMyAdmin / 先装 PHP 并给出下一步），
+            // 不是诊断正文——这类短句照常显示：把可执行的下一步藏进悬停反而更难用。
+            // 与 FailureText 的分界：ErrorEnvelope.Message 是诊断（隐藏），计划消息是指引（显示）。
             StatusText = plan.ErrorMessage ?? UiStrings.PmaCreateFailed;
+            StatusDetail = null;
             return;
         }
 
@@ -177,10 +188,15 @@ public sealed partial class PhpMyAdminViewModel : ObservableObject
         {
             // config.inc.php 由 SiteCoordinator 在创建时按官方包布局补全（CLI/桌面同路径）。
             var result = await _creator.CreateAsync(plan.Spec, SkipHosts, CancellationToken.None).ConfigureAwait(true);
-            StatusText = result.Succeeded
-                ? string.Format(CultureInfo.CurrentCulture, UiStrings.PmaCreated, plan.Spec.Name, plan.Spec.Port)
-                : string.Format(CultureInfo.CurrentCulture, UiStrings.PmaCreateFailed,
-                    result.Error?.Message ?? UiStrings.StatusReady);
+            if (result.Succeeded)
+            {
+                StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.PmaCreated, plan.Spec.Name, plan.Spec.Port);
+                StatusDetail = null;
+            }
+            else
+            {
+                (StatusText, StatusDetail) = FailureText.Describe(UiStrings.PmaCreateFailed, result.Error);
+            }
         }
         finally
         {

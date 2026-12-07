@@ -164,7 +164,7 @@ public sealed partial class SiteManagementViewModel : ObservableObject
 
             StatusText = updated.Succeeded
                 ? string.Format(CultureInfo.CurrentCulture, UiStrings.SiteUpdated, name)
-                : updated.Error?.Message ?? UiStrings.SiteUpdateFailed;
+                : FailureText.TextPlain(UiStrings.SiteUpdateFailed, updated.Error);
             if (updated.Succeeded)
                 EditingName = name; // 改名后锚点要跟着走（见字段注释）
             Refresh();
@@ -181,7 +181,7 @@ public sealed partial class SiteManagementViewModel : ObservableObject
         }, CancellationToken.None, SkipHosts).ConfigureAwait(true);
         StatusText = result.Succeeded
             ? string.Format(CultureInfo.CurrentCulture, UiStrings.SiteCreated, name)
-            : result.Error?.Message ?? UiStrings.SiteCreateFailed;
+            : FailureText.TextPlain(UiStrings.SiteCreateFailed, result.Error);
         Refresh();
     }
 
@@ -195,7 +195,7 @@ public sealed partial class SiteManagementViewModel : ObservableObject
         var result = await _sites.DeleteSiteAsync(name, CancellationToken.None).ConfigureAwait(true);
         StatusText = result.Succeeded
             ? string.Format(CultureInfo.CurrentCulture, UiStrings.SiteDeleted, name)
-            : result.Error?.Message ?? UiStrings.SiteDeleteFailed;
+            : FailureText.TextPlain(UiStrings.SiteDeleteFailed, result.Error);
         // 删掉的正是正在编辑的那条 → 退出编辑，否则表单会停在“编辑一个不存在的站点”上。
         if (result.Succeeded && string.Equals(EditingName, name, StringComparison.OrdinalIgnoreCase))
             EditingName = null;
