@@ -189,13 +189,17 @@ jobs:
       - name: Publish package
         shell: pwsh
         run: |
-          python tools/publish.py --rid win-x64 | Tee-Object -FilePath publish.md
-          if ($LASTEXITCODE -ne 0) {
-            $tail = (Get-Content publish.md -Tail 20) -join ' | '
-            echo "::error title=打包失败::${tail:0:900}"
+          # 注意：${var:0:900} 是 bash 的写法，在这里是语法错误——整段脚本会在解析阶段
+          # 直接失败（退出码 1，没有任何输出与注解），看起来像打包挂了。改用 Substring。
+          python tools/publish.py --rid win-x64 2>&1 | Tee-Object -FilePath publish.md
+          $code = $LASTEXITCODE
+          Get-Content publish.md | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if ($code -ne 0) {
+            $tail = (Get-Content publish.md -Tail 25) -join ' ~ '
+            $msg = if ($tail.Length -gt 900) { $tail.Substring(0, 900) } else { $tail }
+            Write-Host "::error title=publish failed::exit=$code $msg"
             exit 1
           }
-          Get-Content publish.md | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
       - name: Upload package
         uses: actions/upload-artifact@v4
