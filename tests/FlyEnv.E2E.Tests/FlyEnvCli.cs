@@ -83,8 +83,14 @@ internal static class FlyEnvCli
             psi.ArgumentList.Add(arg);
         psi.ArgumentList.Add("-r");
         psi.ArgumentList.Add(runPath);
+        // 下载目录全场景共用：压缩包同版本只下一遍（mysql 单包 ~250MB，5 个场景各下一遍纯属浪费）。
+        // 运行目录仍然各自独立，隔离性不受影响。
+        psi.ArgumentList.Add("--downloads");
+        psi.ArgumentList.Add(E2eEnvironment.SharedDownloadsDir);
 
         var command = ExePath + " " + string.Join(' ', psi.ArgumentList);
+        E2eEnvironment.RecordProgress(command);
+
         using var process = new Process { StartInfo = psi };
         process.Start();
 
@@ -92,20 +98,51 @@ internal static class FlyEnvCli
         var stderrTask = process.StandardError.ReadToEndAsync();
 
         using var cts = new CancellationTokenSource(timeout);
+        var exited = true;
         try
         {
             await process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
+            exited = false;
             Kill(process);
-            throw new TimeoutException(
-                string.Create(CultureInfo.InvariantCulture, $"命令超时（{timeout.TotalSeconds:0}s）：{command}"));
         }
 
-        var stdout = await stdoutTask.ConfigureAwait(false);
-        var stderr = await stderrTask.ConfigureAwait(false);
+        // **必须给读取加宽限**：CLI 启动的服务进程若继承了 stdout 的管道写端，
+        // 那么即使 CLI 已退出，ReadToEnd 也永远等不到 EOF。
+        // 实测代价：整组用例卡到 job 90 分钟上限被取消，期间一条日志都没有。
+        // 这里的取舍是"宁可丢掉尾部输出，也不让整个 job 挂死"。
+        var drained = await DrainAsync(stdoutTask, stderrTask).ConfigureAwait(false);
+
+        if (!exited)
+        {
+            throw new TimeoutException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"命令超时（{timeout.TotalSeconds:0}s）：{command}"));
+        }
+
+        var stdout = stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : string.Empty;
+        var stderr = stderrTask.IsCompletedSuccessfully
+            ? stderrTask.Result
+            : drained
+                ? string.Empty
+                : "（输出未在宽限内结束：可能有子进程仍持有管道）";
         return new CliResult(command, process.ExitCode, stdout, stderr);
+    }
+
+    // 等两条输出流读完，最多 20 秒；返回 false 表示超时放弃。
+    private static async Task<bool> DrainAsync(params Task<string>[] tasks)
+    {
+        try
+        {
+            await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(false);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
     }
 
     /// <summary>查询某模块的在线版本（按源返回顺序，最新在前）。</summary>

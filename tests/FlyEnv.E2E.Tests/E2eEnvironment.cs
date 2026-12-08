@@ -51,18 +51,32 @@ internal static class E2eEnvironment
     public static string CliDirectory => Path.GetDirectoryName(FlyEnvCli.ExePath)!;
 
     /// <summary>
-    /// 造一个干净的场景运行目录（<c>&lt;root&gt;/flyenv-e2e/&lt;name&gt;</c>）。
+    /// 全部场景共用的下载目录（压缩包只下这一次）。
     /// </summary>
-    /// <param name="name">场景名（只用 ASCII 与短横线）。</param>
-    /// <returns>已创建且为空的目录绝对路径。</returns>
-    public static string CreateRunPath(string name)
+    /// <remarks>
+    /// 为什么可以共享：各场景的**运行目录**必须隔离（站点、data、日志互不干扰），
+    /// 但压缩包是只读产物，<c>DownloadService.TryReuseExistingAsync</c> 会按 sha256
+    /// 校验后直接复用（"把再下一遍降为一次哈希计算"）。
+    /// 不共享的代价是实测可见的：mysql 单包 ~250MB，mysql 场景与 phpmyadmin 场景各下一次。
+    /// <para>
+    /// 前提是**串行**执行（AssemblyInfo 已禁用并行）：两个场景同时写同一个 .part 会互相破坏。
+    /// </para>
+    /// </remarks>
+    public static string SharedDownloadsDir { get; } = CreateSharedDownloads();
+
+    private static string CreateSharedDownloads()
+    {
+        var dir = Path.Combine(RunRoot(), "flyenv-e2e-downloads");
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    // 运行根：CI 的 RUNNER_TEMP 是 ASCII 短路径；Path.GetTempPath() 在中文用户名下不是。
+    private static string RunRoot()
     {
         var root = Environment.GetEnvironmentVariable(RunRootVariable);
         if (string.IsNullOrWhiteSpace(root))
-        {
-            // CI 的 RUNNER_TEMP 一定是 ASCII 短路径；Path.GetTempPath() 在中文用户名下不是。
             root = Environment.GetEnvironmentVariable("RUNNER_TEMP") ?? Path.GetTempPath();
-        }
 
         root = Path.GetFullPath(root);
         if (!IsAscii(root))
@@ -71,8 +85,17 @@ internal static class E2eEnvironment
                 $"运行根目录含非 ASCII 字符，MySQL 官方包会截断路径而无法启动：{root}。" +
                 $"请把 {RunRootVariable} 或 RUNNER_TEMP 指到纯英文路径（如 C:\\flyenv-e2e）。");
         }
+        return root;
+    }
 
-        var path = Path.Combine(root, "flyenv-e2e", name);
+    /// <summary>
+    /// 造一个干净的场景运行目录（<c>&lt;root&gt;/flyenv-e2e/&lt;name&gt;</c>）。
+    /// </summary>
+    /// <param name="name">场景名（只用 ASCII 与短横线）。</param>
+    /// <returns>已创建且为空的目录绝对路径。</returns>
+    public static string CreateRunPath(string name)
+    {
+        var path = Path.Combine(RunRoot(), "flyenv-e2e", name);
         DeleteDirectory(path);
         Directory.CreateDirectory(path);
         return path;
@@ -259,18 +282,21 @@ internal static class E2eEnvironment
             psi.ArgumentList.Add(arg);
 
         var command = exe + " " + string.Join(' ', psi.ArgumentList);
+        RecordProgress(command);
         using var process = new Process { StartInfo = psi };
         process.Start();
         var stdoutTask = process.StandardOutput.ReadToEndAsync();
         var stderrTask = process.StandardError.ReadToEndAsync();
 
         using var cts = new CancellationTokenSource(timeout);
+        var exited = true;
         try
         {
             await process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
+            exited = false;
             try
             {
                 if (!process.HasExited)
@@ -280,6 +306,20 @@ internal static class E2eEnvironment
             {
                 // 同上：退出竞态不影响结论。
             }
+        }
+
+        // 与 FlyEnvCli.RunAsync 同一理由：读取必须有界，否则一条命令就能挂死整组用例。
+        try
+        {
+            await Task.WhenAll(stdoutTask, stderrTask).WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // 放弃剩余输出：让用例带着"读不到输出"失败，而不是永远不返回。
+        }
+
+        if (!exited)
+        {
             throw new TimeoutException(
                 string.Create(CultureInfo.InvariantCulture, $"外部命令超时（{timeout.TotalSeconds:0}s）：{command}"));
         }
@@ -287,8 +327,40 @@ internal static class E2eEnvironment
         return new CliResult(
             command,
             process.ExitCode,
-            await stdoutTask.ConfigureAwait(false),
-            await stderrTask.ConfigureAwait(false));
+            stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : string.Empty,
+            stderrTask.IsCompletedSuccessfully ? stderrTask.Result : string.Empty);
+    }
+
+    /// <summary>
+    /// 运行进度日志（每条 CLI 命令一行）。
+    /// </summary>
+    /// <remarks>
+    /// 为什么需要它：E2E 一旦卡住，dotnet test 的控制台可能什么也拿不到
+    /// （xunit 会捕获用例输出、管道也可能被服务进程占着）。而"最后执行到哪条命令"
+    /// 恰恰是判断"卡在下载还是卡在启动"的唯一线索。落地成文件最省事：
+    /// CI 里 {FLYENV_E2E_EVIDENCE} 或 artifact 都能把它带出来。
+    /// </remarks>
+    public static string ProgressLogPath => Path.Combine(RunRoot(), "e2e-progress.log");
+
+    /// <summary>记录一条即将执行的命令（best-effort，不影响主流程）。</summary>
+    /// <param name="command">命令行。</param>
+    public static void RecordProgress(string command)
+    {
+        try
+        {
+            File.AppendAllText(
+                ProgressLogPath,
+                string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss}] {command}{Environment.NewLine}"),
+                new UTF8Encoding(false));
+        }
+        catch (IOException)
+        {
+            // 进度日志是可选的诊断手段。
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // 同上。
+        }
     }
 
     /// <summary>
@@ -325,6 +397,10 @@ internal static class E2eEnvironment
                     File.Copy(file, destination);
                 }
             }
+
+            // 进度日志是最重要的那一件：卡住时只能靠它回答"最后跑到哪条命令"。
+            if (File.Exists(ProgressLogPath))
+                File.Copy(ProgressLogPath, Path.Combine(root, "e2e-progress.log"), overwrite: true);
         }
         catch (IOException)
         {

@@ -107,9 +107,16 @@ jobs:
           )
           if ($filter) { $testArgs += @('--filter', $filter) }
 
-          & dotnet @testArgs *> e2e.log
+          # 单条用例挂住时必须能自动收尾并指出是谁：否则整个 job 只能等 90 分钟超时，
+          # 而那 90 分钟里唯一的信息是"超时"——排查等于从零开始。
+          # --blame-hang-timeout 到点会结束挂住的用例并把它写进 Sequence.xml。
+          $testArgs += @('--blame-hang', '--blame-hang-timeout', '10m', '--blame-hang-dump-type', 'none')
+
+          # Tee 而不是 `*>` 全量重定向：`*>` 会把输出攒到进程结束才回显，
+          # 于是"跑到第几个场景、卡在哪一步"在运行期间完全看不到（踩过一次：76 分钟盲跑）。
+          & dotnet @testArgs 2>&1 | Tee-Object -FilePath e2e.log
           $code = $LASTEXITCODE
-          Get-Content e2e.log | Write-Host
+          Write-Host "dotnet test exit=$code"
 
           # 摘要进 step summary：一眼能看到跑了几条、跳了几条、谁挂了。
           Select-String -Path e2e.log -Pattern 'Passed!|Failed!|Skipped' |
