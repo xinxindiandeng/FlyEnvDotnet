@@ -25,32 +25,63 @@ public class ProcessTreeKillTests
 
         try
         {
-            // 等待子进程启动并出现在进程枚举中。
-            await Task.Delay(1500);
-
             var executor = new CommandExecutionService();
-            var before = executor.SearchProcesses(childName);
-            before.Should().NotBeEmpty($"应至少有一个 {childName} 子进程在运行");
+
+            // 等子进程真的出现——**不要**用固定 sleep。
+            // 实测（run 48116413285 的 windows 腿）：`Task.Delay(1500)` 之后仍然枚举不到 ping，
+            // 于是"应至少有一个 ping 子进程"在**杀之前**就失败了，把一条好用例变成偶发红。
+            // 真正的不变量是"最终会出现"，而不是"1.5 秒后必须出现"。
+            var appeared = await WaitUntilAsync(
+                () => executor.SearchProcesses(childName).Count > 0, TimeSpan.FromSeconds(20));
+            var beforePids = executor.SearchProcesses(childName).Select(p => p.Pid).ToList();
+            appeared.Should().BeTrue(
+                $"启动后 {childName} 子进程应在 20s 内出现（父进程 pid={parentPid}）");
+            beforePids.Should().NotBeEmpty();
 
             // 杀整树（taskkill /T /F 或 pkill -P + Kill entireProcessTree）。
             await executor.KillTreeAsync(parentPid, CancellationToken.None);
 
-            // 等待进程退出信号 propagate。
-            await Task.Delay(500);
+            // 树杀是异步的：任务发出去到"枚举不到"之间还有几毫秒，固定 sleep 同样在赌调度。
+            var cleared = await WaitUntilAsync(
+                () => !IsProcessAlive(parentPid) && beforePids.TrueForAll(pid => !IsProcessAlive(pid)),
+                TimeSpan.FromSeconds(20));
 
-            // 断言 1：父进程已退出。
-            AssertProcessExited(parentPid);
-
-            // 断言 2：子进程已被树杀（before 中的 PID 至少一个不在 after 中 = 被杀无残留）。
-            var after = executor.SearchProcesses(childName);
-            var killedPids = before.Select(p => p.Pid).Except(after.Select(p => p.Pid)).ToList();
-            killedPids.Should().NotBeEmpty(
-                $"子进程 {childName} 应被树杀（taskkill /T 或 pkill -P），无残留");
+            var aliveChildren = beforePids.Where(IsProcessAlive).ToList();
+            cleared.Should().BeTrue(
+                $"父进程与 {childName} 子进程都应被树杀，无残留；" +
+                $"父进程存活={IsProcessAlive(parentPid)}，仍存活的子进程=[{string.Join(",", aliveChildren)}]");
         }
         finally
         {
             // 兜底清理：测试失败时确保不泄漏进程。
             TryKill(parentPid);
+        }
+    }
+
+    // 等"最终为真"的条件成立（带超时）。返回最后一次的判定值，便于断言时给出原因。
+    private static async Task<bool> WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (condition())
+                return true;
+            await Task.Delay(100).ConfigureAwait(false);
+        }
+        return condition();
+    }
+
+    // 进程是否仍活着（不存在 = 已退出 = false）。
+    private static bool IsProcessAlive(int pid)
+    {
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            return !p.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
         }
     }
 
@@ -91,20 +122,6 @@ public class ProcessTreeKillTests
         psi.ArgumentList.Add("-c");
         psi.ArgumentList.Add("sleep 30");
         return (psi, "sleep");
-    }
-
-    // 断言进程已退出（GetProcessById 抛 ArgumentException=不存在=已退出；存在则 HasExited 须 true）。
-    private static void AssertProcessExited(int pid)
-    {
-        try
-        {
-            var p = Process.GetProcessById(pid);
-            p.HasExited.Should().BeTrue("父进程应已退出");
-        }
-        catch (ArgumentException)
-        {
-            // 进程不存在 = 已退出（通过）。
-        }
     }
 
     // 兜底杀进程（测试失败时清理，已退出则忽略）。
