@@ -76,16 +76,41 @@ public sealed class PackageManagerUninstallTests
                 var result = await composition.Manager.UninstallAsync(entry.Identity, CancellationToken.None);
 
                 result.Succeeded.Should().BeTrue($"卸载失败：{result.Error}");
+
+                // 事件投递是**通道异步消费**（EventBus 每订阅者一个 BoundedChannel，读循环在后台任务里），
+                // PublishAsync 写完通道就返回，所以这里**不能**紧接着断言——那样是在赌调度顺序。
+                // 实测症状：Linux 腿偶发红，且失败消息自相矛盾
+                //   Expected kinds {"uninstalled"} to contain "uninstalled"
+                // （判定时集合还是空的，FluentAssertions 渲染消息时才被后台循环填上）。
+                var published = await WaitUntilAsync(() =>
+                {
+                    lock (kinds) return kinds.Count > 0;
+                });
+                published.Should().BeTrue("uninstalled 事件必须送达（界面靠它收起配置/日志页签）");
             }
 
             Directory.Exists(extractDir).Should().BeFalse("卸载必须删磁盘目录——只删索引就是上一版的假卸载");
             (await composition.Manager.ListAsync(flag, CancellationToken.None)).Should().BeEmpty();
-            kinds.Should().Contain(PackageEventKinds.Uninstalled, "界面靠这个事件收起配置/日志页签");
+            lock (kinds) kinds.Should().Contain(PackageEventKinds.Uninstalled, "界面靠这个事件收起配置/日志页签");
         }
         finally
         {
             await CleanupAsync(root, composition, registry);
         }
+    }
+
+    // 等异步投递落地（事件总线是通道消费，不是同步回调）。超时=2s：够后台循环跑几千轮，
+    // 又短到"真的丢了"时能快速失败而不是把整轮测试拖住。
+    private static async Task<bool> WaitUntilAsync(Func<bool> condition, TimeSpan? timeout = null)
+    {
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(2));
+        while (DateTime.UtcNow < deadline)
+        {
+            if (condition())
+                return true;
+            await Task.Delay(10).ConfigureAwait(false);
+        }
+        return condition();
     }
 
     [Fact(DisplayName = "卸载：解压目录不在托管根下 → 拒绝删除，索引也保持不动")]

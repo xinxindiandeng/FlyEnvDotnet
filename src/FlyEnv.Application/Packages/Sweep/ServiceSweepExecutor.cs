@@ -230,19 +230,24 @@ public sealed class ServiceSweepExecutor : ISweepExecutor, IDisposable
     // 拆产物：先删索引条目（串行），再删磁盘（解压目录 + 压缩包）。
     private async Task CleanupAsync(ModuleFlag flag, SweepTarget target, CancellationToken ct)
     {
-        var entries = await _manager.ListAsync(flag, ct).ConfigureAwait(false);
-        var mine = entries
-            .Where(e => string.Equals(e.Identity.Version, target.Version, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-
         await _indexGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        List<PackageIndexEntry> mine = [];
         try
         {
+            // 读与删放进同一个临界区：先读后删之间若插进别人的写，删的就是过期快照。
+            // （索引自身的读写互斥在 PackageStore；这里的 gate 只负责本执行器的"读+删"原子性。）
+            var entries = await _manager.ListAsync(flag, ct).ConfigureAwait(false);
+            mine = entries
+                .Where(e => string.Equals(e.Identity.Version, target.Version, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
             foreach (var entry in mine)
                 await _manager.RemoveAsync(entry.Identity, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
+            // 索引没清掉也不放弃磁盘回收：runner 的磁盘是稀缺资源，而"目录已删、条目还在"
+            // 这种不一致由 PackageReconciler 在下次启动对账时清掉。这里只如实记警告。
             _logger.Warning(ex, "遍历清理：移除索引条目失败 {Flag}", flag.Name);
         }
         finally

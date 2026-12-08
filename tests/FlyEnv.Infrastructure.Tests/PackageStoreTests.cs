@@ -194,4 +194,70 @@ public class PackageStoreTests : IDisposable
             File.Delete(indexPath);
         }
     }
+
+    /// <summary>
+    /// 并发写不同条目，一条都不能丢。
+    /// <para>
+    /// 索引是"读全量 → 改 → 写全量"，不互斥就必然互相覆盖：两个写各基于同一份旧快照，
+    /// 后写的那个把对方刚加的条目抹掉。现场事故是 sweep 三并发卸载，只留下一个孤儿条目。
+    /// 刻意**用两个 store 实例**写同一个文件：实例级锁挡不住这种形态，而组合根、UI、CLI
+    /// 各持一份是常态——所以互斥键必须是文件路径。
+    /// </para>
+    /// </summary>
+    [Fact(DisplayName = "并发注册不同包（含多实例同路径）→ 一条都不能丢")]
+    public async Task ConcurrentRegister_DistinctEntries_LoseNothing()
+    {
+        var store = BuildStore(out var indexPath);
+        var sibling = new PackageStore(new AtomicFileStore(FlyEnvJsonContext.Default), indexPath, FlyEnvJsonContext.Default);
+
+        const int count = 16;
+        var writers = Enumerable.Range(0, count).Select(i =>
+            (i % 2 == 0 ? store : sibling).RegisterAsync(Entry("app" + i, "1.0"), CancellationToken.None));
+
+        await Task.WhenAll(writers);
+
+        var all = await store.ListAsync(null, CancellationToken.None);
+        all.Should().HaveCount(count, "读改写必须串行化：丢任何一条都说明被并发写覆盖了");
+        all.Select(e => e.Identity.App.Name).Should().OnlyHaveUniqueItems();
+    }
+
+    /// <summary>
+    /// 一边读索引、一边原子替换：读句柄不能挡住写。
+    /// <para>
+    /// 反例（修复前）：<c>LoadJsonAsync</c> 用 <c>FileShare.Read</c> 打开，句柄存续期间拒绝 delete，
+    /// 于是并发的 <c>File.Move(tmp, path, overwrite)</c> 被判 <c>UnauthorizedAccessException</c>。
+    /// 现场证据：sweep 清理时 <c>AtomicFileStore.SaveJsonAsync</c> 报 "Access to the path is denied"，
+    /// 索引条目没删掉、解压目录却已删 → 孤儿条目。这条用例的价值就是让"读"永远不许伤到"写"。
+    /// </para>
+    /// </summary>
+    [Fact(DisplayName = "并发读索引 + 原子替换 → 写不被读句柄挡住")]
+    public async Task ConcurrentReadDuringWrite_DoesNotBlockReplace()
+    {
+        var store = BuildStore(out _);
+        await store.RegisterAsync(Entry("seed", "1.0"), CancellationToken.None);
+
+        using var stop = new CancellationTokenSource();
+        var reader = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                await store.ListAsync(null, CancellationToken.None).ConfigureAwait(false);
+                await Task.Yield();
+            }
+        });
+
+        try
+        {
+            for (var i = 0; i < 40; i++)
+                await store.RegisterAsync(Entry("w" + i, "1.0"), CancellationToken.None);
+        }
+        finally
+        {
+            stop.Cancel();
+            await reader;
+        }
+
+        var all = await store.ListAsync(null, CancellationToken.None);
+        all.Should().HaveCount(41, "写方一次都不能被读方挡住（否则条目会丢）");
+    }
 }
