@@ -209,6 +209,35 @@ internal static class E2eEnvironment
         return Path.GetDirectoryName(hit)!;
     }
 
+    /// <summary>
+    /// 读一个"正被别的进程写着"的文本文件（日志）。
+    /// </summary>
+    /// <param name="path">文件路径。</param>
+    /// <returns>全文。</returns>
+    /// <remarks>
+    /// 为什么不能用 <see cref="File.ReadAllTextAsync(string, CancellationToken)"/>：
+    /// Windows 上 nginx 一直握着 access_log 的写句柄，默认只请求「独占」以外的读共享时会直接
+    /// 抛 <c>IOException: The process cannot access the file … used by another process</c>。
+    /// 这不是被测产品的缺陷——日志本来就该在写入时可读（Linux 上一直如此），
+    /// 所以这里显式要求 <see cref="FileShare.ReadWrite"/> | <see cref="FileShare.Delete"/>。
+    /// </remarks>
+    public static async Task<string> ReadSharedTextAsync(string path)
+    {
+        using var stream = new FileStream(
+            path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return await reader.ReadToEndAsync().ConfigureAwait(false);
+    }
+
+    // 同 ReadSharedTextAsync 的理由：拷贝"正在被写"的日志也必须放宽共享模式。
+    private static void CopyShared(string source, string destination)
+    {
+        using var input = new FileStream(
+            source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None);
+        input.CopyTo(output);
+    }
+
     /// <summary>带 <c>Host</c> 头做一次 GET（HTTP 层用 Host 匹配站点，不改系统 hosts）。</summary>
     /// <param name="url">完整 URL（127.0.0.1:端口）。</param>
     /// <param name="host">要冒充的域名。</param>
@@ -428,7 +457,7 @@ internal static class E2eEnvironment
                     var destination = Path.Combine(root, Path.GetFileName(file));
                     if (File.Exists(destination))
                         continue; // 同名不覆盖：先到的场景优先，避免后一个把前一个的证据盖掉。
-                    File.Copy(file, destination);
+                    CopyShared(file, destination);
                 }
             }
 
@@ -447,7 +476,7 @@ internal static class E2eEnvironment
                     var destination = Path.Combine(root, flat);
                     if (File.Exists(destination))
                         continue;
-                    File.Copy(file, destination);
+                    CopyShared(file, destination);
                 }
             }
         }

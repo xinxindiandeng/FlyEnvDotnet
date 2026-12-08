@@ -157,7 +157,8 @@ public sealed class WebServerE2eTests : IClassFixture<WebSiteFixture>
             await Task.Delay(300).ConfigureAwait(false);
 
         File.Exists(logPath).Should().BeTrue($"站点日志应落在 {logPath}（缺目录会让 nginx 拒绝启动）");
-        var content = await File.ReadAllTextAsync(logPath).ConfigureAwait(false);
+        // nginx 一直握着这个文件的写句柄：必须按「读写共享」打开，否则 Windows 直接报占用。
+        var content = await E2eEnvironment.ReadSharedTextAsync(logPath).ConfigureAwait(false);
         content.Should().Contain("GET /", "日志里必须有刚才那次请求的记录");
     }
 }
