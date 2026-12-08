@@ -87,10 +87,69 @@ FLYENV_E2E=1 dotnet test tests/FlyEnv.E2E.Tests -c Release
 - 触发：push 到 `ci/main/master` 且命中 `src/**` 或本用例目录；每周一 03:00 CST 定时；可手动。
 - 构建：显式构建 CLI（本测试**不引用** CLI，黑盒），并把 `FLYENV_CLI_PATH` 指过去。
 - 失败时把每条用例的断言消息写进 check-run annotation（job 日志要登录才能下载，注解匿名可读）。
-- 上传 `e2e.log`、trx、以及**证据目录**：用例删除运行目录前会把站点 conf 与站点日志拷出来。
+- 上传 `e2e.log`、trx、**证据目录**（站点 conf、站点日志、模块自己的 `logs/*.log`）、
+  以及 `RUNNER_TEMP` 里的 `e2e-progress.log`（每条 CLI 命令一行）。
 
-## 5. 已知约束（如实记录）
+首次全绿：run [48114952703](https://github.com/xinxindiandeng/FlyEnvDotnet/actions/runs/48114952703)
+（`b08b031`）—— 14/14 通过，测试本身 2.9 分钟，整条流水线约 5 分钟。
 
+### 4.1 跑测试这一步不能用管道（实测踩过）
+
+第一版写成 `dotnet test … | Tee-Object -FilePath e2e.log`，为了"运行中能看到进度"。
+结果是**测试早就跑完了，界面永远显示运行中**：
+
+| 时间 | 发生了什么 |
+| :--- | :--- |
+| 16:20:29 | 这一步开始，`dotnet test` 起来 |
+| 16:22:15 | 打印 `Total tests: 14 / Passed: 2 / Failed: 12`，dotnet 退出 |
+| 16:43:24 | 人手动取消，这一步才结束（`$LASTEXITCODE` 那行从没执行过） |
+
+原因是 PowerShell 的管道要等**写端全部关闭**（EOF）才收尾，而 dotnet 拉起的常驻子进程
+（MSBuild 服务节点、被 CLI 启动的服务）继承了那个写端。**测试进程退出 ≠ 管道 EOF。**
+
+现在改成 `cmd /c "dotnet … > e2e.log 2>&1"`：句柄直接交给子进程写，
+父进程只等**进程退出**；进度靠按偏移量轮询 `e2e.log` 回显。
+判据仍是 dotnet 的退出码与 trx —— 回显只负责"看得见"，不参与判定。
+
+**推论**：任何"守护型子进程 + 管道"的组合都有这个风险。
+产品侧同一类坑已先踩过一次（`SpawnTreeAsync` 必须重定向子进程 stdout，否则
+`flyenv service start nginx | grep` 永不返回），这里是它在 CI 脚本里的复现。
+
+## 5. 失败时必须能回答"为什么"
+
+E2E 的价值不在"红"，而在"红得有原因"。两层保证：
+
+1. **产品侧**：`LifecycleCoordinator` 给 `SpawnTreeAsync` 一个 `BoundedTextTail`，
+   秒退时把子进程 stderr 的尾巴写进 `app.service.exitedAfterStart` 的消息。
+   - 之前：`nginx 启动后立即退出（进程未保持运行）` —— 失败成立、原因蒸发，只能靠猜。
+   - 现在：同一条消息后面跟着 `nginx: [emerg] bind() to [::]:50359 failed`。
+   - 子进程一句话都没说时如实写「（子进程没有输出）」，不编造。
+2. **测试侧**：`ServiceDiagnostics.ExplainNginxAsync` 在启动失败时追加
+   `nginx -t` 的输出与安装目录 `logs/error.log` 的尾巴（`bind` 失败只写在那里）。
+
+另外每个场景开头会记一行环境事实：
+
+```
+[env] ipv6-bind=True/False os=… scene=web
+```
+
+因为站点 conf 里有 `listen [::]:<port>`，而**禁用 IPv6 的机器上 nginx 会因为 bind 失败
+整体退出**——那不是"某个站点不工作"，是这台机器上所有站点都不工作。
+把这一条记在进度日志里，红的时候就能一眼分清「产品缺陷」与「这台机器没有 IPv6」。
+
+### 5.1 这一层已经抓到的两个真实缺陷（2026-12-08）
+
+单测结构上抓不到，因为两者都要求「真进程 + 真机器状态」：
+
+| 缺陷 | 现场证据 | 为什么单测抓不到 | 修法 |
+| :--- | :--- | :--- | :--- |
+| nginx 因包内默认 server 抢 80 而整体起不来 | `[emerg] bind() to 0.0.0.0:80 failed (10013 ... forbidden by its access permissions)`；用户站点在 50359，与 80 无关 | 单测只验证 conf 文本，不会去 bind 端口；而 80 在 CI/dev 上「有没有被 http.sys 保留」取决于机器 | 启动前探测包内默认端口，绑不上就把那个 `server` 块整段注释（可逆、带说明）；能绑就一个字不改 |
+| PHP 因 opcache 拿不到共享内存而 Fatal Error 退出 | `Fatal Error Opcode handlers are unusable due to ASLR. Please setup opcache.file_cache ...` | 单测不启动 php-cgi，只看 ini 里有没有 `zend_extension` 那行 | ini 里补 `opcache.file_cache` + `file_cache_fallback=1`（失败时只关 opcache，不打死 PHP） |
+
+这两条都验证了同一件事：**"配置写对了"与"服务活着"是两件事**，
+而 E2E 的价值就是把后者钉住。
+
+## 6. 已知约束（如实记录）
 | 约束 | 原因 | 后果 |
 | :--- | :--- | :--- |
 | 只在 Windows 跑 | 被测包是 Windows 版（`mysqld.exe` / `nginx.exe`） | 跨平台差异不在本层覆盖范围 |
@@ -98,8 +157,9 @@ FLYENV_E2E=1 dotnet test tests/FlyEnv.E2E.Tests -c Release
 | 固定占用 3306 与 9000 | 产品契约：phpMyAdmin 的 config 写 3306，nginx 的 `fastcgi_pass` 写 9000 | 机器上已有 MySQL/PHP-FPM 时本层会失败——所以它默认不跑 |
 | 版本从源里取最新，不硬编码 | 硬编码版本会随源下架而失效，那种红与产品无关 | 副作用：新版本坏了会红（这是想要的信号） |
 | 断言只认 ASCII 片段 | CI 控制台编码可能是 GBK，中文输出会乱码 | 失败消息里的中文可能显示为乱码，但版本号/端口/状态码/行数据可读 |
+| 需要 IPv6 才能跑 | 站点 conf 目前无条件写 `listen [::]:port` | 无 IPv6 的机器上 nginx 起不来；进度日志里的 `ipv6-bind` 就是为此留的 |
 
-## 6. 与"单元测试完善"的关系
+## 7. 与"单元测试完善"的关系
 
 本层不替代单元测试，而是补上"单元测试结构上无法覆盖"的那一段：
 单测能证明 `NginxConfRenderer` 输出里有 `access_log` 这一行，
