@@ -23,14 +23,16 @@ public sealed record CliResult(string Command, int ExitCode, string StdOut, stri
     /// 只写"安装失败"这种话，等于让人去重跑一遍才能知道原因——而重跑要再下几百 MB。
     /// </remarks>
     /// <param name="what">正在做的事（人类可读）。</param>
+    /// <param name="diagnosis">失败时追加的旁证（只在失败分支才会被调用方算出；成功时为 null）。</param>
     /// <returns>自身（成功时）。</returns>
-    public CliResult EnsureSuccess(string what)
+    public CliResult EnsureSuccess(string what, string? diagnosis = null)
     {
         if (ExitCode == 0)
             return this;
+        var extra = string.IsNullOrWhiteSpace(diagnosis) ? string.Empty : Environment.NewLine + diagnosis;
         throw new InvalidOperationException(
             string.Create(CultureInfo.InvariantCulture,
-                $"{what} 失败：exit={ExitCode}{Environment.NewLine}命令：{Command}{Environment.NewLine}输出：{Clip(All)}"));
+                $"{what} 失败：exit={ExitCode}{Environment.NewLine}命令：{Command}{Environment.NewLine}输出：{Clip(All)}{extra}"));
     }
 
     /// <summary>截断过长输出（CI 注解与日志都不喜欢几 MB 的错误消息）。</summary>

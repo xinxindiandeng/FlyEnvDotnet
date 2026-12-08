@@ -98,7 +98,41 @@ internal static class E2eEnvironment
         var path = Path.Combine(RunRoot(), "flyenv-e2e", name);
         DeleteDirectory(path);
         Directory.CreateDirectory(path);
+
+        // 记一行环境事实：site conf 里有 `listen [::]`，而**禁用了 IPv6 的机器上
+        // nginx 会因为 bind 失败整体退出**（不是这个站点不工作，是全部站点都不工作）。
+        // 每个场景开头记一次，出现那种红时就能一眼分清「产品缺陷」与「这台机器没有 IPv6」。
+        RecordProgress(string.Create(
+            CultureInfo.InvariantCulture,
+            $"[env] ipv6-bind={CanListenIpv6()} os={Environment.OSVersion.Version} scene={name}"));
+
         return path;
+    }
+
+    /// <summary>
+    /// 本机是否真的能监听 IPv6（不只是「OS 声称支持」）。
+    /// </summary>
+    /// <returns>true=能绑定 <c>[::]:0</c>。</returns>
+    /// <remarks>
+    /// 判定方式与 nginx 启动时一模一样：真去 bind 一次。查注册表/读环境变量都不算数——
+    /// 这里要回答的是「nginx 这一行写进 conf 会不会让它起不来」。
+    /// </remarks>
+    public static bool CanListenIpv6()
+    {
+        try
+        {
+            using var socket = new Socket(AddressFamily.InterNetworkV6, SocketType.Stream, ProtocolType.Tcp);
+            socket.Bind(new IPEndPoint(IPAddress.IPv6Any, 0));
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+        catch (NotSupportedException)
+        {
+            return false;
+        }
     }
 
     /// <summary>取一个当前空闲的本地端口。</summary>
@@ -401,6 +435,21 @@ internal static class E2eEnvironment
             // 进度日志是最重要的那一件：卡住时只能靠它回答"最后跑到哪条命令"。
             if (File.Exists(ProgressLogPath))
                 File.Copy(ProgressLogPath, Path.Combine(root, "e2e-progress.log"), overwrite: true);
+
+            // 模块自己的日志（nginx 的 logs/error.log 就是 bind 失败的唯一目击者）。
+            // 用「相对路径打平成文件名」避免不同模块的 error.log 互相覆盖。
+            var modulesRoot = Path.Combine(runPath, "modules");
+            if (Directory.Exists(modulesRoot))
+            {
+                foreach (var file in Directory.EnumerateFiles(modulesRoot, "*.log", SearchOption.AllDirectories).Take(40))
+                {
+                    var flat = Path.GetRelativePath(runPath, file).Replace(Path.DirectorySeparatorChar, '_');
+                    var destination = Path.Combine(root, flat);
+                    if (File.Exists(destination))
+                        continue;
+                    File.Copy(file, destination);
+                }
+            }
         }
         catch (IOException)
         {

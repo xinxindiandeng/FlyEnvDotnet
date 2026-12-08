@@ -236,6 +236,9 @@ public sealed partial class LifecycleCoordinator : ILifecycleCoordinator
         var env = EnvRenderer.Render(_envContributions.Resolve(flag), entry.ExtractDir);
 
         // 5. 拉起进程树（SpawnTreeAsync 不等待退出，返回根 PID）。
+        //    带一个 stderr 尾巴：秒退时子进程自己那几行是唯一可信的原因来源，
+        //    没有它就只剩「启动后立即退出」这句无信息量的话（实测踩过：CI 上排查 nginx 全靠猜）。
+        var stderrTail = new BoundedTextTail(2048);
         int pid;
         try
         {
@@ -245,6 +248,7 @@ public sealed partial class LifecycleCoordinator : ILifecycleCoordinator
                 Arguments = startArgs,
                 WorkingDirectory = entry.ExtractDir,
                 Environment = env,
+                StderrTail = stderrTail,
             }, ct).ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -260,8 +264,10 @@ public sealed partial class LifecycleCoordinator : ILifecycleCoordinator
             await Task.Delay(_livenessWindow).ConfigureAwait(false);
         if (!_executor.IsProcessAlive(pid))
         {
-            _logger.Warning("服务启动后立即退出 {Flag} v{Version} pid={Pid}（存活自检未通过）", flag.Name, version, pid);
-            return Fail("app.service.exitedAfterStart", ApplicationStrings.ServiceExitedAfterStart, flag.Name);
+            var reason = DescribeStderrTail(stderrTail);
+            _logger.Warning("服务启动后立即退出 {Flag} v{Version} pid={Pid} 子进程输出={Reason}",
+                flag.Name, version, pid, reason);
+            return Fail("app.service.exitedAfterStart", ApplicationStrings.ServiceExitedAfterStart, flag.Name, reason);
         }
 
         // 5. 登记运行态 + 持久化 PID 文件（A11）+ 广播 Running。
@@ -371,5 +377,25 @@ public sealed partial class LifecycleCoordinator : ILifecycleCoordinator
             Code = new ErrorCode(code),
             Message = string.Format(CultureInfo.CurrentCulture, format, args),
         });
+    }
+
+    // 把 stderr 尾巴整理成一行可直接进错误消息的文本。
+    // 为什么要压成一行：这条消息会经 CLI/UI 单行展示，换行会被折叠或截断在半句话上；
+    // 为什么取后半段：子进程的致命原因是最后打出来的那几行，前半段通常只是启动横幅。
+    private const int StderrTailMessageLimit = 600;
+
+    private static string DescribeStderrTail(BoundedTextTail tail)
+    {
+        var raw = tail.Read();
+        if (string.IsNullOrWhiteSpace(raw))
+            return ApplicationStrings.ServiceNoChildOutput;
+
+        var lines = raw
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(static line => line.Length > 0);
+        var text = string.Join(" | ", lines);
+        return text.Length <= StderrTailMessageLimit
+            ? text
+            : "…" + text[^StderrTailMessageLimit..];
     }
 }

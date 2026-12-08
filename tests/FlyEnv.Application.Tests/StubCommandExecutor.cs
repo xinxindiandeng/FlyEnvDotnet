@@ -29,6 +29,12 @@ public sealed class StubCommandExecutor : ICommandExecutor
     /// <summary>IsProcessAlive 返回值（默认 true=进程存活；设 false 模拟启动后秒退）。</summary>
     public bool ProcessAlive = true;
 
+    /// <summary>
+    /// 非 null 时 SpawnTreeAsync 把它写进 <see cref="CommandRequest.StderrTail"/>
+    /// （模拟子进程秒退前往 stderr 打的那几行，如 nginx 的 <c>[emerg]</c>）。
+    /// </summary>
+    public string? SpawnStderr;
+
     /// <summary>true=每次 Spawn 返回递增 PID（模拟新旧进程不同 pid，测退出监视的 pid 精确移除）；默认 false 固定 StubPid。</summary>
     public bool UseIncrementingPids;
 
@@ -72,6 +78,10 @@ public sealed class StubCommandExecutor : ICommandExecutor
     {
         Interlocked.Increment(ref SpawnCount);
         LastSpawnRequest = request;
+        // 模拟「子进程往 stderr 说了句话」：只有给了收集器才写得进去，
+        // 与真实实现同一语义（没有收集器时输出被排空丢弃）。
+        if (SpawnStderr is not null)
+            request.StderrTail?.Append(SpawnStderr.AsSpan());
         var pid = UseIncrementingPids ? StubPid + Interlocked.Increment(ref _pidSeq) : StubPid;
         LastSpawnedPid = pid;
         _exitSources[pid] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

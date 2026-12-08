@@ -45,6 +45,19 @@ public sealed record CommandRequest
     /// 但预分配表空间受磁盘影响可达数倍）。
     /// </summary>
     public int? TimeoutSeconds { get; init; }
+
+    /// <summary>
+    /// 子进程 stderr 的尾巴收集器（null=只排空不保留）。
+    /// </summary>
+    /// <remarks>
+    /// 只对 <see cref="ICommandExecutor.SpawnTreeAsync"/> 有意义：常驻服务的 stderr 由排空任务消费，
+    /// 不给收集器就等于读完即丢。而失败恰恰发生在「进程起来又立刻退出」这种时候，
+    /// 子进程自己那几行（nginx 的 <c>[emerg]</c>、mysqld 的 <c>Aborting</c>）是唯一可信的原因来源。
+    /// <para>
+    /// 生命周期：调用方负责持有并在需要时读取；排空任务在子进程退出后停止写入。
+    /// </para>
+    /// </remarks>
+    public BoundedTextTail? StderrTail { get; init; }
 }
 
 /// <summary>

@@ -36,7 +36,11 @@ internal static class ApplicationStrings
         StringCatalog.Register("app.service.notInstalled", "{0} 版本 {1} 未安装");
         StringCatalog.Register("app.service.profileMissing", "{0} 缺少平台档案");
         StringCatalog.Register("app.service.startFailed", "{0} 启动失败：{1}");
-        StringCatalog.Register("app.service.exitedAfterStart", "{0} 启动后立即退出（进程未保持运行）");
+        // {1}=子进程自己打出来的 stderr 尾巴。没有它，「启动后立即退出」只说明失败，
+        // 不说明原因（实测：CI 上 nginx 的 `[emerg] bind() ...` 就这么被丢掉了）。
+        StringCatalog.Register("app.service.exitedAfterStart", "{0} 启动后立即退出（进程未保持运行）：{1}");
+        // 秒退但子进程一句话都没说：如实说「没输出」，不编造原因。
+        StringCatalog.Register("app.service.noChildOutput", "（子进程没有输出）");
         // Linux rootless：特权端口授权缺失时给「可执行的一步」，而不是一句"权限不足"。
         // {0}=模块标识，{1}=端口列表，{2}=建议命令（可能为空）。
         StringCatalog.Register("app.service.privilegedPortNeedsGrant",
@@ -162,8 +166,11 @@ internal static class ApplicationStrings
     /// <summary>启动失败（{0}=模块标识，{1}=异常消息）。</summary>
     public static string ServiceStartFailed => StringCatalog.Get("app.service.startFailed");
 
-    /// <summary>启动后立即退出（{0}=模块标识：进程未跨过存活窗口）。</summary>
+    /// <summary>启动后立即退出（{0}=模块标识，{1}=子进程 stderr 尾巴）。</summary>
     public static string ServiceExitedAfterStart => StringCatalog.Get("app.service.exitedAfterStart");
+
+    /// <summary>秒退且子进程没有任何输出（作为 {1} 的占位文本）。</summary>
+    public static string ServiceNoChildOutput => StringCatalog.Get("app.service.noChildOutput");
 
     /// <summary>特权端口缺少绑定能力（{0}=模块标识，{1}=端口列表，{2}=建议授权命令）。</summary>
     public static string ServicePrivilegedPortNeedsGrant => StringCatalog.Get("app.service.privilegedPortNeedsGrant");

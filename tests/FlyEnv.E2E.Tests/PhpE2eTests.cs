@@ -79,7 +79,10 @@ public sealed class PhpSiteFixture : IAsyncLifetime
 
         var startNginx = await FlyEnvCli.RunAsync(
             RunPath, TimeSpan.FromMinutes(3), "service", "start", "nginx", nginxVersion).ConfigureAwait(false);
-        startNginx.EnsureSuccess($"启动 nginx {nginxVersion}");
+        var nginxDiagnosis = startNginx.ExitCode == 0
+            ? null
+            : await ServiceDiagnostics.ExplainNginxAsync(RunPath).ConfigureAwait(false);
+        startNginx.EnsureSuccess($"启动 nginx {nginxVersion}", nginxDiagnosis);
 
         var probe = await E2eEnvironment
             .WaitForHttpAsync($"http://127.0.0.1:{Port.ToString(CultureInfo.InvariantCulture)}/", Domain, TimeSpan.FromSeconds(60))

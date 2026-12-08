@@ -43,6 +43,55 @@ public partial class LifecycleCoordinatorTests
         finally { await fx.DisposeAsync(); }
     }
 
+    /// <summary>
+    /// 启动秒退时，错误消息必须带上子进程自己打的 stderr。
+    /// </summary>
+    /// <remarks>
+    /// 判据是「原因」而不是「失败」：CI 上 nginx 的一句
+    /// <c>[emerg] bind() to [::]:50359 failed</c> 就因为没人保留 stderr 而消失了，
+    /// 只剩「启动后立即退出」，排查只能从头再来一遍。
+    /// </remarks>
+    [Fact(DisplayName = "启动秒退 → 错误消息带上子进程 stderr，且压成单行")]
+    public async Task Start_ProcessExitsImmediately_MessageCarriesChildStderr()
+    {
+        var fx = await TestFixture.BuildAsync();
+        await fx.RegisterInstalledAsync("nginx", "1.26.2");
+        try
+        {
+            fx.Executor.ProcessAlive = false;
+            fx.Executor.SpawnStderr = "nginx: [emerg] bind() to [::]:50359 failed\r\nnginx: [emerg] still alive\r\n";
+
+            var result = await fx.Coordinator.StartAsync(
+                new ModuleFlag("nginx"), "1.26.2", OperationSource.User, CancellationToken.None);
+
+            result.Succeeded.Should().BeFalse();
+            result.Error!.Code.Code.Should().Be("app.service.exitedAfterStart");
+            result.Error.Message.Should().Contain("[emerg] bind() to [::]:50359 failed");
+            result.Error.Message.Should().NotContain("\n").And.NotContain("\r",
+                "消息会经 CLI/UI 单行展示，换行会把它截断在半句话上");
+        }
+        finally { await fx.DisposeAsync(); }
+    }
+
+    /// <summary>秒退但子进程一句话都没说 → 如实写「没有输出」，不编造原因。</summary>
+    [Fact(DisplayName = "启动秒退且无输出 → 消息如实标注「子进程没有输出」")]
+    public async Task Start_ProcessExitsSilently_SaysSo()
+    {
+        var fx = await TestFixture.BuildAsync();
+        await fx.RegisterInstalledAsync("nginx", "1.26.2");
+        try
+        {
+            fx.Executor.ProcessAlive = false;
+
+            var result = await fx.Coordinator.StartAsync(
+                new ModuleFlag("nginx"), "1.26.2", OperationSource.User, CancellationToken.None);
+
+            result.Succeeded.Should().BeFalse();
+            result.Error!.Message.Should().Contain("没有输出");
+        }
+        finally { await fx.DisposeAsync(); }
+    }
+
     /// <summary>运行中进程自然退出 → 收尸：移除登记 + 广播 Crashed（状态真实化）。</summary>
     [Fact(DisplayName = "运行中进程退出 → 自动收尸广播 Crashed")]
     public async Task Start_ProcessExitsLater_CleansUpAndBroadcastsCrashed()

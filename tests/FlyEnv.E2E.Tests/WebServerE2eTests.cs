@@ -70,7 +70,9 @@ public sealed class WebSiteFixture : IAsyncLifetime
 
         var start = await FlyEnvCli.RunAsync(
             RunPath, TimeSpan.FromMinutes(3), "service", "start", "nginx", Version).ConfigureAwait(false);
-        start.EnsureSuccess($"启动 nginx {Version}");
+        // 失败才去取证：成功时多跑一遍 nginx -t 纯属浪费。
+        var diagnosis = start.ExitCode == 0 ? null : await ServiceDiagnostics.ExplainNginxAsync(RunPath).ConfigureAwait(false);
+        start.EnsureSuccess($"启动 nginx {Version}", diagnosis);
 
         // 等首页真的可服务，避免每条用例各自等一遍。
         var probe = await E2eEnvironment
@@ -199,7 +201,8 @@ public sealed class WebServerLifecycleE2eTests : IAsyncLifetime
 
         var start = await FlyEnvCli.RunAsync(
             _runPath, TimeSpan.FromMinutes(3), "service", "start", "nginx", _version).ConfigureAwait(false);
-        start.EnsureSuccess($"启动 nginx {_version}");
+        var diagnosis = start.ExitCode == 0 ? null : await ServiceDiagnostics.ExplainNginxAsync(_runPath).ConfigureAwait(false);
+        start.EnsureSuccess($"启动 nginx {_version}", diagnosis);
     }
 
     /// <inheritdoc />

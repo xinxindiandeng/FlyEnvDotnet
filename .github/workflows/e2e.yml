@@ -61,39 +61,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # NuGet 缓存：冷缓存下 restore 一个 10 项目 + Avalonia 的解决方案要好几秒到几分钟，
+      # 而这一层每次提交内容都几乎不变。key 由 packages.lock.json 的哈希决定
+      # （仓库开了 RestorePackagesWithLockFile），包没变就直接命中。
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
 
-      # runner 预装的 Android SDK / Java 等与本项目无关却占数 GB；
-      # mysql + php + nginx + phpmyadmin 解压后约 1.5GB，留出余量更稳。
-      - name: Free disk (windows)
+      # 只读自检，不做删除：以前这里是「递归删 Android/Java SDK 腾空间」，
+      # 实测 pwsh 删几万个文件要花掉 5–10 分钟 —— 而本场景总共只用 ~1.5GB
+      # （nginx 5MB + php 30MB + mysql 压缩包 250MB 解压 ~500MB + phpmyadmin 15MB），
+      # windows-latest 的空间绰绰有余。为省不需要的空间付出最长的一段等待，是纯亏。
+      - name: 环境自检
         shell: pwsh
         run: |
-          Get-PSDrive C | Select-Object Used,Free
-          foreach ($p in @("$env:ProgramFiles\Android", "$env:ProgramFiles\Java",
-                           "C:\hostedtoolcache\windows\Java_11*", "C:\hostedtoolcache\windows\Java_17*")) {
-            if (Test-Path $p) { Remove-Item -Recurse -Force $p -ErrorAction SilentlyContinue }
-          }
-          Get-PSDrive C | Select-Object Used,Free
+          Write-Host "start: $(Get-Date -Format o)"
+          Get-PSDrive C | Select-Object Name,@{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}} | Format-Table | Out-String | Write-Host
+          dotnet --version
 
       - name: Restore
+        timeout-minutes: 15
         run: dotnet restore FlyEnv.slnx --locked-mode
 
       # E2E 项目刻意**不引用** CLI（黑盒），所以必须显式构建 CLI ——
       # 只 build 测试项目的话，flyenv.exe 根本不存在，全部用例会以"找不到 exe"失败。
       - name: Build CLI + E2E (Release)
+        timeout-minutes: 20
         run: |
           dotnet build src/FlyEnv.Cli/FlyEnv.Cli.csproj -c Release --no-restore -warnaserror
           dotnet build tests/FlyEnv.E2E.Tests/FlyEnv.E2E.Tests.csproj -c Release --no-restore -warnaserror
+          Write-Host "build done: $(Get-Date -Format o)"
 
       # 断言的判据全在这里被真正检验：HTTP 正文、SQL 行数据、进程实况。
       # 失败时把每条用例的断言消息写进 check-run annotation —— job 日志要登录才能下载，
       # 而注解匿名可读，这是"红了以后别人也能看到原因"的唯一途径。
       - name: Run real-chain e2e
         shell: pwsh
+        # 步骤级上限 70 分钟（job 上限 90）：到点由 GitHub 结束**这一步**，
+        # 而不是把整个 job 一起掐掉 —— 这样 e2e.log / 进度日志还能被下一步上传，
+        # 失败原因不至于随取消一起蒸发。
+        timeout-minutes: 70
         run: |
+          Write-Host "test start: $(Get-Date -Format o)"
           $env:FLYENV_CLI_PATH = Join-Path $env:GITHUB_WORKSPACE 'src\FlyEnv.Cli\bin\Release\net10.0\flyenv.exe'
           if (-not (Test-Path $env:FLYENV_CLI_PATH)) { throw "CLI 未构建：$env:FLYENV_CLI_PATH" }
           Write-Host "CLI: $env:FLYENV_CLI_PATH"
@@ -112,11 +124,49 @@ jobs:
           # --blame-hang-timeout 到点会结束挂住的用例并把它写进 Sequence.xml。
           $testArgs += @('--blame-hang', '--blame-hang-timeout', '10m', '--blame-hang-dump-type', 'none')
 
-          # Tee 而不是 `*>` 全量重定向：`*>` 会把输出攒到进程结束才回显，
-          # 于是"跑到第几个场景、卡在哪一步"在运行期间完全看不到（踩过一次：76 分钟盲跑）。
-          & dotnet @testArgs 2>&1 | Tee-Object -FilePath e2e.log
-          $code = $LASTEXITCODE
+          # ── 为什么不用 `dotnet ... | Tee-Object`：管道会让这一步"永远不结束"。
+          # 实测（run 48104356960）：dotnet test 在 16:22:15 就打印了总计并退出，
+          # 而这一步直到 16:43 被人取消才结束 —— 因为 PowerShell 的管道要等**写端全部关闭**
+          # 才收尾，而 dotnet 拉起的常驻子进程（MSBuild 服务节点 / 服务进程）继承了那个写端。
+          # 结果是最坏的一种组合：测试早就跑完了，界面却永远显示"运行中"，没有退出码、没有注解。
+          # 改用 cmd 的文件重定向：句柄直接交给子进程写，父进程只等**进程退出**，不等管道 EOF。
+          $logPath = Join-Path $env:GITHUB_WORKSPACE 'e2e.log'
+          $argLine = ($testArgs | ForEach-Object {
+              if ($_ -match '\s') { '"' + $_ + '"' } else { $_ }
+            }) -join ' '
+          $cmdLine = "dotnet $argLine > `"$logPath`" 2>&1"
+          Write-Host "cmd: $cmdLine"
+
+          # 边跑边把新增内容打出来：cmd 不负责回显，这里按偏移量读文件。
+          # 只做展示，不改判据 —— 判据永远是 dotnet 的退出码与 trx。
+          function Write-NewLogLines {
+            param([string]$Path, [long]$Position)
+            if (-not (Test-Path $Path)) { return $Position }
+            try {
+              $fs = [System.IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite')
+              try {
+                $fs.Position = $Position
+                $reader = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8)
+                $text = $reader.ReadToEnd()
+                $Position = $fs.Position
+                if ($text) { Write-Host -NoNewline $text }
+              } finally { $fs.Dispose() }
+            } catch { }
+            return $Position
+          }
+
+          $proc = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', $cmdLine) -NoNewWindow -PassThru
+          $pos = 0
+          while (-not $proc.HasExited) {
+            Start-Sleep -Seconds 5
+            $pos = Write-NewLogLines -Path $logPath -Position $pos
+          }
+          $proc.WaitForExit()
+          $pos = Write-NewLogLines -Path $logPath -Position $pos
+          $code = $proc.ExitCode
+          Write-Host ""
           Write-Host "dotnet test exit=$code"
+          Write-Host "test done: $(Get-Date -Format o)"
 
           # 摘要进 step summary：一眼能看到跑了几条、跳了几条、谁挂了。
           Select-String -Path e2e.log -Pattern 'Passed!|Failed!|Skipped' |
@@ -152,6 +202,10 @@ jobs:
 
       # 失败时最需要的是"渲染出来的 conf 长什么样、站点日志写了什么"。
       # 用例在删目录前已把这两样拷到证据目录（很小，几百 KB）。
+      #
+      # 进度日志（每条 CLI 命令一行）落在 RUNNER_TEMP 而不是仓库里（那个目录由
+      # 产品自己的运行根决定），所以必须显式列进来 —— 上一轮被取消时，
+      # 正是因为少列了这一条，artifact 里一个字节的测试信息都没有。
       - name: Upload e2e artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -161,5 +215,6 @@ jobs:
             e2e.log
             TestResults/**
             out/e2e-evidence/**
+            ${{ runner.temp }}/e2e-progress.log
           if-no-files-found: ignore
           retention-days: 14

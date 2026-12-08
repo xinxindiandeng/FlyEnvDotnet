@@ -162,7 +162,7 @@ public sealed class CommandExecutionService : ICommandExecutor
         // 取 PID 后立刻交出进程对象的所有权：排空 + 释放由后台任务负责。
         var pid = process.Id;
         if (!request.UseShellExecute)
-            _ = DrainAndDisposeAsync(process);
+            _ = DrainAndDisposeAsync(process, request.StderrTail);
         else
             process.Dispose();
 
@@ -172,14 +172,16 @@ public sealed class CommandExecutionService : ICommandExecutor
     }
 
     // 排空子进程 stdout/stderr，流结束（= 子进程退出）后释放 Process。
-    // 只读不存：服务日志由各自的 log 文件承担，这里的目的纯粹是「管道不能没人读」。
-    private static async Task DrainAndDisposeAsync(Process process)
+    // stdout 一律只读不存（服务日志由各自的 log 文件承担，这里的目的纯粹是「管道不能没人读」）；
+    // stderr 在给了收集器时留一份尾巴，理由见 BoundedTextTail 的注释。
+    private static async Task DrainAndDisposeAsync(Process process, BoundedTextTail? stderrTail)
     {
         try
         {
-            await Task.WhenAll(
-                DiscardAsync(process.StandardOutput.BaseStream),
-                DiscardAsync(process.StandardError.BaseStream)).ConfigureAwait(false);
+            var stderrDrain = stderrTail is null
+                ? DiscardAsync(process.StandardError.BaseStream)
+                : CaptureAsync(process.StandardError.BaseStream, stderrTail);
+            await Task.WhenAll(DiscardAsync(process.StandardOutput.BaseStream), stderrDrain).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
         {
@@ -188,6 +190,20 @@ public sealed class CommandExecutionService : ICommandExecutor
         finally
         {
             try { process.Dispose(); } catch (InvalidOperationException) { /* 已释放 */ }
+        }
+    }
+
+    // 读到底并把内容塞进有界尾巴（越界的旧内容由尾巴自己丢弃）。
+    private static async Task CaptureAsync(Stream stream, BoundedTextTail tail)
+    {
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false);
+        var buffer = new char[4096];
+        while (true)
+        {
+            var read = await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false);
+            if (read == 0)
+                return;
+            tail.Append(buffer.AsSpan(0, read));
         }
     }
 
