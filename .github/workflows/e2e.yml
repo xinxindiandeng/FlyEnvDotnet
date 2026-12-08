@@ -50,7 +50,11 @@ jobs:
       # 门控：E2E 用例默认 Skip，只有这里打开才真的跑（见 E2eFactAttribute）。
       FLYENV_E2E: '1'
       # 证据目录：用例在删除运行目录前把站点 conf / 日志拷到这里，失败时上传。
-      FLYENV_E2E_EVIDENCE: ${{ runner.temp }}\e2e-evidence
+      # 为什么用 github.workspace 而不是 runner.temp：**job 级 env 不能引用 runner context**
+      # （只有 step 级可以）。踩过一次：写 runner.temp 会让整个 workflow 被判无效，
+      # 表现为 run 立刻失败、一个 job 都没有，报错还不在日志里（因为压根没起 job）。
+      # out/ 已被 .gitignore 排除，不会污染提交。
+      FLYENV_E2E_EVIDENCE: ${{ github.workspace }}\out\e2e-evidence
       # dotnet 自身消息用英文：报告里"已跳过/失败"混着中文时不好 grep。
       # 产品 CLI 的输出语言由代码里的 StringCatalog.DefaultCulture 钉住，不受此变量影响。
       DOTNET_CLI_UI_LANGUAGE: en
@@ -149,6 +153,6 @@ jobs:
           path: |
             e2e.log
             TestResults/**
-            ${{ runner.temp }}/e2e-evidence/**
+            out/e2e-evidence/**
           if-no-files-found: ignore
           retention-days: 14
