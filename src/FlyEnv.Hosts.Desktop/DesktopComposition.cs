@@ -108,7 +108,7 @@ public static class DesktopComposition
         // 模块主视图扩展位（P8 界面 02 §4）：WebServer 分类 → 站点管理页签（A15 SiteCoordinator 数据面）。
         // 重要：ContentFactory 惰性创建控件——组合根阶段（StartWithClassicDesktopLifetime 之前）
         // new Avalonia 控件会提前触碰 Dispatcher.UIThread（Avalonia#17672），MainLoop 抛 PlatformNotSupportedException。
-        var sites = new SiteManagementViewModel(bootstrapper.Sites);
+        var sites = new SiteManagementViewModel(bootstrapper.Sites, bootstrapper.PackageManager);
 
         // 启动组 VM（P8 设置扩充）：勾选生命周期模块 → 保存/一键启动（startup-groups.json 持久化）。
         var startupGroups = new StartupGroupViewModel(

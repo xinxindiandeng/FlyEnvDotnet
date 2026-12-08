@@ -43,7 +43,16 @@
               BorderThickness="1" BorderBrush="{DynamicResource Brush.Border}"
               IsVisible="{Binding IsEditorOpen}">
         <Grid RowDefinitions="Auto,*,Auto">
-          <TextBlock Text="{Binding EditorTitle}" FontWeight="SemiBold" />
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{Binding EditorTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <!-- 勾选「需要管理员权限」即可就地提权：不必先保存再去模块页找入口。
+                 已是管理员/平台不支持时自动隐藏（不给无效按钮）。 -->
+            <Button Grid.Column="1"
+                    Content="{x:Static ui:UiStrings.CustomerSudoRestart}"
+                    Command="{Binding RestartElevatedCommand}"
+                    IsVisible="{Binding CanRestartElevated}"
+                    ToolTip.Tip="{x:Static ui:UiStrings.CustomerSudoRestartTip}" />
+          </Grid>
 
           <ScrollViewer Grid.Row="1" Margin="0,8,0,0">
             <StackPanel Spacing="8">

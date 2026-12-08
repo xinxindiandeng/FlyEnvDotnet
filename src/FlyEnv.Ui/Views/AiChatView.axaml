@@ -43,123 +43,134 @@
                  Foreground="{DynamicResource Brush.TextSecondary}" />
     </StackPanel>
 
-    <Grid Grid.Row="1" ColumnDefinitions="230,*,260" Margin="0,10,0,0">
-      <!-- 左：会话列表 -->
-      <Grid RowDefinitions="Auto,*,Auto">
-        <TextBlock Text="{x:Static ui:UiStrings.AiSessionList}" FontWeight="SemiBold" FontSize="12" />
-        <ListBox Grid.Row="1" Margin="0,6,0,0"
-                 ItemsSource="{Binding Sessions}"
-                 SelectedItem="{Binding CurrentSession, Mode=TwoWay}">
-          <ListBox.ItemTemplate>
-            <DataTemplate>
-              <StackPanel Spacing="1">
-                <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="12" />
-                <TextBlock Text="{Binding UpdatedText}" FontSize="10"
-                           Foreground="{DynamicResource Brush.TextSecondary}" />
-              </StackPanel>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
-          <Button Content="{x:Static ui:UiStrings.AiNewSession}" Command="{Binding NewSessionCommand}" />
-          <Button Content="{x:Static ui:UiStrings.AiDeleteSession}" Command="{Binding DeleteSessionCommand}" />
-        </StackPanel>
-      </Grid>
-
-      <!-- 中：对话区 -->
-      <Grid Grid.Row="0" Grid.Column="1" RowDefinitions="Auto,*,Auto" Margin="12,0">
-        <Grid ColumnDefinitions="*,Auto">
-          <TextBox Text="{Binding CurrentSession.Title, Mode=TwoWay}" FontSize="13" />
-          <Button Grid.Column="1" Content="{x:Static ui:UiStrings.AiClear}" Margin="6,0,0,0"
-                  Command="{Binding ClearMessagesCommand}" />
+    <Grid Grid.Row="1" ColumnDefinitions="230,*,260" Margin="0,14,0,0">
+      <!-- 左：会话列表（独立卡片，列表与底部按钮不再悬空） -->
+      <Border Classes="card list" VerticalAlignment="Stretch">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <TextBlock Text="{x:Static ui:UiStrings.AiSessionList}" Classes="field-label"
+                     FontWeight="SemiBold" />
+          <ListBox Grid.Row="1" Margin="0,6,0,0"
+                   ItemsSource="{Binding Sessions}"
+                   SelectedItem="{Binding CurrentSession, Mode=TwoWay}">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="12" />
+                  <TextBlock Text="{Binding UpdatedText}" FontSize="10"
+                             Foreground="{DynamicResource Brush.TextSecondary}" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+            <Button Classes="sm" Content="{x:Static ui:UiStrings.AiNewSession}" Command="{Binding NewSessionCommand}" />
+            <Button Classes="sm" Content="{x:Static ui:UiStrings.AiDeleteSession}" Command="{Binding DeleteSessionCommand}" />
+          </StackPanel>
         </Grid>
+      </Border>
 
-        <Border Grid.Row="1" Margin="0,8" CornerRadius="8"
-                Background="{DynamicResource Brush.WindowBackground}"
-                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
-          <Grid>
-            <ScrollViewer Name="ChatScroll" Padding="10">
-              <ItemsControl ItemsSource="{Binding Messages}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate>
-                    <StackPanel Margin="0,0,0,10" HorizontalAlignment="{Binding BubbleAlign}">
-                      <TextBlock Text="{Binding RoleLabel}" Classes="role" />
-                      <Border Classes="bubble" Classes.user="{Binding IsUser}"
-                              Classes.error="{Binding HasError}">
-                        <SelectableTextBlock Text="{Binding Display}" Classes="body" />
-                      </Border>
-                    </StackPanel>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </ScrollViewer>
-            <TextBlock Text="{x:Static ui:UiStrings.AiEmpty}" FontSize="12"
-                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                       Foreground="{DynamicResource Brush.TextSecondary}"
-                       IsVisible="{Binding !HasMessages}" />
+      <!-- 中：对话区（标题 / 消息 / 输入三层，卡片内统一留白） -->
+      <Border Grid.Column="1" Classes="card" Padding="14" Margin="14,0">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+            <TextBox Text="{Binding CurrentSession.Title, Mode=TwoWay}" FontSize="13" />
+            <Button Grid.Column="1" Classes="sm" Content="{x:Static ui:UiStrings.AiClear}" Margin="8,0,0,0"
+                    Command="{Binding ClearMessagesCommand}" VerticalAlignment="Center" />
           </Grid>
-        </Border>
 
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto">
-          <TextBox Text="{Binding Input, Mode=TwoWay}" Classes="code"
-                   AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="140"
-                   PlaceholderText="{x:Static ui:UiStrings.AiInputHint}">
-            <TextBox.KeyBindings>
-              <KeyBinding Gesture="Ctrl+Enter" Command="{Binding SendCommand}" />
-            </TextBox.KeyBindings>
-          </TextBox>
-          <Button Grid.Column="1" Content="{x:Static ui:UiStrings.AiSend}" Margin="8,0,0,0"
-                  Command="{Binding SendCommand}" VerticalAlignment="Bottom" />
-          <Button Grid.Column="2" Content="{x:Static ui:UiStrings.AiStop}" Margin="6,0,0,0"
-                  Command="{Binding StopCommand}" VerticalAlignment="Bottom" />
+          <Border Grid.Row="1" Classes="inset" Padding="0">
+            <Grid>
+              <ScrollViewer Name="ChatScroll" Padding="12">
+                <ItemsControl ItemsSource="{Binding Messages}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel Margin="0,0,0,12" HorizontalAlignment="{Binding BubbleAlign}">
+                        <TextBlock Text="{Binding RoleLabel}" Classes="role" />
+                        <Border Classes="bubble" Classes.user="{Binding IsUser}"
+                                Classes.error="{Binding HasError}">
+                          <SelectableTextBlock Text="{Binding Display}" Classes="body" />
+                        </Border>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+              <TextBlock Text="{x:Static ui:UiStrings.AiEmpty}" FontSize="12"
+                         HorizontalAlignment="Center" VerticalAlignment="Center"
+                         Foreground="{DynamicResource Brush.TextSecondary}"
+                         IsVisible="{Binding !HasMessages}" />
+            </Grid>
+          </Border>
+
+          <Grid Grid.Row="2" RowDefinitions="Auto,Auto" Margin="0,10,0,0">
+            <TextBox Text="{Binding Input, Mode=TwoWay}" Classes="code"
+                     AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="140"
+                     PlaceholderText="{x:Static ui:UiStrings.AiInputHint}">
+              <TextBox.KeyBindings>
+                <KeyBinding Gesture="Ctrl+Enter" Command="{Binding SendCommand}" />
+              </TextBox.KeyBindings>
+            </TextBox>
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8"
+                        HorizontalAlignment="Right" Margin="0,8,0,0">
+              <Button Classes="primary" Content="{x:Static ui:UiStrings.AiSend}"
+                      Command="{Binding SendCommand}" />
+              <Button Content="{x:Static ui:UiStrings.AiStop}" Command="{Binding StopCommand}" />
+            </StackPanel>
+          </Grid>
         </Grid>
-      </Grid>
+      </Border>
 
-      <!-- 右：连接设置 + 提示词 -->
-      <ScrollViewer Grid.Column="2">
-        <StackPanel Spacing="8">
-          <Expander Header="{x:Static ui:UiStrings.AiSettings}" IsExpanded="True">
-            <StackPanel Spacing="6">
-              <TextBlock Text="{x:Static ui:UiStrings.AiServerUrl}" FontSize="11"
-                         Foreground="{DynamicResource Brush.TextSecondary}" />
-              <TextBox Text="{Binding ServerUrl, Mode=TwoWay}" Classes="code" FontSize="11" />
-              <TextBlock Text="{x:Static ui:UiStrings.AiModel}" FontSize="11" Margin="0,4,0,0"
-                         Foreground="{DynamicResource Brush.TextSecondary}" />
-              <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding Model, Mode=TwoWay}"
-                        HorizontalAlignment="Stretch" />
-              <Button Content="{x:Static ui:UiStrings.AiRefreshModels}"
-                      Command="{Binding RefreshModelsCommand}" HorizontalAlignment="Left" />
-              <TextBlock Text="{x:Static ui:UiStrings.AiTemperature}" FontSize="11" Margin="0,4,0,0"
-                         Foreground="{DynamicResource Brush.TextSecondary}" />
-              <Slider Minimum="0" Maximum="2" TickFrequency="0.1" Value="{Binding Temperature, Mode=TwoWay}" />
-            </StackPanel>
-          </Expander>
+      <!-- 右：连接设置 / 提示词分页（同宽卡片里只显示一页，避免两段内容纵向裁切） -->
+      <Border Grid.Column="2" Classes="card" Padding="14">
+        <Grid RowDefinitions="*,Auto">
+          <TabControl>
+            <TabItem Header="{x:Static ui:UiStrings.AiSettings}">
+              <ScrollViewer>
+                <StackPanel Spacing="12" Margin="0,10,0,0">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="{x:Static ui:UiStrings.AiServerUrl}" Classes="field-label" />
+                    <TextBox Text="{Binding ServerUrl, Mode=TwoWay}" Classes="code" FontSize="11" />
+                  </StackPanel>
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="{x:Static ui:UiStrings.AiModel}" Classes="field-label" />
+                    <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding Model, Mode=TwoWay}"
+                              HorizontalAlignment="Stretch" />
+                  </StackPanel>
+                  <Button Classes="sm" Content="{x:Static ui:UiStrings.AiRefreshModels}"
+                          Command="{Binding RefreshModelsCommand}" HorizontalAlignment="Left" />
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="{x:Static ui:UiStrings.AiTemperature}" Classes="field-label" />
+                    <Slider Minimum="0" Maximum="2" TickFrequency="0.1" Value="{Binding Temperature, Mode=TwoWay}" />
+                  </StackPanel>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
 
-          <Expander Header="{x:Static ui:UiStrings.AiPrompt}" IsExpanded="True">
-            <StackPanel Spacing="6">
-              <ListBox ItemsSource="{Binding Prompts}" SelectedItem="{Binding SelectedPrompt, Mode=TwoWay}"
-                       MaxHeight="160">
-                <ListBox.ItemTemplate>
-                  <DataTemplate>
-                    <TextBlock Text="{Binding Name}" FontSize="12" />
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-              <WrapPanel>
-                <Button Content="{x:Static ui:UiStrings.AiApplyPrompt}" Margin="0,0,6,6"
-                        Command="{Binding ApplyPromptCommand}" />
-                <Button Content="{x:Static ui:UiStrings.AiSavePrompt}" Margin="0,0,6,6"
-                        Command="{Binding SavePromptCommand}" />
-                <Button Content="{x:Static ui:UiStrings.AiDeletePrompt}" Margin="0,0,6,6"
-                        Command="{Binding DeletePromptCommand}" />
-              </WrapPanel>
-            </StackPanel>
-          </Expander>
+            <TabItem Header="{x:Static ui:UiStrings.AiPrompt}">
+              <Grid RowDefinitions="*,Auto" Margin="0,10,0,0">
+                <ListBox ItemsSource="{Binding Prompts}" SelectedItem="{Binding SelectedPrompt, Mode=TwoWay}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding Name}" FontSize="12" />
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel Grid.Row="1" Spacing="8" Margin="0,10,0,0">
+                  <Button Classes="sm" Content="{x:Static ui:UiStrings.AiApplyPrompt}"
+                          Command="{Binding ApplyPromptCommand}" HorizontalAlignment="Stretch" />
+                  <Button Classes="sm" Content="{x:Static ui:UiStrings.AiSavePrompt}"
+                          Command="{Binding SavePromptCommand}" HorizontalAlignment="Stretch" />
+                  <Button Classes="sm" Content="{x:Static ui:UiStrings.AiDeletePrompt}"
+                          Command="{Binding DeletePromptCommand}" HorizontalAlignment="Stretch" />
+                </StackPanel>
+              </Grid>
+            </TabItem>
+          </TabControl>
 
-          <TextBlock Text="{Binding Status}" FontSize="11" TextWrapping="Wrap"
-                     Foreground="{DynamicResource Brush.Info}" />
-        </StackPanel>
-      </ScrollViewer>
+          <TextBlock Grid.Row="1" Text="{Binding Status}" FontSize="11" TextWrapping="Wrap"
+                     Margin="0,8,0,0" Foreground="{DynamicResource Brush.Info}" />
+        </Grid>
+      </Border>
     </Grid>
   </Grid>
 </UserControl>

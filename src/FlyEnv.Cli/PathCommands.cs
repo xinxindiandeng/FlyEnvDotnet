@@ -21,7 +21,7 @@ internal static class PathCommands
         ("downloads", "下载的 zip（安装后保留，供重装/离线导入）", "可清（重装会重新下载）"),
         ("modules", "已安装模块（<module>/<version>）", "不可清（服务运行依赖）"),
         ("runtime", "PID 与运行态文件", "停服后可清"),
-        ("vhost", "站点 conf（nginx/rewrite-conf/ssl）", "不可清（站点依赖）"),
+        ("vhost", "站点 conf 与站点日志（nginx/rewrite-conf/ssl/logs）", "不可清（站点依赖）"),
         ("shims", "环境 shim（不改进系统 PATH）", "不可清"),
     ];
 

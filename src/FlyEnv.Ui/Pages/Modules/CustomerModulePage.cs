@@ -36,7 +36,8 @@ public sealed class CustomerModulePage : PageComponentBase
     // 两个实例并存会让同一批服务出现两套互相矛盾的运行态。
     // 为什么不先「全部停止」：换身份不是「退出」语义——已在运行的服务由新实例接管（Adopted），
     // 强行停掉反而与用户点这个按钮的意图相反。窗口关闭会走 ApplicationShutdown 分支放行。
-    private static void ExitForElevatedRestart()
+    // 管理页（勾选 isSudo 的地方）复用同一退出语义：只拉起新实例不退出会出现两个实例并存。
+    internal static void ExitForElevatedRestart()
     {
         // 注意：本命名空间下裸写 Application 会解析到 FlyEnv.Application，故全限定 Avalonia.Application。
         if (Avalonia.Application.Current?.ApplicationLifetime is ClassicDesktopStyleApplicationLifetime desktop)

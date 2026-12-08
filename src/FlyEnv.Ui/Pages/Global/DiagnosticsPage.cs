@@ -19,4 +19,7 @@ public sealed class DiagnosticsPage : PageComponentBase
     public override string Title => UiStrings.TabDiagnostics;
     public override string Icon => "🧰";
     public override Control View => _view;
+
+    // 页面被 LRU 淘汰时必须停掉视图的 30s 定时器/事件订阅，否则旧视图继续刷新共享 VM。
+    public override void Dispose() => _view.Dispose();
 }

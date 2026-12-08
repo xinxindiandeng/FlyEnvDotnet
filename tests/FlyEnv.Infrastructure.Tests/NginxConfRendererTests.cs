@@ -96,4 +96,112 @@ public sealed class NginxConfRendererTests
 
         act.Should().Throw<ArgumentException>();
     }
+
+    /// <summary>
+    /// 版本库/环境文件必须拦成 404：站点根目录通常就是代码仓库，
+    /// `.git/config` 里有远端地址与令牌，`.env` 里有数据库口令，默认会被当普通文件吐出去。
+    /// </summary>
+    [Fact(DisplayName = "安全：.git/.env/.htaccess 等 → return 404 且排在 php 转发之前")]
+    public void Render_BlocksVcsAndEnvFiles()
+    {
+        var site = new SiteSpec { Name = "repo.test", Root = "/sites/repo", Port = 80, Type = "php" };
+
+        var conf = NginxConfRenderer.Render(site);
+
+        conf.Should().Contain("location ~ ^/(\\.git|\\.svn|\\.hg|\\.env|\\.htaccess|\\.user\\.ini|\\.project)(/|$) {");
+        conf.Should().Contain("        return 404;");
+
+        // 顺序即优先级：正则 location 按书写顺序匹配，拦截块必须写在 fastcgi 转发之前，
+        // 否则 `/.git/x.php` 会先落进 php 处理器（本机 80 端口对局域网也是开着的）。
+        var blockAt = conf.IndexOf("location ~ ^/(\\.git", StringComparison.Ordinal);
+        var phpAt = conf.IndexOf("fastcgi_pass", StringComparison.Ordinal);
+        blockAt.Should().BeGreaterThan(0).And.BeLessThan(phpAt);
+    }
+
+    /// <summary>ACME 校验目录单独放行：签发/续期证书时校验方要能取到 /.well-known/acme-challenge/*。</summary>
+    [Fact(DisplayName = "安全：/.well-known/ 放行（ACME http-01）")]
+    public void Render_AllowsWellKnown()
+    {
+        var conf = NginxConfRenderer.Render(new SiteSpec { Name = "acme.test", Root = "/sites/acme", Port = 80 });
+
+        conf.Should().Contain("location ~ ^/\\.well-known/ {");
+        conf.Should().Contain("allow all;");
+    }
+
+    /// <summary>静态资源缓存：图片 30 天、js/css 12 小时，且不打访问日志（量最大、最没信息量）。</summary>
+    [Fact(DisplayName = "性能：静态资源 expires 30d/12h + access_log off")]
+    public void Render_StaticAssetsExpires()
+    {
+        var conf = NginxConfRenderer.Render(new SiteSpec { Name = "static.test", Root = "/sites/s", Port = 80 });
+
+        conf.Should().Contain("location ~* \\.(gif|jpg|jpeg|png|bmp|webp|svg|ico|swf)$ {");
+        conf.Should().Contain("expires 30d;");
+        conf.Should().Contain("location ~* \\.(js|css)$ {");
+        conf.Should().Contain("expires 12h;");
+        conf.Should().Contain("access_log off;");
+
+        // 不能写 `error_log off`：nginx 不认这个取值，会把它当成名为 "off" 的日志文件。
+        conf.Should().NotContain("error_log off");
+    }
+
+    /// <summary>
+    /// 站点独立日志：access_log/error_log 必须指向 {logDir}/{name}.log 与 .error.log。
+    /// 不给的话所有站点混在 nginx 全局日志里，按域名排查问题无从下手。
+    /// 路径必须绝对并转成 unix 分隔符——nginx 的相对路径以自身 prefix 为基准。
+    /// </summary>
+    [Fact(DisplayName = "日志：每个站点写自己的 access_log / error_log")]
+    public void Render_WritesPerSiteLogs()
+    {
+        var conf = NginxConfRenderer.Render(
+            new SiteSpec { Name = "log.test", Root = "/sites/l", Port = 80 },
+            rewritePath: null,
+            logDir: @"C:\flyenv\vhost\logs");
+
+        conf.Should().Contain("access_log \"C:/flyenv/vhost/logs/log.test.log\";");
+        conf.Should().Contain("error_log  \"C:/flyenv/vhost/logs/log.test.error.log\";");
+    }
+
+    /// <summary>
+    /// 不传 logDir 时一个日志行都不写：这是纯函数单测/无运行目录场景的退化形态，
+    /// 不能凭空生成一个相对路径（nginx 会把它当 prefix 下的文件）。
+    /// </summary>
+    [Fact(DisplayName = "日志：未给 logDir 时不写日志行（不生成相对路径）")]
+    public void Render_WithoutLogDir_OmitsLogLines()
+    {
+        var conf = NginxConfRenderer.Render(new SiteSpec { Name = "nolog.test", Root = "/sites/n", Port = 80 });
+
+        conf.Should().NotContain("access_log \"");
+        conf.Should().NotContain("error_log  \"");
+    }
+
+    /// <summary>
+    /// SSL 站点：日志只写在 443 服务块，80 跳转块不写。
+    /// 两处都写同一文件会让 301 记录打乱服务请求的时序（上游模板是单块双 listen，没有这个问题；
+    /// 我们拆成 80 跳转 + 443 服务后必须显式决定落在哪一块）。
+    /// </summary>
+    [Fact(DisplayName = "日志：SSL 站点只把日志写在 443 服务块")]
+    public void Render_SslSite_LogsOnlyInServiceBlock()
+    {
+        var conf = NginxConfRenderer.Render(
+            new SiteSpec
+            {
+                Name = "ssl-log.test",
+                Root = "/sites/sl",
+                Port = 80,
+                SslPort = 443,
+                Ssl = new SiteSsl
+                {
+                    UseSsl = true,
+                    Cert = "/sites/sl/cert.pem",
+                    Key = "/sites/sl/key.pem",
+                },
+            },
+            rewritePath: null,
+            logDir: "/flyenv/vhost/logs");
+
+        // 80 跳转块以 return 301 结束，块内不应出现日志行。
+        var redirectBlock = conf[..conf.IndexOf("    return 301", StringComparison.Ordinal)];
+        redirectBlock.Should().NotContain("access_log");
+        conf.Should().Contain("access_log \"/flyenv/vhost/logs/ssl-log.test.log\";");
+    }
 }

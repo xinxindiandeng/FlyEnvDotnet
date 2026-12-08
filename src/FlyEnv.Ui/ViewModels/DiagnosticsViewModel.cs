@@ -132,42 +132,57 @@ public sealed partial class DiagnosticsViewModel : ObservableObject
             NavigateToLogs?.Invoke(flag);
     }
 
+    // 刷新单飞标记：诊断页与设置页内嵌的诊断视图各有一个 30s 定时器（都调同一个命令），
+    // 而 ICommand.Execute 不检查 CanExecute —— 两个刷新交错执行时 Clear/Add 会互相穿插，
+    // 实测健康矩阵从 3 条变 6 条、9 条。这里挡住并发，别让集合被两个线程同时改写。
+    private int _refreshing;
+
     /// <summary>刷新矩阵与曲线（View 定时器/手动按钮触发）。</summary>
     [RelayCommand]
     public async Task RefreshAsync(CancellationToken ct)
     {
-        var rows = new List<HealthRow>();
-        var running = new List<ModuleFlag>();
-        foreach (var flag in _modules)
+        if (Interlocked.Exchange(ref _refreshing, 1) == 1)
+            return;
+        try
         {
-            if (_states.GetRuntimeState(flag) is null)
-                continue; // 未运行：不进矩阵（AggregateHealthAsync 现场探测对死服务无意义且慢）。
+            var rows = new List<HealthRow>();
+            var running = new List<ModuleFlag>();
+            foreach (var flag in _modules)
+            {
+                if (_states.GetRuntimeState(flag) is null)
+                    continue; // 未运行：不进矩阵（AggregateHealthAsync 现场探测对死服务无意义且慢）。
 
-            running.Add(flag);
-            var health = await _healthProbe(flag, ct).ConfigureAwait(false);
-            rows.Add(new HealthRow(flag, health.Status));
+                running.Add(flag);
+                // 不 ConfigureAwait(false)：续体回 UI 线程再改 ObservableCollection（否则跨线程改写）。
+                var health = await _healthProbe(flag, ct);
+                rows.Add(new HealthRow(flag, health.Status));
+            }
+
+            HealthMatrix.Clear();
+            foreach (var row in rows)
+                HealthMatrix.Add(row);
+
+            RunningModules.Clear();
+            foreach (var flag in running)
+                RunningModules.Add(flag);
+
+            // 曲线选中项被停止 → 回退到首个运行模块（保持曲线区有内容）。
+            // 决策：先落局部变量再判空——属性判空不收窄后续访问（编译器流分析）；
+            // 结构体列表 FirstOrDefault 返回 default 而非 null，空表须显式置 null。
+            var selected = SelectedModule;
+            if (selected is null || !running.Contains(selected.Value))
+                SelectedModule = running.Count > 0 ? running[0] : null;
+
+            StatusText = running.Count == 0 ? UiStrings.DiagNoRunning : string.Empty;
+            // 权限状态顺带刷新：委托本身很便宜（WindowsElevationService 内部已缓存查询结果），
+            // 但"刷新一次就重新读一次"能保证显示值不会与事实漂移（例如将来支持切换身份）。
+            PrivilegeText = PrivilegeDescription();
+            ReloadCurve();
         }
-
-        HealthMatrix.Clear();
-        foreach (var row in rows)
-            HealthMatrix.Add(row);
-
-        RunningModules.Clear();
-        foreach (var flag in running)
-            RunningModules.Add(flag);
-
-        // 曲线选中项被停止 → 回退到首个运行模块（保持曲线区有内容）。
-        // 决策：先落局部变量再判空——属性判空不收窄后续访问（编译器流分析）；
-        // 结构体列表 FirstOrDefault 返回 default 而非 null，空表须显式置 null。
-        var selected = SelectedModule;
-        if (selected is null || !running.Contains(selected.Value))
-            SelectedModule = running.Count > 0 ? running[0] : null;
-
-        StatusText = running.Count == 0 ? UiStrings.DiagNoRunning : string.Empty;
-        // 权限状态顺带刷新：委托本身很便宜（WindowsElevationService 内部已缓存查询结果），
-        // 但"刷新一次就重新读一次"能保证显示值不会与事实漂移（例如将来支持切换身份）。
-        PrivilegeText = PrivilegeDescription();
-        ReloadCurve();
+        finally
+        {
+            Interlocked.Exchange(ref _refreshing, 0);
+        }
     }
 
     /// <summary>把提权状态映射为界面文案（三态，与执行项徽章同一判定源）。</summary>

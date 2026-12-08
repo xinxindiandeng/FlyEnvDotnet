@@ -18,7 +18,8 @@ public class HostsFileServiceTests : IDisposable
         Directory.CreateDirectory(_dir);
         _hostsPath = Path.Combine(_dir, "hosts");
         File.WriteAllText(_hostsPath, "# 系统 hosts\n127.0.0.1 localhost\n::1 localhost\n");
-        _service = new HostsFileService(_hostsPath);
+        // Noop 刷新器：单测不该真的去刷本机 DNS 缓存（那是进程外副作用，且可能被安全策略拦）。
+        _service = new HostsFileService(_hostsPath, NoopDnsCacheFlusher.Instance);
     }
 
     /// <summary>写入 → 行存在 + 首次自动备份 + 原内容保留。</summary>

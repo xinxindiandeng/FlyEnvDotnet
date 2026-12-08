@@ -14,6 +14,11 @@ namespace FlyEnv.Infrastructure.Sites;
 /// <para>
 /// **边界**：块外内容永不读写修改（含删除）。块内只增删 FlyEnv 自己的域名行。
 /// </para>
+/// <para>
+/// **两条省事规则**（2026-12-08 对照上游）：① 整行都是回环名（<c>localhost</c> / <c>*.localhost</c> /
+/// <c>127.0.0.1</c> / <c>::1</c>）时根本不写——系统本就能解析，不该为它索要管理员权限；
+/// ② 每次真正改到文件后刷新一次 DNS 缓存，否则浏览器可能继续用负缓存报"无法访问"。
+/// </para>
 /// </summary>
 public sealed class HostsFileService
 {
@@ -26,15 +31,20 @@ public sealed class HostsFileService
 
     private readonly string _hostsPath;
     private readonly string _backupPath;
+    private readonly IDnsCacheFlusher _flusher;
 
     /// <summary>
     /// 构造 hosts 服务。
     /// </summary>
     /// <param name="hostsPath">hosts 路径（null=按当前 OS 取系统默认；测试注入临时路径）。</param>
-    public HostsFileService(string? hostsPath = null)
+    /// <param name="flusher">DNS 缓存刷新器（null=Windows 用 ipconfig，其它平台 no-op）。</param>
+    public HostsFileService(string? hostsPath = null, IDnsCacheFlusher? flusher = null)
     {
         _hostsPath = hostsPath ?? DefaultHostsPath();
         _backupPath = _hostsPath + ".flyenv.bak";
+        _flusher = flusher ?? (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
+            ? new WindowsDnsCacheFlusher()
+            : NoopDnsCacheFlusher.Instance);
     }
 
     /// <summary>当前 hosts 文件路径（供诊断/测试）。</summary>
@@ -48,6 +58,15 @@ public sealed class HostsFileService
     {
         EnsureValidEntry(domain, alias);
 
+        // 整行都是回环名 → 不写：localhost / 127.0.0.1 / ::1 由系统固有解析，
+        // 写系统 hosts 需要管理员权限，为一条本就能解析的域名弹 UAC 只会让人觉得这是个坏软件
+        // （上游 isLoopbackName 同款判断，2026-12-08 对照）。
+        // 判据取「整行」而不是「逐名过滤」：只要有一个非回环名（别名）需要解析就必须写 hosts，
+        // 且这一行必须保留主域名——RemoveSiteAsync 是按行内是否含该域名定位要删的行的，
+        // 把主域名滤掉会让这条记录再也删不掉。
+        if (AllLoopback(domain, alias))
+            return false;
+
         var lines = await ReadAllLinesAsync(ct).ConfigureAwait(false);
         var entries = BuildEntries(domain, alias);
 
@@ -60,6 +79,7 @@ public sealed class HostsFileService
 
         var updated = UpsertManagedBlock(lines, domain, entries);
         await WriteAllLinesAsync(updated, ct).ConfigureAwait(false);
+        await FlushDnsAsync(ct).ConfigureAwait(false);
         return true;
     }
 
@@ -95,13 +115,14 @@ public sealed class HostsFileService
             return false;
 
         await WriteAllLinesAsync(updated.ToArray(), ct).ConfigureAwait(false);
+        await FlushDnsAsync(ct).ConfigureAwait(false);
         return true;
     }
 
     /// <summary>
     /// 一键还原：用备份覆盖 hosts（A15 步骤② 备份对比还原 / 解析失败恢复）。
     /// </summary>
-    public Task RestoreBackupAsync(CancellationToken ct)
+    public async Task RestoreBackupAsync(CancellationToken ct)
     {
         if (!File.Exists(_backupPath))
             throw new FileNotFoundException("hosts 备份不存在", _backupPath);
@@ -110,7 +131,7 @@ public sealed class HostsFileService
         var temp = _hostsPath + TempSuffix;
         File.Copy(_backupPath, temp, overwrite: true);
         ReplaceAtomically(temp);
-        return Task.CompletedTask;
+        await FlushDnsAsync(ct).ConfigureAwait(false);
     }
 
     // ---- 内部实现 ----
@@ -203,6 +224,47 @@ public sealed class HostsFileService
         {
             if (char.IsWhiteSpace(c) || c == '#')
                 throw new ArgumentException($"hosts 条目含非法字符：'{value}'", paramName);
+        }
+    }
+
+    // 整行都是回环名 → 这条记录不需要 hosts（见 AddSiteAsync 注释）。
+    private static bool AllLoopback(string domain, IReadOnlyList<string> alias)
+    {
+        if (!IsLoopbackName(domain))
+            return false;
+        foreach (var a in alias)
+        {
+            if (!string.IsNullOrWhiteSpace(a) && !IsLoopbackName(a))
+                return false;
+        }
+        return true;
+    }
+
+    // 回环名：系统/浏览器对它们有固有解析，写 hosts 既不必要也改变不了行为。
+    // 只认精确的几种形状，别用 "含 localhost" 这类模糊判断（demo.localhost.cn 是真实域名）。
+    private static bool IsLoopbackName(string name)
+    {
+        var n = name.Trim();
+        return n.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+               || n.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+               || n == "127.0.0.1"
+               || n == "::1";
+    }
+
+    // hosts 改完后刷新 DNS 缓存（best-effort：失败只影响"多久能解析到新域名"，不否定写入）。
+    private async Task FlushDnsAsync(CancellationToken ct)
+    {
+        try
+        {
+            await _flusher.FlushAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // 见接口注释：刷新是锦上添花，不允许把已经成功的 hosts 写入变成失败。
         }
     }
 

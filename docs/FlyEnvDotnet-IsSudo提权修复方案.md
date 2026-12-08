@@ -239,7 +239,8 @@ helper 用 `SpawnTreeAsync` 起子进程后**立即把 PID 写进结果文件并
 
 | 计划项 | 状态 | 说明 |
 | --- | --- | --- |
-| 降级入口「以管理员身份重启」 | ✅ | `TryRestartElevated()` 以 `--pipe flyenv.desktop.elevated-<guid>` 拉起**独立管道**的新实例（否则单实例互斥会把它转发回旧实例，等于没重启）；入口仅 `NotElevated` + 存在 isSudo 项时可见 |
+| 降级入口「以管理员身份重启」 | ✅ | `TryRestartElevated()` 以 `--pipe flyenv.desktop.elevated-<guid>` 拉起**独立管道**的新实例；入口仅 `NotElevated` + 存在 isSudo 项时可见。**2026-12-07 补**：管理页编辑器勾选「需要管理员权限」后就地出现同一入口（`CustomerModuleManagerViewModel.CanRestartElevated`），不必先保存再去模块页找按钮；截图 `customer-manager-sudo`（浅/深）进基线 |
+| 单实例互斥随管道名派生 | ✅（2026-12-07 修复） | 此前互斥名固定为 `Global\FlyEnv.Desktop`：提权重启即使换了管道，新实例仍会被旧实例挡回，而旧实例随后 `Shutdown()`——用户看到的是「点重启，应用直接消失」。现默认管道保留原名，非默认管道派生 `Global\FlyEnv.Desktop.<pipe>`（`DesktopBootstrapper.Runtime.cs:116`） |
 | 重启后退出旧实例 | ✅ | `CustomerModulePage.ExitForElevatedRestart()` → `desktop.Shutdown()`。**不跑「全部停止」**：换身份不是退出语义，运行中的服务由新实例按 PID 接管；无桌面生命周期时只记一行 stderr，**绝不 `Environment.Exit`**（会连带杀宿主进程） |
 | 审计流接入 | ✅ | `CustomerModuleRuntime` 新增 `IAuditSink` 注入，提权执行/提权 spawn 各写一条 `AuditCategory.Privilege`（动作 `RunElevated`/`SpawnElevated`，含命令、退出码、是否被 UAC 取消）。**只记提权路径**，普通执行不记（否则审计被高频噪声淹没）。审计写盘失败不让命令失败（单测 `Audit_failure_does_not_fail_the_command`） |
 | 诊断页显示提权状态 | ✅ | `DiagnosticsViewModel` 第 5 个 ctor 参数 `Func<ElevationStatus>?`（绑 `CustomerRuntime.ElevationStatus`，与执行项徽章同一事实源）；工具条新增「运行权限：管理员（已提权）/ 标准用户 · 提权项执行时会请求确认 / 标准用户 · 当前平台不支持提权」。构造期即赋值，首屏与截图不依赖"点过刷新"。截图 `diagnostics`（浅/深）进基线 |

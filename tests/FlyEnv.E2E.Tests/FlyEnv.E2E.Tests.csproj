@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FlyEnv.E2E.Tests：真链路端到端（下载真实模块 → 起真实服务 → 从**外部**验证业务效果）。
+
+    与 FlowTests 的分界（两者都要，不互相替代）：
+      - FlowTests：用**真组件**装配，但把「网络对端」换成 MiniHttpServer、把「被安装产物」
+        换成心跳夹具。它证明的是"编排逻辑正确"。
+      - 本工程：不装替身。装的是商店里的真 nginx / php / mysql / phpmyadmin，
+        断言的是"用户能看到的业务事实"——HTTP 正文、PHP 执行结果、SQL 行数据。
+        FlowTests 全绿而真实 nginx 起不来，是完全可能的（渲染出的 conf 语法错、
+        fastcgi 端口错、mysql.ini 缺项），那些只有这里能发现。
+
+    为什么默认不跑（FLYENV_E2E != 1 时整组 Skip）：
+      ① 要下载数百 MB 真实包并起真实进程，必须联网、需要磁盘与较长耗时；
+      ② 本机常有别的服务占着 80/3306，跑出来的失败是"环境冲突"而不是"产品缺陷"；
+      ③ 开发机不该被强制联网才能提交代码。
+    执行方：GitHub Actions 的 e2e job（windows-latest，设 FLYENV_E2E=1）。
+
+    为什么是**黑盒**（跑 flyenv.exe 而不是引用产品程序集）：
+      CLI 的 Program.Main 是唯一装配点（PackageComposition + 生命周期 + 站点协调器）。
+      在测试里复制那 60 行装配必然与产品漂移，而"装配没漂移"这件事本身就是被测对象。
+      跑 exe 还顺带验证了"用户真会敲的那些命令"能不能用。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>FlyEnv.E2ETests</RootNamespace>
+    <!-- E2E 会等下载/等进程启动，xunit 默认超时不够用；具体超时在各用例里显式给。 -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="FluentAssertions" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="FluentAssertions" />
+  </ItemGroup>
+</Project>

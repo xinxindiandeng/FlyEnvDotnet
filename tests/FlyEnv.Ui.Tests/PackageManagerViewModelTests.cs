@@ -311,7 +311,8 @@ public sealed class PackageManagerViewModelTests
     [Fact(DisplayName = "进度：中间进度只更新百分比，不覆盖状态文案")]
     public void Progress_Midway_UpdatesPercentOnly()
     {
-        var vm = NewBareVm();
+        using var bare = NewBareVm();
+        var vm = bare.Vm;
         vm.StatusText = "下载中";
 
         ((IProgress<DownloadProgress>)vm).Report(new DownloadProgress { ReceivedBytes = 42, TotalBytes = 100 });
@@ -323,7 +324,8 @@ public sealed class PackageManagerViewModelTests
     [Fact(DisplayName = "进度：Completed → 提示解压中（下载完到装好之间不能显示成「已装」）")]
     public void Progress_Completed_ShowsExtracting()
     {
-        var vm = NewBareVm();
+        using var bare = NewBareVm();
+        var vm = bare.Vm;
 
         ((IProgress<DownloadProgress>)vm).Report(new DownloadProgress { ReceivedBytes = 1, TotalBytes = 1, Completed = true });
 
@@ -334,7 +336,8 @@ public sealed class PackageManagerViewModelTests
     [Fact(DisplayName = "进度：带 Error → 状态栏给通用语 + 码，诊断正文进悬停详情")]
     public void Progress_WithError_ShowsError()
     {
-        var vm = NewBareVm();
+        using var bare = NewBareVm();
+        var vm = bare.Vm;
 
         ((IProgress<DownloadProgress>)vm).Report(new DownloadProgress { ReceivedBytes = 37, TotalBytes = 100, Error = "连接被重置" });
 
@@ -345,12 +348,38 @@ public sealed class PackageManagerViewModelTests
     }
 
     // 只需要一个不落盘的 VM（进度/导入失败路径不走 manager）。
-    private static PackageManagerViewModel NewBareVm()
+    // 必须返回可释放对象：早期版本直接返回 VM，root 目录与 composition 都没人收，
+    // 一次全量测试就在 %TEMP% 里留下十几个 `vmpkg-*` 目录（FLY1606）。
+    private static BareVm NewBareVm()
     {
         var root = Path.Combine(Path.GetTempPath(), "vmpkg-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var (composition, _) = BuildComposition(root, Path.Combine(root, "zips"));
-        return new PackageManagerViewModel(composition.Manager, composition.Platform, Nginx, Path.Combine(root, "zips"));
+        var vm = new PackageManagerViewModel(composition.Manager, composition.Platform, Nginx, Path.Combine(root, "zips"));
+        return new BareVm(vm, composition, root);
+    }
+
+    /// <summary>裸 VM 夹具：Dispose 时释放 composition 并删掉它用的临时目录。</summary>
+    private sealed class BareVm : IDisposable
+    {
+        public BareVm(PackageManagerViewModel vm, IDisposable composition, string root)
+        {
+            Vm = vm;
+            _composition = composition;
+            _root = root;
+        }
+
+        private readonly IDisposable _composition;
+        private readonly string _root;
+
+        public PackageManagerViewModel Vm { get; }
+
+        public void Dispose()
+        {
+            _composition.Dispose();
+            if (Directory.Exists(_root))
+                Directory.Delete(_root, recursive: true);
+        }
     }
 
     // ---- 导入本地包：路径不存在要提示，重名不能覆盖已有包 ----
@@ -588,7 +617,8 @@ public sealed class PackageManagerViewModelTests
     [Fact(DisplayName = "空态：忙碌时说「查询中」，空闲时才说「暂无版本」")]
     public void EmptyText_DistinguishesFetchingFromEmpty()
     {
-        var vm = NewBareVm();
+        using var bare = NewBareVm();
+        var vm = bare.Vm;
 
         vm.EmptyText.Should().Be(UiStrings.PkgNoVersions);
 

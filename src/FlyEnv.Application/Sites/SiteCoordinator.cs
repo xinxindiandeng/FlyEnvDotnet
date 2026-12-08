@@ -58,6 +58,11 @@ public sealed class SiteCoordinator : ISiteAdmin
     /// </param>
     public async Task<OperationResult> CreateSiteAsync(SiteSpec site, CancellationToken ct, bool skipHosts = false)
     {
+        // 域名归一必须在取锁之前：`demo.test:8080` 与 `demo.test` 归一后是同一个站点，
+        // 锁键若用原文，两条并发请求会各拿一把锁、同时写同一个 conf。
+        if (Normalize(ref site) is { } normalizeFailure)
+            return normalizeFailure;
+
         using var releaser = await _gate.AcquireAsync("site:" + site.Name, ct).ConfigureAwait(false);
 
         // ① PathGuard：域名合法 + 根目录存在。
@@ -69,6 +74,24 @@ public sealed class SiteCoordinator : ISiteAdmin
             return Fail("app.site.invalidName", ApplicationStrings.SiteInvalidName, site.Name);
         if (!Directory.Exists(site.Root))
             return Fail("app.site.rootMissing", ApplicationStrings.SiteRootMissing, site.Root);
+
+        // 同名一律拒绝（改字段走 UpdateSiteAsync）。
+        // 为什么必须挡：存储按域名做主键且 SaveAsync 是 upsert，不挡就会把旧站的记录、
+        // conf、证书一并覆盖成本次表单的值——用户以为"新建了一个"，实际"改掉了另一个"，
+        // 且旧站点从列表里消失、根目录指向被换掉，事后无从解释（实测：同名再建一次，
+        // sites.json 仍是 1 条，内容全变）。
+        // 上游只拒绝「同名 + 同端口」，因为它的 conf 按 id 命名、允许同名不同端口；
+        // 本工程 conf 按域名命名，同名不同端口无从落地，故取更严格的判据。
+        if (_store.Find(site.Name) is not null)
+            return Fail("app.site.exists", ApplicationStrings.SiteExists, site.Name);
+
+        // 框架识别：根目录像 WordPress / Laravel / ThinkPHP / Yii 且用户没给 rewrite 时自动补伪静态
+        // （Laravel/ThinkPHP 还会按 public/index.php 这个证据把根收到 public/）。
+        // 放在 hosts/conf 之前，后续模型、落盘、持久化看到的都是同一份「最终定义」。
+        var hadRewrite = !string.IsNullOrWhiteSpace(site.Rewrite);
+        site = FrameworkRewrite.Apply(site);
+        if (!hadRewrite && !string.IsNullOrWhiteSpace(site.Rewrite))
+            _logger.Information("已按根目录特征自动填入伪静态规则（生效根目录 → {Root}）", site.Root);
 
         // phpMyAdmin 站点（根目录是官方包布局）：先补 config.inc.php。
         // 官方包只有 config.sample.inc.php，缺 config.inc.php 时 phpMyAdmin 5.x 直接报配置缺失。
@@ -133,6 +156,12 @@ public sealed class SiteCoordinator : ISiteAdmin
         string originalName, Func<SiteSpec, SiteSpec> mutate, CancellationToken ct, bool skipHosts = false)
     {
         ArgumentNullException.ThrowIfNull(mutate);
+
+        // 原站点名同样允许粘成 URL 形状（`http://demo.test/`）：查找只认归一后的主机名，
+        // 端口部分是本次编辑的内容，不是定位条件。
+        if (SiteAddressParser.TryParse(originalName, out var origin, out _))
+            originalName = origin.Name;
+
         using var releaser = await _gate.AcquireAsync("site:" + originalName, ct).ConfigureAwait(false);
 
         var current = _store.Find(originalName);
@@ -140,6 +169,11 @@ public sealed class SiteCoordinator : ISiteAdmin
             return Fail("app.site.notFound", ApplicationStrings.SiteNotFound, originalName);
 
         var updated = mutate(current);
+
+        // 域名归一（改域名时同样受用）：`--name new.test:8081` 里的端口要落到 Port 上，
+        // 否则 ':' 会被校验判成非法域名，而用户改的其实是端口。
+        if (Normalize(ref updated) is { } normalizeFailure)
+            return normalizeFailure;
 
         // ① 校验（与创建同一条 PathGuard：域名双约束 + 根目录存在；同端口允许）。
         if (!SiteNameValidator.IsValid(updated.Name) || updated.Alias.Any(a => !SiteNameValidator.IsValid(a)))
@@ -181,6 +215,9 @@ public sealed class SiteCoordinator : ISiteAdmin
         {
             DeleteIfExists(VhostConfPath(originalName));
             DeleteIfExists(RewriteConfPath(originalName));
+            // 日志跟着改名走：留下的旧日志既无人认领，又会在同名重建时冒充新站点的记录。
+            DeleteIfExists(AccessLogPath(originalName));
+            DeleteIfExists(ErrorLogPath(originalName));
             if (oldCert.Length > 0)
             {
                 DeleteIfExists(oldCert);
@@ -234,9 +271,11 @@ public sealed class SiteCoordinator : ISiteAdmin
         // hosts：移除域名行（幂等）。
         await _hosts.RemoveSiteAsync(name, ct).ConfigureAwait(false);
 
-        // conf：vhost + rewrite 文件移除（不存在则跳过）。
+        // conf：vhost + rewrite + 站点日志文件移除（不存在则跳过）。
         DeleteIfExists(VhostConfPath(name));
         DeleteIfExists(RewriteConfPath(name));
+        DeleteIfExists(AccessLogPath(name));
+        DeleteIfExists(ErrorLogPath(name));
 
         // 快照移除 + 广播 + 审计。
         await _store.RemoveAsync(name, ct).ConfigureAwait(false);
@@ -260,7 +299,71 @@ public sealed class SiteCoordinator : ISiteAdmin
     /// <summary>查询单个站点。</summary>
     public SiteSpec? FindSite(string name) => _store.Find(name);
 
+    /// <summary>读取站点生成的 vhost conf（站不存在/文件缺失返回 null）。</summary>
+    public string? GetVhostConfig(string name)
+    {
+        if (!SiteNameValidator.IsValid(name))
+            return null;
+        var path = VhostConfPath(name);
+        return File.Exists(path) ? File.ReadAllText(path) : null;
+    }
+
+    /// <summary>
+    /// 保存手动编辑的 vhost conf：写文件 → nginx -t（失败回滚）→ 让配置生效。
+    /// <para>
+    /// ponytail: 原始 conf 不是唯一事实源——下次在站点表单里保存会用 RenderConf 覆盖手动改动；
+    /// 这里只做"高级微调"逃生口，不试图把 conf 反向解析回 SiteSpec。
+    /// </para>
+    /// </summary>
+    public async Task<OperationResult> SaveVhostConfigAsync(string name, string content, CancellationToken ct)
+    {
+        using var releaser = await _gate.AcquireAsync("site:" + name, ct).ConfigureAwait(false);
+
+        if (_store.Find(name) is null)
+            return Fail("app.site.notFound", ApplicationStrings.SiteNotFound, name);
+        if (!SiteNameValidator.IsValid(name))
+            return Fail("app.site.invalidName", ApplicationStrings.SiteInvalidName, name);
+
+        var path = VhostConfPath(name);
+        var before = Snapshot(path);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
+
+        var test = await BestEffortAsync(ct => _gateway.ValidateConfigAsync("nginx", ct), ct).ConfigureAwait(false);
+        if (!test.Succeeded)
+        {
+            Restore(path, before);
+            return test;
+        }
+
+        var apply = await BestEffortAsync(
+            ct => _gateway.ApplyConfigAsync("nginx", ct), ct).ConfigureAwait(false);
+        if (!apply.Succeeded)
+            return apply;
+
+        await AuditAsync("SaveSiteConfig", name, ct).ConfigureAwait(false);
+        _logger.Information("站点配置已手动保存 {Site}", name);
+        return OperationResult.Ok();
+    }
+
     // ---- 内部实现 ----
+
+    // 域名归一：接受 `http://demo.test:8080/` 这类粘贴输入，拆成「小写主机名 + 端口」。
+    // 返回 null=已归一；非 null=调用方应原样返回的失败结果。
+    private static OperationResult? Normalize(ref SiteSpec site)
+    {
+        if (!SiteAddressParser.TryParse(site.Name, out var address, out var error))
+        {
+            return error == SiteAddressError.BadPort
+                ? Fail("app.site.invalidPort", ApplicationStrings.SiteInvalidPort, site.Name)
+                : Fail("app.site.invalidName", ApplicationStrings.SiteInvalidName, site.Name);
+        }
+
+        // 域名里写明的端口优先于端口字段：`demo.test:8080` + 端口框留 80（粘贴场景）时，
+        // 让字段赢会把站点悄悄跑到 80 —— 用户看到的端口和输入的不一致，且没有任何提示。
+        site = site with { Name = address.Name, Port = address.Port ?? site.Port };
+        return null;
+    }
 
     // best-effort 包装：服务器未运行（notRunning）→ 视为跳过（Ok，conf 落盘即成功）；其它失败原样上报。
     private async Task<OperationResult> BestEffortAsync(
@@ -308,9 +411,11 @@ public sealed class SiteCoordinator : ISiteAdmin
         var rewriteBefore = Snapshot(rewritePath);
 
         Directory.CreateDirectory(Path.GetDirectoryName(confPath)!);
+        // 日志目录必须先建好：conf 里写了 access_log 之后，nginx 发现目录不存在会**拒绝启动**。
+        Directory.CreateDirectory(LogDirPath());
         // rewrite 路径传**绝对**路径：nginx 的相对 include 以自身 prefix（安装根）为基准，
         // 而 rewrite 文件在运行目录的 vhost/rewrite-conf 下 —— 相对写法会让 nginx -t 直接报文件不存在。
-        File.WriteAllText(confPath, NginxConfRenderer.Render(site, rewritePath));
+        File.WriteAllText(confPath, NginxConfRenderer.Render(site, rewritePath, LogDirPath()));
 
         if (!string.IsNullOrWhiteSpace(site.Rewrite))
         {
@@ -341,9 +446,25 @@ public sealed class SiteCoordinator : ISiteAdmin
         File.WriteAllText(path, before);
     }
 
-    // vhost 目录布局：{vhostRoot}/nginx/{name}.conf、rewrite-conf/{name}.conf、ssl/{name}.pem|.key。
+    // vhost 目录布局：{vhostRoot}/nginx/{name}.conf、rewrite-conf/{name}.conf、ssl/{name}.pem|.key、
+    // logs/{name}.log + {name}.error.log。
     // 三个 helper 是路径构造的唯一入口，统一在此断言站点名合法（纵深防御：
     // 上层已校验，但任何新调用点都不该有第二次机会把 "../" 拼进路径）。
+    private string LogDirPath() => Path.Combine(_vhostRoot, "logs");
+
+    // 站点日志路径（删除/改名时要一并清掉，否则同名重建会把上一轮的错误混进新站点的日志）。
+    private string AccessLogPath(string name)
+    {
+        SiteNameValidator.Ensure(name);
+        return Path.Combine(_vhostRoot, "logs", name + ".log");
+    }
+
+    private string ErrorLogPath(string name)
+    {
+        SiteNameValidator.Ensure(name);
+        return Path.Combine(_vhostRoot, "logs", name + ".error.log");
+    }
+
     private string VhostConfPath(string name)
     {
         SiteNameValidator.Ensure(name);

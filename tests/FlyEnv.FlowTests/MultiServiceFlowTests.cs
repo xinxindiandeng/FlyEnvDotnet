@@ -51,7 +51,7 @@ public class MultiServiceFlowTests
         foreach (var flag in flags)
         {
             var port = ports[flag.Name];
-            (await FlowWorkspace.WaitUntilAsync(() => FlowWorkspace.PortAnswers(port)))
+            (await WaitPortAsync(port, answers: true))
                 .Should().BeTrue($"{flag.Name} 的端口 {port} 必须应答");
         }
 
@@ -60,7 +60,11 @@ public class MultiServiceFlowTests
         (await fx.Lifecycle.PauseAsync(paused, OperationSource.User, CancellationToken.None))
             .Succeeded.Should().BeTrue();
 
-        FlowWorkspace.PortAnswers(ports[paused.Name]).Should().BeFalse("被暂停的服务不应答");
+        // SIGSTOP 的信号投递与内核 accept 队列都不是瞬时的：暂停返回后的一小段时间里，
+        // 已在内核队列中的连接仍可能被代理/内核处理。这里等"确实不再应答"（有上限），
+        // 而不是在暂停返回的同一毫秒断言——后者在 Linux 上偶发红，且与产品行为无关。
+        (await WaitPortAsync(ports[paused.Name], answers: false))
+            .Should().BeTrue("被暂停的服务不应答");
         FlowWorkspace.PortAnswers(ports[flags[0].Name]).Should().BeTrue("暂停一个服务不应影响另一个");
         FlowWorkspace.PortAnswers(ports[flags[2].Name]).Should().BeTrue("暂停一个服务不应影响另一个");
 
@@ -78,7 +82,7 @@ public class MultiServiceFlowTests
         // ---- 恢复中间那个：重新应答 ----
         (await fx.Lifecycle.ResumeAsync(paused, OperationSource.User, CancellationToken.None))
             .Succeeded.Should().BeTrue();
-        (await FlowWorkspace.WaitUntilAsync(() => FlowWorkspace.PortAnswers(ports[paused.Name])))
+        (await WaitPortAsync(ports[paused.Name], answers: true))
             .Should().BeTrue("恢复后应重新应答");
 
         // ---- 全停：登记清空、进程全灭、端口全释放 ----
@@ -93,7 +97,7 @@ public class MultiServiceFlowTests
         foreach (var flag in flags)
         {
             var port = ports[flag.Name];
-            (await FlowWorkspace.WaitUntilAsync(() => !FlowWorkspace.PortListening(port)))
+            (await FlowWorkspace.WaitUntilAsync(() => !FlowWorkspace.PortListening(port), TimeSpan.FromSeconds(30)))
                 .Should().BeTrue($"{flag.Name} 停止后端口 {port} 必须释放");
         }
     }
@@ -121,6 +125,13 @@ public class MultiServiceFlowTests
         results.Single(r => !r.Succeeded).Error!.Code.Code.Should().Be("app.service.alreadyRunning");
 
         fx.Lifecycle.RunningServices().Should().ContainSingle();
-        (await FlowWorkspace.WaitUntilAsync(() => FlowWorkspace.PortAnswers(port))).Should().BeTrue();
+        (await WaitPortAsync(port, answers: true)).Should().BeTrue();
     }
+
+    // 端口探活本身有 2s 的连接+读超时；三个 .NET 夹具在 2 核 runner 上冷启动也可能超过默认 10s。
+    // 断言的是"最终应答/最终不应答"，给足上限；把它写成固定延时反而会把负载误判成缺陷。
+    private static Task<bool> WaitPortAsync(int port, bool answers)
+        => FlowWorkspace.WaitUntilAsync(
+            () => FlowWorkspace.PortAnswers(port) == answers,
+            TimeSpan.FromSeconds(30));
 }

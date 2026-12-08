@@ -9,7 +9,7 @@ namespace FlyEnv.Ui.Tests;
 /// <summary>
 /// 站点页 VM 的「编辑」路径（P8 界面 02 ext:site）。
 /// 重点不在"能改" —— 而在**只改表单上有的字段**：
-/// 表单没有 PHP 版本/别名输入框，若保存时拼一份全新的 SiteSpec，这些字段会被静默清空。
+/// 表单没有别名/反代/重写输入框，若保存时拼一份全新的 SiteSpec，这些字段会被静默清空。
 /// </summary>
 public sealed class SiteManagementViewModelTests
 {
@@ -66,7 +66,7 @@ public sealed class SiteManagementViewModelTests
         var (original, updated) = sites.Updated[0];
         original.Should().Be("demo.test");
         updated.Port.Should().Be(8088);
-        updated.PhpVersion.Should().Be("8.3", "表单上没有 PHP 版本，保存不该把它清掉");
+        updated.PhpVersion.Should().Be("8.3", "表单已加载 8.3，未改版本时保存不该把它清掉");
         updated.Alias.Should().BeEquivalentTo(["alias.test"]);
         sites.Created.Should().BeEmpty("编辑模式不能走新建");
         vm.StatusText.Should().Be(string.Format(CultureInfo.CurrentCulture, UiStrings.SiteUpdated, "demo.test"));
@@ -199,6 +199,279 @@ public sealed class SiteManagementViewModelTests
         vm.IsEditing.Should().BeFalse("表单不能停在「正在编辑一个不存在的站点」上");
     }
 
+    [Fact(DisplayName = "站点配置：读取 conf → 编辑保存交给协调器")]
+    public async Task Config_LoadAndSave()
+    {
+        var sites = new StubSites { VhostConfig = "server { listen 80; }" };
+        sites.Seed(new SiteSpec { Name = "demo.test", Root = "/srv/demo", Port = 80 });
+        var vm = new SiteManagementViewModel(sites);
+
+        vm.ShowConfigCommand.Execute(vm.Sites[0]);
+        vm.IsShowingConfig.Should().BeTrue();
+        vm.ConfigText.Should().Contain("listen 80");
+
+        vm.ConfigText = "server { listen 8080; }";
+        await vm.SaveConfigCommand.ExecuteAsync(null);
+
+        sites.SavedConfigs.Should().ContainSingle().Which.Name.Should().Be("demo.test");
+        vm.StatusText.Should().Be(string.Format(CultureInfo.CurrentCulture, UiStrings.SiteUpdated, "demo.test"));
+    }
+
+    [Theory(DisplayName = "域名/根目录为空或全空格 → 判无效，不调创建")]
+    [InlineData("", "/srv/a")]
+    [InlineData("   ", "/srv/a")]
+    [InlineData("a.test", "")]
+    [InlineData("a.test", "  ")]
+    public async Task Save_MissingNameOrRoot_ReportsInvalidWithoutCreating(string name, string root)
+    {
+        var sites = new StubSites();
+        var vm = new SiteManagementViewModel(sites) { Name = name, Root = root };
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        vm.StatusText.Should().Be(UiStrings.SiteInvalid);
+        sites.Created.Should().BeEmpty("校验都过不了就不该惊动协调器");
+        vm.Sites.Should().BeEmpty();
+    }
+
+    [Theory(DisplayName = "删除空白名称 → 静默忽略，不调协调器")]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Delete_BlankName_IsIgnored(string? name)
+    {
+        var sites = new StubSites();
+        var vm = new SiteManagementViewModel(sites);
+
+        await vm.DeleteCommand.ExecuteAsync(name);
+
+        sites.Deleted.Should().BeEmpty();
+        vm.StatusText.Should().BeEmpty();
+    }
+
+    [Fact(DisplayName = "打开没有生成 conf 的站点 → 报失败且不打开编辑器")]
+    public void ShowConfig_MissingVhost_ReportsFailureAndStaysClosed()
+    {
+        var sites = new StubSites(); // VhostConfig 默认 null：站点没跑过 apply 或 conf 被删
+        sites.Seed(new SiteSpec { Name = "demo.test", Root = "/srv/demo", Port = 80 });
+        var vm = new SiteManagementViewModel(sites);
+
+        vm.ShowConfigCommand.Execute(vm.Sites[0]);
+
+        vm.IsShowingConfig.Should().BeFalse();
+        vm.ConfigText.Should().BeNull();
+        vm.StatusText.Should().Be(string.Format(CultureInfo.CurrentCulture, UiStrings.StatusOpenFailed, "demo.test"));
+    }
+
+    [Fact(DisplayName = "未打开编辑器或文本为空时保存 → 静默跳过，不写 conf")]
+    public async Task SaveConfig_NoOpenEditorOrNullText_DoesNothing()
+    {
+        var sites = new StubSites { VhostConfig = "server { listen 80; }" };
+        var vm = new SiteManagementViewModel(sites);
+
+        // 场景 1：编辑器根本没打开。
+        await vm.SaveConfigCommand.ExecuteAsync(null);
+
+        // 场景 2：编辑器开着但文本被清空（例如绑定还没回写）。
+        vm.ConfigSiteName = "demo.test";
+        vm.ConfigText = null;
+        await vm.SaveConfigCommand.ExecuteAsync(null);
+
+        sites.SavedConfigs.Should().BeEmpty();
+    }
+
+    [Fact(DisplayName = "配置保存失败 → 编辑器保留用户文本，方便改完重试")]
+    public async Task SaveConfig_Failure_KeepsEditorOpenForRetry()
+    {
+        var sites = new StubSites
+        {
+            VhostConfig = "server { listen 80; }",
+            SaveConfigResult = Fail("site.config.invalid"),
+        };
+        sites.Seed(new SiteSpec { Name = "demo.test", Root = "/srv/demo", Port = 80 });
+        var vm = new SiteManagementViewModel(sites);
+        vm.ShowConfigCommand.Execute(vm.Sites[0]);
+
+        vm.ConfigText = "server { listen 99999; }";
+        await vm.SaveConfigCommand.ExecuteAsync(null);
+
+        vm.IsShowingConfig.Should().BeTrue("nginx -t 失败回滚后，用户还在编辑现场");
+        vm.ConfigText.Should().Be("server { listen 99999; }", "失败不能把用户刚写的文本清掉");
+        vm.StatusText.Should().Be(UiStrings.SiteUpdateFailed);
+    }
+
+    [Fact(DisplayName = "新建被协调器拒绝 → 报错且列表不出现幽灵行")]
+    public async Task Create_Failure_ReportsAndKeepsListClean()
+    {
+        var sites = new StubSites { CreateResult = Fail("site.create.duplicate") };
+        var vm = new SiteManagementViewModel(sites) { Name = "dup.test", Root = "/srv/dup" };
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        vm.StatusText.Should().Be(UiStrings.SiteCreateFailed);
+        vm.Sites.Should().BeEmpty();
+        sites.Created.Should().ContainSingle("确实尝试过创建，但底层拒绝了");
+    }
+
+    [Fact(DisplayName = "编辑保存失败 → 保持编辑态与原名锚点，可修正后重试")]
+    public async Task Update_Failure_KeepsEditingAnchorAndOriginalSite()
+    {
+        var sites = new StubSites { UpdateResult = Fail("site.update.invalid") };
+        sites.Seed(new SiteSpec { Name = "demo.test", Root = "/srv/demo", Port = 80 });
+        var vm = new SiteManagementViewModel(sites);
+        vm.EditCommand.Execute(vm.Sites[0]);
+        vm.Name = "new.test"; // 连改名一起失败：锚点不能跟着新名跑，否则重试找不到原站点
+        vm.Port = 8088;
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        vm.IsEditing.Should().BeTrue();
+        vm.EditingName.Should().Be("demo.test");
+        vm.StatusText.Should().Be(UiStrings.SiteUpdateFailed);
+        sites.FindSite("demo.test").Should().NotBeNull("失败不该把原站点改掉");
+    }
+
+    [Fact(DisplayName = "删除失败 → 编辑态与配置编辑器都不关闭")]
+    public async Task Delete_Failure_KeepsEditingAndConfig()
+    {
+        var sites = new StubSites
+        {
+            VhostConfig = "server { listen 80; }",
+            DeleteResult = Fail("site.delete.busy"),
+        };
+        sites.Seed(new SiteSpec { Name = "demo.test", Root = "/srv/demo", Port = 80 });
+        var vm = new SiteManagementViewModel(sites);
+        vm.EditCommand.Execute(vm.Sites[0]);
+        vm.ShowConfigCommand.Execute(vm.Sites[0]);
+
+        await vm.DeleteCommand.ExecuteAsync("demo.test");
+
+        vm.IsEditing.Should().BeTrue();
+        vm.IsShowingConfig.Should().BeTrue();
+        vm.StatusText.Should().Be(UiStrings.SiteDeleteFailed);
+        vm.Sites.Should().ContainSingle("删除失败，行必须留在列表里");
+    }
+
+    [Fact(DisplayName = "删除别的站点 → 当前编辑/配置的那条不受影响")]
+    public async Task Delete_OtherSite_KeepsCurrentEditingAndConfig()
+    {
+        var sites = new StubSites { VhostConfig = "server { listen 80; }" };
+        sites.Seed(new SiteSpec { Name = "keep.test", Root = "/srv/keep", Port = 80 });
+        sites.Seed(new SiteSpec { Name = "drop.test", Root = "/srv/drop", Port = 81 });
+        var vm = new SiteManagementViewModel(sites);
+        vm.EditCommand.Execute(vm.Sites.Single(r => r.Name == "keep.test"));
+        vm.ShowConfigCommand.Execute(vm.Sites.Single(r => r.Name == "keep.test"));
+
+        await vm.DeleteCommand.ExecuteAsync("drop.test");
+
+        vm.IsEditing.Should().BeTrue();
+        vm.ConfigSiteName.Should().Be("keep.test");
+        vm.Sites.Select(r => r.Name).Should().BeEquivalentTo(["keep.test"]);
+        vm.StatusText.Should().Be(string.Format(CultureInfo.CurrentCulture, UiStrings.SiteDeleted, "drop.test"));
+    }
+
+    [Fact(DisplayName = "删掉正在看配置的站点 → 配置编辑器一并关闭")]
+    public async Task Delete_ConfigSite_ClosesEditor()
+    {
+        var sites = new StubSites { VhostConfig = "server { listen 80; }" };
+        sites.Seed(new SiteSpec { Name = "demo.test", Root = "/srv/demo", Port = 80 });
+        var vm = new SiteManagementViewModel(sites);
+        vm.ShowConfigCommand.Execute(vm.Sites[0]);
+
+        await vm.DeleteCommand.ExecuteAsync("demo.test");
+
+        vm.IsShowingConfig.Should().BeFalse();
+        vm.ConfigText.Should().BeNull();
+        vm.StatusText.Should().Be(string.Format(CultureInfo.CurrentCulture, UiStrings.SiteDeleted, "demo.test"));
+    }
+
+    [Fact(DisplayName = "删除时域名大小写不同仍视为同一条 → 退出编辑")]
+    public async Task Delete_EditingSite_IsCaseInsensitive()
+    {
+        var sites = new StubSites();
+        sites.Seed(new SiteSpec { Name = "demo.test", Root = "/srv/demo", Port = 80 });
+        var vm = new SiteManagementViewModel(sites);
+        vm.EditCommand.Execute(vm.Sites[0]);
+
+        await vm.DeleteCommand.ExecuteAsync("DEMO.TEST");
+
+        vm.IsEditing.Should().BeFalse("大小写不同也是同一条站点，表单不能停在已删除的站点上");
+    }
+
+    [Fact(DisplayName = "新建：类型空白回落 static、端口非正回落 80、PHP 版本去空格")]
+    public async Task Create_NormalizesBlankTypeNonPositivePortAndPhpVersion()
+    {
+        var sites = new StubSites();
+        var vm = new SiteManagementViewModel(sites)
+        {
+            Name = "edge.test", Root = "/srv/edge", SiteType = "   ", Port = -1, PhpVersion = " 8.3.37 ",
+        };
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        var created = sites.Created.Single();
+        created.Type.Should().Be("static");
+        created.Port.Should().Be(80);
+        created.PhpVersion.Should().Be("8.3.37");
+    }
+
+    [Fact(DisplayName = "编辑历史站点：类型字段为空时表单回落 static")]
+    public void Edit_BlankType_FallsBackToStatic()
+    {
+        var sites = new StubSites();
+        sites.Seed(new SiteSpec { Name = "old.test", Root = "/srv/old", Port = 80, Type = "" });
+        var vm = new SiteManagementViewModel(sites);
+
+        vm.EditCommand.Execute(vm.Sites[0]);
+
+        vm.SiteType.Should().Be("static");
+        vm.IsEditing.Should().BeTrue();
+    }
+
+    [Fact(DisplayName = "取消编辑保留表单内容（方便另存为新建）")]
+    public void CancelEdit_KeepsFormValues()
+    {
+        var sites = new StubSites();
+        sites.Seed(new SiteSpec { Name = "demo.test", Root = "/srv/demo", Port = 80 });
+        var vm = new SiteManagementViewModel(sites);
+        vm.EditCommand.Execute(vm.Sites[0]);
+
+        vm.CancelEditCommand.Execute(null);
+
+        vm.Name.Should().Be("demo.test");
+        vm.Root.Should().Be("/srv/demo");
+        vm.StatusText.Should().BeEmpty();
+        vm.IsEditing.Should().BeFalse();
+    }
+
+    [Fact(DisplayName = "「跳过 hosts」勾选透传到协调器（新建与编辑）")]
+    public async Task Save_PassesSkipHostsFlag()
+    {
+        var sites = new StubSites();
+        var vm = new SiteManagementViewModel(sites) { Name = "a.test", Root = "/srv/a", SkipHosts = true };
+
+        await vm.SaveCommand.ExecuteAsync(null);
+        sites.LastSkipHosts.Should().BeTrue();
+
+        vm.EditCommand.Execute(vm.Sites[0]);
+        vm.SkipHosts = true;
+        await vm.SaveCommand.ExecuteAsync(null);
+        sites.LastSkipHosts.Should().BeTrue();
+    }
+
+    [Fact(DisplayName = "未注入包管理器时刷新 PHP 版本不抛异常")]
+    public async Task RefreshPhpVersions_WithoutPackageManager_IsNoOp()
+    {
+        var vm = new SiteManagementViewModel(new StubSites());
+
+        await vm.RefreshPhpVersionsCommand.ExecuteAsync(null);
+
+        vm.PhpVersions.Should().BeEmpty();
+    }
+
+    private static OperationResult Fail(string code) =>
+        OperationResult.Fail(new ErrorEnvelope { Code = new ErrorCode(code), Message = "boom" });
+
     // ---- 替身：站点管理面（不造 nginx 网关/证书/hosts）----
 
     private sealed class StubSites : ISiteAdmin
@@ -208,6 +481,17 @@ public sealed class SiteManagementViewModelTests
         public List<SiteSpec> Created { get; } = new();
         public List<(string Original, SiteSpec Updated)> Updated { get; } = new();
         public List<string> Deleted { get; } = new();
+        public List<(string Name, string Content)> SavedConfigs { get; } = new();
+        public string? VhostConfig { get; set; }
+
+        // 失败注入：默认全成功，各用例只改需要失败的那一个。
+        public OperationResult CreateResult { get; set; } = OperationResult.Ok();
+        public OperationResult UpdateResult { get; set; } = OperationResult.Ok();
+        public OperationResult DeleteResult { get; set; } = OperationResult.Ok();
+        public OperationResult SaveConfigResult { get; set; } = OperationResult.Ok();
+
+        /// <summary>最近一次创建/更新收到的 skipHosts。</summary>
+        public bool? LastSkipHosts { get; private set; }
 
         public void Seed(SiteSpec spec) => _sites[spec.Name] = spec;
 
@@ -220,6 +504,9 @@ public sealed class SiteManagementViewModelTests
         public Task<OperationResult> CreateSiteAsync(SiteSpec site, CancellationToken ct, bool skipHosts = false)
         {
             Created.Add(site);
+            LastSkipHosts = skipHosts;
+            if (!CreateResult.Succeeded)
+                return Task.FromResult(CreateResult);
             _sites[site.Name] = site;
             return Task.FromResult(OperationResult.Ok());
         }
@@ -229,6 +516,9 @@ public sealed class SiteManagementViewModelTests
         {
             var updated = mutate(_sites[originalName]);
             Updated.Add((originalName, updated));
+            LastSkipHosts = skipHosts;
+            if (!UpdateResult.Succeeded)
+                return Task.FromResult(UpdateResult);
             _sites.Remove(originalName);
             _sites[updated.Name] = updated;
             return Task.FromResult(OperationResult.Ok());
@@ -237,7 +527,20 @@ public sealed class SiteManagementViewModelTests
         public Task<OperationResult> DeleteSiteAsync(string name, CancellationToken ct)
         {
             Deleted.Add(name);
+            if (!DeleteResult.Succeeded)
+                return Task.FromResult(DeleteResult);
             _sites.Remove(name);
+            return Task.FromResult(OperationResult.Ok());
+        }
+
+        public string? GetVhostConfig(string name) => VhostConfig;
+
+        public Task<OperationResult> SaveVhostConfigAsync(string name, string content, CancellationToken ct)
+        {
+            SavedConfigs.Add((name, content));
+            if (!SaveConfigResult.Succeeded)
+                return Task.FromResult(SaveConfigResult);
+            VhostConfig = content;
             return Task.FromResult(OperationResult.Ok());
         }
     }

@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input.Platform; // ClipboardExtensions.SetTextAsync（Avalonia 12 起不再是 IClipboard 成员）
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using FlyEnv.Ui.ViewModels;
@@ -21,6 +22,14 @@ public partial class PackageManagementView : UserControl
 
         // 空态 Hint（本地包目录动态注入）。
         Empty.Hint = string.Format(System.Globalization.CultureInfo.CurrentCulture, UiStrings.PkgNoVersionsHint, vm.DownloadsDir);
+
+        // 剪贴板只有 View 拿得到（TopLevel），VM 又不许引用 Avalonia：在这里补上复制接缝。
+        vm.CopyText = async text =>
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is not null)
+                await clipboard.SetTextAsync(text).ConfigureAwait(true);
+        };
 
         // FUNC-09：Versions 集合实例替换时先退订旧集合再挂新订阅（避免重复订阅泄漏）。
         System.Collections.Specialized.INotifyCollectionChanged? subscribed = null;
@@ -59,6 +68,10 @@ public partial class PackageManagementView : UserControl
             if (files is { Count: > 0 })
                 await vm.ImportLocalPackageCommand.ExecuteAsync(files[0].Path.LocalPath).ConfigureAwait(true);
         };
+
+        // 挂载即静默拉一次在线版本（对齐原版：不用点「刷新」）。
+        // 本地列表在 VM 构造时已经出好，这次查询只做增量合并；失败静默，不影响本地可用性。
+        _ = vm.LoadOnlineCommand.ExecuteAsync(null);
     }
 
     private Avalonia.Controls.Button ImportBtn = null!;

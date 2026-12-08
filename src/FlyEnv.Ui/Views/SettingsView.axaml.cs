@@ -10,7 +10,7 @@ namespace FlyEnv.Ui.Views;
 /// 全局设置页 code-behind：UI 在 SettingsView.axaml（标签语言），本文件仅逻辑
 /// （依赖注入、条件页签追加、另存为对话框、主题名转换）。
 /// </summary>
-public partial class SettingsView : UserControl
+public partial class SettingsView : UserControl, IDisposable
 {
     /// <summary>构造设置页。</summary>
     /// <param name="vm">设置视图模型。</param>
@@ -62,6 +62,14 @@ public partial class SettingsView : UserControl
             Tabs.Items.Add(new TabItem { Header = UiStrings.TabAudit, Content = new AuditQueryView(audit) });
         if (logCenter is not null)
             Tabs.Items.Add(new TabItem { Header = UiStrings.MenuLogCenter, Content = new GlobalLogView(logCenter) });
+    }
+
+    /// <summary>释放内嵌页签视图（诊断/日志中心各自带定时器与事件订阅，不释放会继续驱动共享 VM）。</summary>
+    public void Dispose()
+    {
+        foreach (var tab in Tabs.Items.OfType<TabItem>())
+            if (tab.Content is IDisposable disposable)
+                disposable.Dispose();
     }
 
     private Avalonia.Controls.Button SaveAsBtn = null!;

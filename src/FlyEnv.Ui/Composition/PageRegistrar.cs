@@ -18,8 +18,11 @@ public static class PageRegistrar
         var pages = new PageRegistry();
 
         // 自定义模块管理（图形化增删改；单例 VM——LRU 页缓存切回时保留编辑状态）。
+        // exitAfterRestart：编辑页勾选「需要管理员权限」即出现「以管理员身份重启」入口，
+        // 与模块页共用同一退出语义（新实例用独立管道，旧实例必须退出）。
         var customerManager = new CustomerModuleManagerViewModel(
-            ctx.CustomerModules.Path, ctx.Registry, pages, ctx.Vm, ctx.CustomerRuntime, ctx.CustomerModules.All);
+            ctx.CustomerModules.Path, ctx.Registry, pages, ctx.Vm, ctx.CustomerRuntime, ctx.CustomerModules.All,
+            exitAfterRestart: CustomerModulePage.ExitForElevatedRestart);
 
         // 全局页（侧边栏底部菜单 Group=global）。
         pages.Register(new PageDescriptor

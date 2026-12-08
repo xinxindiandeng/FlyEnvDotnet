@@ -7,6 +7,7 @@ using FlyEnv.Core.ModuleContracts;
 using FlyEnv.Core.ExtensionContracts;
 using FlyEnv.Core.PackageContracts;
 using FlyEnv.Core.Platform;
+using FlyEnv.Core.Utilities;
 using FlyEnv.Core.ValueObjects;
 
 namespace FlyEnv.Ui.ViewModels;
@@ -125,6 +126,15 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
     public Task LoadCompleted { get; }
 
     /// <summary>
+    /// 复制文本的接缝（View 挂载时注入剪贴板；null=不提供复制）。
+    /// <para>
+    /// 为什么不是构造参数：这个 VM 在页面装配时由宿主构造，那一刻还没有 TopLevel/剪贴板；
+    /// 而 VM 又不许引用 Avalonia（否则无显示环境下无法单测）。留一个可后置注入的委托最省事。
+    /// </para>
+    /// </summary>
+    public Func<string, Task>? CopyText { get; set; }
+
+    /// <summary>
     /// 只读本地索引，把已下载/已安装的版本列出来（**不发网络请求**）。
     /// <para>
     /// 为什么要有这一步：以前包管理页打开是一片空白，必须点「刷新」等一次在线查询，
@@ -152,12 +162,13 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
     }
 
     // 包索引条目 → 版本项（同版本多条时以状态更高者为准：Installed 覆盖 Downloaded）。
+    // 排序用语义版本而不是字符串序：1.9 与 1.10 用字符串比会把"新版本"排到后面（上游同样按版本序排）。
     private static List<OnlineVersionItem> BuildLocalItems(IReadOnlyList<PackageIndexEntry> entries)
         => entries
             .Where(e => e.State is PackageState.Downloaded or PackageState.Installed)
             .GroupBy(e => e.Identity.Version, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.OrderByDescending(e => e.State).First())
-            .OrderByDescending(e => e.Identity.Version, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(e => e.Identity.Version, SemVersionComparer.Instance)
             .Select(e => new OnlineVersionItem
             {
                 Version = e.Identity.Version,
@@ -185,6 +196,9 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
 
         var known = merged.Select(i => i.Version).ToHashSet(StringComparer.OrdinalIgnoreCase);
         merged.AddRange(local.Where(l => !known.Contains(l.Version)));
+        // 合并后统一按版本降序：在线源给的顺序不可控（有的升序、有的按发布时间），
+        // 用户看到的列表必须是"最新的在最上面"，否则每次刷新顺序都可能变。
+        merged.Sort((x, y) => SemVersionComparer.Instance.Compare(y.Version, x.Version));
         return merged;
     }
 
@@ -267,6 +281,33 @@ public sealed partial class PackageManagerViewModel : ObservableObject, IProgres
         catch (Exception)
         {
             // 静默：自动加载失败不该抢状态栏（用户没主动要求这次查询）。
+        }
+    }
+
+    /// <summary>
+    /// 复制某个版本的下载地址（对齐原版：点库名就把地址放进剪贴板，便于贴进浏览器或下载器）。
+    /// </summary>
+    /// <remarks>
+    /// 剪贴板是 Avalonia 的能力，VM 只收一个委托：直接引用 Avalonia 会让这个 VM
+    /// 在无显示环境下无法单测（本项目的 ViewModel 一律不引用 UI 框架）。
+    /// </remarks>
+    /// <param name="item">目标版本项（取它的 Url）。</param>
+    [RelayCommand]
+    private async Task CopyUrlAsync(OnlineVersionItem? item)
+    {
+        if (item is null || string.IsNullOrWhiteSpace(item.Url) || CopyText is null)
+            return;
+
+        try
+        {
+            await CopyText(item.Url).ConfigureAwait(true);
+            StatusText = UiStrings.StatusCopiedUrl;
+            StatusDetail = null;
+        }
+        catch (Exception ex)
+        {
+            // 剪贴板可能被其它进程占用：不打断当前操作，正文只进日志。
+            Serilog.Log.Warning(ex, "[ui] 复制下载地址失败");
         }
     }
 

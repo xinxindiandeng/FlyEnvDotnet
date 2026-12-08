@@ -50,10 +50,13 @@ internal static class CliStrings
         StringCatalog.Register("cli.msg.siteCreateUsage", "用法：flyenv site create <domain> [--root dir] [--port n] [--php 版本] [--ssl] [--alias a1,a2] [--skip-hosts]");
         StringCatalog.Register("cli.msg.siteDeleteUsage", "用法：flyenv site delete <domain>");
         // 不写「hosts 已写入」：--skip-hosts 时不写，笼统承诺会变成假消息。
-        StringCatalog.Register("cli.msg.siteCreated", "站点 {0} 已创建 → {1}（conf 已写入，nginx 已 reload）");
+        // 也不写 "reload"：改站点配置走的是整重启（reload 在 Windows 版 nginx 上不可信，FLY1605）。
+        StringCatalog.Register("cli.msg.siteCreated", "站点 {0} 已创建（根目录 {1}，端口 {2}）");
         StringCatalog.Register("cli.msg.siteUpdateUsage", "用法：flyenv site update <domain> [--name 新域名] [--port n] [--root dir] [--type static|php|node] [--php 版本] [--alias a1,a2] [--skip-hosts]");
-        StringCatalog.Register("cli.msg.siteUpdated", "站点 {0} 已更新（端口 {1}，conf 已重渲染并 reload）");
-        StringCatalog.Register("cli.msg.siteRenamed", "站点 {0} 已改名为 {1}（端口 {2}；旧 conf/hosts 行/证书已清理）");
+        StringCatalog.Register("cli.msg.siteUpdated", "站点 {0} 已更新（端口 {1}）");
+        StringCatalog.Register("cli.msg.siteBadPort", "站点域名里的端口无效（应为 1–65535）：{0}");
+        // 不写「旧 conf/hosts/证书已清理」：--skip-hosts 时 hosts 行没删，笼统承诺会变成假消息。
+        StringCatalog.Register("cli.msg.siteRenamed", "站点 {0} 已改名为 {1}（端口 {2}）");
         StringCatalog.Register("cli.msg.siteDeleted", "站点 {0} 已删除（hosts/conf 已还原）");
         StringCatalog.Register("cli.msg.siteFailed", "站点 {0}：{1}");
         StringCatalog.Register("cli.msg.siteListFormat", "  {0,-24} :{1,-6} {2}");
@@ -210,7 +213,7 @@ internal static class CliStrings
         $"  flyenv {GroupSvc} {CmdResume} <module>           恢复服务（从挂起点继续）",
         $"  flyenv {GroupSvc} {CmdStatus} [<module>]         查询服务状态",
         $"  flyenv {GroupSvc} {CmdSwitch} <module> <ver>     切换运行版本",
-        $"  flyenv {GroupSite} {CmdCreate} <domain> --root <dir> [--port n] [--ssl] [--tunnel] [--alias a1,a2]  创建站点",
+        $"  flyenv {GroupSite} {CmdCreate} <domain> --root <dir> [--port n] [--php v] [--ssl] [--tunnel] [--alias a1,a2] [--skip-hosts]  创建站点",
         $"  flyenv {GroupSite} {CmdUpdate} <domain> [--name 新域名] [--port n] [--root <dir>] [--type t] [--php v]  修改站点",
         $"  flyenv {GroupSite} {CmdDelete} <domain>          删除站点（hosts/conf 还原）",
         $"  flyenv {GroupSite} {CmdList}                     列出全部站点",
@@ -272,6 +275,7 @@ internal static class CliStrings
     public static string MsgSiteRenamed => StringCatalog.Get("cli.msg.siteRenamed");
     public static string MsgSiteDeleted => StringCatalog.Get("cli.msg.siteDeleted");
     public static string MsgSiteFailed => StringCatalog.Get("cli.msg.siteFailed");
+    public static string MsgSiteBadPort => StringCatalog.Get("cli.msg.siteBadPort");
     public static string MsgSiteListFormat => StringCatalog.Get("cli.msg.siteListFormat");
     public static string MsgTunnelUsage => StringCatalog.Get("cli.msg.tunnelUsage");
     public static string MsgTunnelStarted => StringCatalog.Get("cli.msg.tunnelStarted");

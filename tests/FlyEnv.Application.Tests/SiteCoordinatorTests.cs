@@ -81,19 +81,131 @@ public class SiteCoordinatorTests
         finally { await fx.DisposeAsync(); }
     }
 
-    /// <summary>hosts 幂等：重复创建同站不产生重复行（A15 步骤②）。</summary>
-    [Fact(DisplayName = "重复创建 → hosts 幂等（IPv4+IPv6 各一行）")]
-    public async Task CreateSite_Twice_HostsIdempotent()
+    /// <summary>
+    /// 同名再建必须拒绝：存储按域名 upsert，不挡就会把旧站的记录与 conf 一起覆盖。
+    /// 顺带守住 hosts 幂等（每个域名仍是 IPv4/IPv6 各一行）。
+    /// </summary>
+    [Fact(DisplayName = "同名再建 → 拒绝 app.site.exists，旧记录与 hosts 不受影响")]
+    public async Task CreateSite_SameName_Rejected_KeepsExistingSite()
+    {
+        var fx = await SiteFixture.BuildAsync();
+        var otherRoot = Path.Combine(fx.Root, "other-root");
+        Directory.CreateDirectory(otherRoot);
+        try
+        {
+            (await fx.Sites.CreateSiteAsync(fx.MakeSite("demo.test"), CancellationToken.None)).Succeeded.Should().BeTrue();
+
+            var second = await fx.Sites.CreateSiteAsync(
+                fx.MakeSite("demo.test") with { Root = otherRoot, Port = 8081 }, CancellationToken.None);
+
+            second.Succeeded.Should().BeFalse();
+            second.Error!.Code.Code.Should().Be("app.site.exists");
+
+            // 旧记录原样保留：根目录/端口都不能被第二次创建的值改掉。
+            var kept = fx.Sites.FindSite("demo.test");
+            kept.Should().NotBeNull();
+            kept!.Root.Should().Be(fx.Root);
+            kept.Port.Should().Be(80);
+            fx.Sites.ListSites().Should().HaveCount(1);
+
+            var lines = await File.ReadAllLinesAsync(fx.HostsPath);
+            lines.Count(l => l.Contains("demo.test")).Should().Be(2,
+                "每个域名写 127.0.0.1 与 ::1 两行；被拒绝的创建不得追加行");
+        }
+        finally { await fx.DisposeAsync(); }
+    }
+
+    /// <summary>
+    /// 域名粘成 URL 形状（`http://demo.test:8080/`）→ 归一为 demo.test + 端口 8080。
+    /// 不归一时 ':' 与 '/' 会被校验判"域名无效"，而用户改的其实是端口（上游 applyPortFromName 同款）。
+    /// </summary>
+    [Fact(DisplayName = "域名含协议/端口/路径 → 归一后建站（demo.test + 8080）")]
+    public async Task CreateSite_UrlShapedName_NormalizedToHostAndPort()
     {
         var fx = await SiteFixture.BuildAsync();
         try
         {
-            await fx.Sites.CreateSiteAsync(fx.MakeSite("demo.test"), CancellationToken.None);
-            await fx.Sites.CreateSiteAsync(fx.MakeSite("demo.test"), CancellationToken.None);
+            var result = await fx.Sites.CreateSiteAsync(
+                fx.MakeSite("http://DEMO.test:8080/") , CancellationToken.None);
 
-            var lines = await File.ReadAllLinesAsync(fx.HostsPath);
-            lines.Count(l => l.Contains("demo.test")).Should().Be(2,
-                "每个域名写 127.0.0.1 与 ::1 两行；重复创建不得翻倍");
+            result.Succeeded.Should().BeTrue();
+            var saved = fx.Sites.FindSite("demo.test");
+            saved.Should().NotBeNull("域名应归一为小写主机名");
+            saved!.Port.Should().Be(8080, "域名里的端口要落到 Port 上（端口字段的 80 被覆盖）");
+
+            var conf = await File.ReadAllTextAsync(fx.ConfPath("demo.test"));
+            conf.Should().Contain("server_name demo.test;").And.Contain("listen 8080;");
+        }
+        finally { await fx.DisposeAsync(); }
+    }
+
+    /// <summary>端口写错要指名道姓报端口，而不是含糊的"域名无效"。</summary>
+    [Theory(DisplayName = "域名端口非法 → app.site.invalidPort")]
+    [InlineData("demo.test:0")]
+    [InlineData("demo.test:70000")]
+    [InlineData("demo.test:abc")]
+    public async Task CreateSite_BadPortInName_FailsWithInvalidPort(string name)
+    {
+        var fx = await SiteFixture.BuildAsync();
+        try
+        {
+            var result = await fx.Sites.CreateSiteAsync(fx.MakeSite(name), CancellationToken.None);
+
+            result.Succeeded.Should().BeFalse();
+            result.Error!.Code.Code.Should().Be("app.site.invalidPort");
+        }
+        finally { await fx.DisposeAsync(); }
+    }
+
+    /// <summary>改域名时也允许粘 URL 形状：`--name new.test:9090` 等价于改名 + 改端口。</summary>
+    [Fact(DisplayName = "改名带端口 → 归一后改名且端口跟随")]
+    public async Task UpdateSite_UrlShapedNewName_Normalized()
+    {
+        var fx = await SiteFixture.BuildAsync();
+        try
+        {
+            await fx.Sites.CreateSiteAsync(fx.MakeSite("old.test"), CancellationToken.None);
+
+            var result = await fx.Sites.UpdateSiteAsync("old.test",
+                current => current with { Name = "http://new.test:9090/" }, CancellationToken.None);
+
+            result.Succeeded.Should().BeTrue();
+            fx.Sites.FindSite("old.test").Should().BeNull();
+            var renamed = fx.Sites.FindSite("new.test");
+            renamed.Should().NotBeNull();
+            renamed!.Port.Should().Be(9090);
+        }
+        finally { await fx.DisposeAsync(); }
+    }
+
+    /// <summary>
+    /// 框架识别：根目录是 Laravel 布局（vendor/laravel + public/index.php）且用户没给 rewrite
+    /// → 自动填伪静态，并按证据把根收到 public/（上游 autoFillNginxRewrite 同款）。
+    /// </summary>
+    [Fact(DisplayName = "建站：Laravel 布局 → 自动填伪静态 + 根收到 public")]
+    public async Task CreateSite_LaravelLayout_AutoFillsRewriteAndRoot()
+    {
+        var fx = await SiteFixture.BuildAsync();
+        var appRoot = Path.Combine(fx.Root, "laravel-app");
+        Directory.CreateDirectory(Path.Combine(appRoot, "vendor", "laravel"));
+        Directory.CreateDirectory(Path.Combine(appRoot, "public"));
+        await File.WriteAllTextAsync(Path.Combine(appRoot, "public", "index.php"), "<?php");
+        try
+        {
+            var result = await fx.Sites.CreateSiteAsync(
+                fx.MakeSite("laravel.test") with { Root = appRoot, Type = "php", PhpVersion = "8.4" },
+                CancellationToken.None);
+
+            result.Succeeded.Should().BeTrue();
+
+            var saved = fx.Sites.FindSite("laravel.test");
+            saved!.Root.Should().Be(Path.Combine(appRoot, "public"));
+            saved.Rewrite.Should().Contain("try_files $uri $uri/ /index.php$is_args$query_string;");
+
+            // rewrite 规则要真的落成 include 文件，否则 conf 引用的是个不存在的文件（nginx -t 会红）。
+            var rewriteFile = Path.Combine(fx.VhostRoot, "rewrite-conf", "laravel.test.conf");
+            File.Exists(rewriteFile).Should().BeTrue();
+            (await File.ReadAllTextAsync(rewriteFile)).Should().Contain("try_files");
         }
         finally { await fx.DisposeAsync(); }
     }
@@ -250,6 +362,57 @@ public class SiteCoordinatorTests
             var result = await fx.Sites.DeleteSiteAsync("nope.test", CancellationToken.None);
             result.Succeeded.Should().BeFalse();
             result.Error!.Code.Code.Should().Be("app.site.notFound");
+        }
+        finally { await fx.DisposeAsync(); }
+    }
+
+    /// <summary>
+    /// 建站后每个站点有自己的日志文件（对照上游 nginx.vhost 的 access_log/error_log）。
+    /// 日志目录必须同时建出来——conf 里写了路径而目录不存在时，nginx 是**拒绝启动**而不是警告，
+    /// 这一条不验，用户会在下一次重启 nginx 时看到"配置没错却起不来"。
+    /// </summary>
+    [Fact(DisplayName = "建站 → conf 写站点日志行且日志目录已建")]
+    public async Task CreateSite_WritesPerSiteLogs()
+    {
+        var fx = await SiteFixture.BuildAsync();
+        try
+        {
+            var result = await fx.Sites.CreateSiteAsync(fx.MakeSite("logsite.test"), CancellationToken.None);
+
+            result.Succeeded.Should().BeTrue();
+            var logDir = Path.Combine(fx.VhostRoot, "logs");
+            Directory.Exists(logDir).Should().BeTrue("conf 写了日志路径，目录不存在 nginx 会拒绝启动");
+
+            var conf = await File.ReadAllTextAsync(fx.ConfPath("logsite.test"));
+            var unixLogDir = logDir.Replace('\\', '/');
+            conf.Should().Contain($"access_log \"{unixLogDir}/logsite.test.log\";");
+            conf.Should().Contain($"error_log  \"{unixLogDir}/logsite.test.error.log\";");
+        }
+        finally { await fx.DisposeAsync(); }
+    }
+
+    /// <summary>
+    /// 删站点 → 站点日志一并清掉。留着的话同名重建会把上一轮的错误混进新站点的日志，
+    /// 排查时看到的是"上一个站点留下的历史"。
+    /// </summary>
+    [Fact(DisplayName = "删站点 → 站点日志文件一并清理")]
+    public async Task DeleteSite_RemovesPerSiteLogs()
+    {
+        var fx = await SiteFixture.BuildAsync();
+        try
+        {
+            await fx.Sites.CreateSiteAsync(fx.MakeSite("logdel.test"), CancellationToken.None);
+            var logDir = Path.Combine(fx.VhostRoot, "logs");
+            var access = Path.Combine(logDir, "logdel.test.log");
+            var error = Path.Combine(logDir, "logdel.test.error.log");
+            await File.WriteAllTextAsync(access, "GET / 200\n");
+            await File.WriteAllTextAsync(error, "nothing\n");
+
+            var result = await fx.Sites.DeleteSiteAsync("logdel.test", CancellationToken.None);
+
+            result.Succeeded.Should().BeTrue();
+            File.Exists(access).Should().BeFalse();
+            File.Exists(error).Should().BeFalse();
         }
         finally { await fx.DisposeAsync(); }
     }
@@ -610,7 +773,8 @@ public class SiteCoordinatorTests
             var gateway = new WebServerGateway(keyedLock, executor, coordinator, profiles, composition.Platform, logger);
             var sites = new SiteCoordinator(
                 keyedLock, events, new SiteStore(Path.Combine(root, "sites.json")),
-                new HostsFileService(hostsPath), new CertificateService(), gateway,
+                // Noop 刷新器：夹具不该碰本机 DNS 缓存（进程外副作用，且沙箱里可能被拦）。
+                new HostsFileService(hostsPath, NoopDnsCacheFlusher.Instance), new CertificateService(), gateway,
                 new AuditStore(auditPath), vhostRoot, logger);
 
             var fx = new SiteFixture(root, composition, sites, coordinator, executor, profiles)

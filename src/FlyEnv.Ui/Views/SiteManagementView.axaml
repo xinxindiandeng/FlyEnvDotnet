@@ -3,64 +3,140 @@
              xmlns:ui="using:FlyEnv.Ui"
              xmlns:views="using:FlyEnv.Ui.Views"
              x:Class="FlyEnv.Ui.Views.SiteManagementView">
-  <!-- 站点管理页签：新建/编辑表单 → 站点列表（名称/类型/端口/根目录/编辑/删除）。 -->
+  <!-- 站点管理页签：新建/编辑表单 → 站点列表（预览/配置/编辑/删除）→ vhost 配置编辑器。 -->
   <UserControl.Resources>
     <ui:StringToIntConverter x:Key="StringToInt" />
   </UserControl.Resources>
 
-  <StackPanel Spacing="6" Classes="page">
+  <ScrollViewer Padding="0">
+  <StackPanel Spacing="14" Classes="page">
     <TextBlock Text="{x:Static ui:UiStrings.SiteHeader}" Classes="section-title" />
 
-    <!-- 表单（新建 / 编辑共用）：编辑模式下主按钮变「保存修改」并多出一个「取消」 -->
-    <StackPanel Orientation="Horizontal" Spacing="8">
-      <TextBox Width="150" PlaceholderText="{x:Static ui:UiStrings.SiteNameWatermark}"
-               Text="{Binding Name, Mode=TwoWay}" />
-      <TextBox Width="220" PlaceholderText="{x:Static ui:UiStrings.SiteRootWatermark}"
-               Text="{Binding Root, Mode=TwoWay}" />
-      <ComboBox Width="90" ItemsSource="{Binding TypeChoices}"
-                SelectedItem="{Binding SiteType, Mode=TwoWay}" />
-      <TextBox Width="70" PlaceholderText="80"
-               Text="{Binding Port, Mode=TwoWay, Converter={StaticResource StringToInt}}" />
-      <Button Content="{Binding PrimaryButtonText}" Command="{Binding SaveCommand}" />
-      <Button Content="{x:Static ui:UiStrings.SiteBtnCancel}" Command="{Binding CancelEditCommand}"
-              IsVisible="{Binding IsEditing}" />
-    </StackPanel>
+    <!-- 表单（新建 / 编辑共用）：字段带标签，窄窗口自动换行 -->
+    <Border Classes="card">
+      <StackPanel Spacing="12">
+        <WrapPanel>
+          <StackPanel Width="180" Spacing="4" Margin="0,0,14,10">
+            <TextBlock Text="{x:Static ui:UiStrings.PmaDomain}" Classes="field-label" />
+            <TextBox PlaceholderText="{x:Static ui:UiStrings.SiteNameWatermark}"
+                     Text="{Binding Name, Mode=TwoWay}" />
+          </StackPanel>
+          <StackPanel Width="240" Spacing="4" Margin="0,0,14,10">
+            <TextBlock Text="{x:Static ui:UiStrings.SiteRootWatermark}" Classes="field-label" />
+            <TextBox PlaceholderText="{x:Static ui:UiStrings.SiteRootWatermark}"
+                     Text="{Binding Root, Mode=TwoWay}" />
+          </StackPanel>
+          <StackPanel Width="100" Spacing="4" Margin="0,0,14,10">
+            <TextBlock Text="{x:Static ui:UiStrings.PhpExtColKind}" Classes="field-label" />
+            <ComboBox HorizontalAlignment="Stretch"
+                      ItemsSource="{Binding TypeChoices}"
+                      SelectedItem="{Binding SiteType, Mode=TwoWay}" />
+          </StackPanel>
+          <StackPanel Width="80" Spacing="4" Margin="0,0,14,10">
+            <TextBlock Text="{x:Static ui:UiStrings.PmaPort}" Classes="field-label" />
+            <TextBox PlaceholderText="80"
+                     Text="{Binding Port, Mode=TwoWay, Converter={StaticResource StringToInt}}" />
+          </StackPanel>
+          <StackPanel Width="110" Spacing="4" Margin="0,0,14,10">
+            <TextBlock Text="{x:Static ui:UiStrings.PhpExtVersion}" Classes="field-label" />
+            <ComboBox HorizontalAlignment="Stretch"
+                      ItemsSource="{Binding PhpVersions}"
+                      SelectedItem="{Binding PhpVersion, Mode=TwoWay}" />
+          </StackPanel>
+        </WrapPanel>
 
-    <!-- SSL：勾选即自动签发本机自签证书（站点无证书时协调器现场签发） -->
-    <StackPanel Orientation="Horizontal" Spacing="6">
-      <CheckBox Content="{x:Static ui:UiStrings.SiteUseSsl}"
-                IsChecked="{Binding UseSsl, Mode=TwoWay}" />
-      <TextBlock Text="{x:Static ui:UiStrings.SiteUseSslHint}"
-                 Foreground="{DynamicResource Brush.TextSecondary}"
-                 VerticalAlignment="Center" TextWrapping="Wrap" />
-    </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Classes="primary" Content="{Binding PrimaryButtonText}" Command="{Binding SaveCommand}" />
+          <Button Content="{x:Static ui:UiStrings.SiteBtnCancel}" Command="{Binding CancelEditCommand}"
+                  IsVisible="{Binding IsEditing}" />
+        </StackPanel>
 
-    <!-- 无管理员权限时的退路：conf 照写，域名自行解析 -->
-    <CheckBox Content="{x:Static ui:UiStrings.PmaSkipHosts}"
-              IsChecked="{Binding SkipHosts, Mode=TwoWay}" />
-    <TextBlock Text="{x:Static ui:UiStrings.PmaSkipHostsHint}"
-               Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" />
+        <Border Classes="hairline" />
+
+        <!-- SSL：勾选即自动签发本机自签证书（站点无证书时协调器现场签发） -->
+        <StackPanel Spacing="4">
+          <CheckBox Content="{x:Static ui:UiStrings.SiteUseSsl}"
+                    IsChecked="{Binding UseSsl, Mode=TwoWay}" />
+          <TextBlock Text="{x:Static ui:UiStrings.SiteUseSslHint}"
+                     Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" />
+          <!-- 无管理员权限时的退路：conf 照写，域名自行解析 -->
+          <CheckBox Content="{x:Static ui:UiStrings.PmaSkipHosts}"
+                    IsChecked="{Binding SkipHosts, Mode=TwoWay}" Margin="0,4,0,0" />
+          <TextBlock Text="{x:Static ui:UiStrings.PmaSkipHostsHint}"
+                     Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
 
     <!-- 站点列表 -->
-    <ListBox MinHeight="200" ItemsSource="{Binding Sites}">
-      <ListBox.ItemTemplate>
-        <DataTemplate>
-          <Grid ColumnDefinitions="140,80,60,*,60,80" Margin="2">
-            <TextBlock Grid.Column="0" Text="{Binding Name}" Margin="4,2" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" Text="{Binding Type}" Margin="4,2" TextWrapping="NoWrap" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="2" Text="{Binding Port}" Margin="4,2" TextWrapping="NoWrap" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="3" Text="{Binding Root}" Margin="4,2" TextWrapping="Wrap" VerticalAlignment="Center" />
-            <Button Grid.Column="4" Content="{x:Static ui:UiStrings.SiteBtnEdit}" FontSize="11" Padding="8,2"
-                    Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource FindAncestor, AncestorType=views:SiteManagementView}}"
-                    CommandParameter="{Binding}" />
-            <Button Grid.Column="5" Content="{x:Static ui:UiStrings.SiteBtnDelete}" FontSize="11" Padding="8,2"
-                    Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource FindAncestor, AncestorType=views:SiteManagementView}}"
-                    CommandParameter="{Binding Name}" />
-          </Grid>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
+    <Border Classes="card" Padding="0">
+      <Grid RowDefinitions="Auto,*">
+        <Grid ColumnDefinitions="150,70,70,60,*,Auto" Margin="18,12,18,8">
+          <TextBlock Grid.Column="0" Text="{x:Static ui:UiStrings.PmaDomain}" Classes="field-label" />
+          <TextBlock Grid.Column="1" Text="{x:Static ui:UiStrings.PhpExtColKind}" Classes="field-label" />
+          <TextBlock Grid.Column="2" Text="{x:Static ui:UiStrings.PhpExtVersion}" Classes="field-label" />
+          <TextBlock Grid.Column="3" Text="{x:Static ui:UiStrings.PmaPort}" Classes="field-label" />
+          <TextBlock Grid.Column="4" Text="{x:Static ui:UiStrings.SiteRootWatermark}" Classes="field-label" />
+        </Grid>
+        <ListBox Grid.Row="1" MinHeight="180" MaxHeight="280" ItemsSource="{Binding Sites}">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <Grid ColumnDefinitions="150,70,70,60,*,Auto" Margin="2,1">
+                <TextBlock Grid.Column="0" Text="{Binding Name}" Margin="6,2" FontWeight="SemiBold"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="{Binding Type}" Margin="6,2"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="{Binding PhpVersion}" Margin="6,2"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="3" Text="{Binding Port}" Margin="6,2"
+                           VerticalAlignment="Center" />
+                <TextBlock Grid.Column="4" Text="{Binding Root}" Margin="6,2"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" Margin="6,0,0,0">
+                  <Button Classes="sm" Content="{x:Static ui:UiStrings.SettingsBtnOpen}"
+                          Command="{Binding DataContext.PreviewCommand, RelativeSource={RelativeSource FindAncestor, AncestorType=views:SiteManagementView}}"
+                          CommandParameter="{Binding}" />
+                  <Button Classes="sm" Content="{x:Static ui:UiStrings.TabConfig}"
+                          Command="{Binding DataContext.ShowConfigCommand, RelativeSource={RelativeSource FindAncestor, AncestorType=views:SiteManagementView}}"
+                          CommandParameter="{Binding}" />
+                  <Button Classes="sm" Content="{x:Static ui:UiStrings.SiteBtnEdit}"
+                          Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource FindAncestor, AncestorType=views:SiteManagementView}}"
+                          CommandParameter="{Binding}" />
+                  <Button Classes="sm" Content="{x:Static ui:UiStrings.SiteBtnDelete}"
+                          Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource FindAncestor, AncestorType=views:SiteManagementView}}"
+                          CommandParameter="{Binding Name}" />
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </Border>
 
-    <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding StatusText}" />
+    <!-- vhost 配置编辑器（点行的「配置」打开） -->
+    <Border x:Name="ConfigEditor" Classes="card" IsVisible="{Binding IsShowingConfig}">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <TextBlock Text="{x:Static ui:UiStrings.TabConfig}" Classes="section-title" />
+            <TextBlock Text="{Binding ConfigSiteName}" VerticalAlignment="Center"
+                       Foreground="{DynamicResource Brush.TextSecondary}" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+            <Button Classes="primary" Content="{x:Static ui:UiStrings.BtnSaveConfig}"
+                    Command="{Binding SaveConfigCommand}" />
+            <Button Content="{x:Static ui:UiStrings.BtnCancel}" Command="{Binding CloseConfigCommand}" />
+          </StackPanel>
+        </Grid>
+        <TextBox Classes="code" AcceptsReturn="True" TextWrapping="NoWrap"
+                 MinHeight="180" MaxHeight="300"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 Text="{Binding ConfigText, Mode=TwoWay}" />
+      </StackPanel>
+    </Border>
+
+    <TextBlock TextWrapping="Wrap" Text="{Binding StatusText}" />
   </StackPanel>
+  </ScrollViewer>
 </UserControl>

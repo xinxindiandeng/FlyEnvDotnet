@@ -5,12 +5,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
 using FlyEnv.Application.CustomerModules;
+using FlyEnv.Application.Execution;
 using FlyEnv.Application.Registry;
 using FlyEnv.Core.Errors;
 using FlyEnv.Core.Lifecycle;
 using FlyEnv.Core.ModuleContracts;
 using FlyEnv.Core.PackageContracts;
 using FlyEnv.Core.ValueObjects;
+using FlyEnv.Infrastructure.Execution;
 using FlyEnv.Ui.Navigation;
 using FlyEnv.Ui.ViewModels;
 using Xunit;
@@ -60,6 +62,40 @@ public sealed class CustomerModuleManagerViewModelTests
         public ServiceRuntimeEntry? GetRuntimeState(ModuleFlag flag) => null;
     }
 
+    private sealed class NoopExecutor : ICommandExecutor
+    {
+        public Task<CommandResult> RunAsync(CommandRequest request, CancellationToken ct)
+            => Task.FromResult(new CommandResult());
+
+        public Task<int> SpawnTreeAsync(CommandRequest request, CancellationToken ct) => Task.FromResult(1);
+
+        public Task KillTreeAsync(int pid, CancellationToken ct) => Task.CompletedTask;
+
+        public IReadOnlyList<ProcessInfo> SearchProcesses(string nameFilter) => Array.Empty<ProcessInfo>();
+
+        public bool IsProcessAlive(int pid) => true;
+
+        public Task WaitForExitAsync(int pid, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    private sealed class FakeElevation : IElevationService
+    {
+        public ElevationStatus Status { get; init; } = ElevationStatus.NotElevated;
+        public int RestartCount { get; private set; }
+
+        public Task<ElevatedRunResult> RunElevatedAsync(CommandRequest request, CancellationToken ct)
+            => Task.FromResult(new ElevatedRunResult());
+
+        public Task<ElevatedRunResult> SpawnElevatedAsync(CommandRequest request, CancellationToken ct)
+            => Task.FromResult(new ElevatedRunResult());
+
+        public bool TryRestartElevated()
+        {
+            RestartCount++;
+            return true;
+        }
+    }
+
     private sealed record Harness(
         CustomerModuleManagerViewModel Vm,
         ModuleCatalog Registry,
@@ -92,6 +128,10 @@ public sealed class CustomerModuleManagerViewModelTests
     }
 
     private static Harness Create(params CustomerModuleDefinition[] initial)
+        => CreateWith(runtime: null, exitAfterRestart: null, initial);
+
+    private static Harness CreateWith(
+        CustomerModuleRuntime? runtime, Action? exitAfterRestart, params CustomerModuleDefinition[] initial)
     {
         var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "flyenv-custmgr-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -119,7 +159,8 @@ public sealed class CustomerModuleManagerViewModelTests
 
         var pages = new PageRegistry();
         var sidebar = new MainViewModel(registry.All, new ModuleRuntimeStore(new StubLifecycle(), new StubStore()));
-        var vm = new CustomerModuleManagerViewModel(path, registry, pages, sidebar, runtime: null, initial: initial);
+        var vm = new CustomerModuleManagerViewModel(
+            path, registry, pages, sidebar, runtime, initial, exitAfterRestart);
         return new Harness(vm, registry, pages, sidebar, path);
     }
 
@@ -401,5 +442,85 @@ public sealed class CustomerModuleManagerViewModelTests
 
         vm.SelectedModule!.Flag.Name.Should().Be("nginx");
         vm.Groups.Should().ContainSingle();
+    }
+
+    // ---- 勾选即提权 ----
+
+    [Fact]
+    public void Restart_entry_appears_only_after_ticking_sudo()
+    {
+        using var h = CreateWith(
+            new CustomerModuleRuntime(new NoopExecutor(), new FakeElevation()), exitAfterRestart: null);
+
+        h.Vm.NewCommand.Execute(null);
+        h.Vm.CanRestartElevated.Should().BeFalse("新执行项默认不勾「需要管理员权限」");
+
+        h.Vm.EditItems[0].IsSudo = true;
+        h.Vm.CanRestartElevated.Should().BeTrue("勾选后应就地给出提权入口");
+
+        h.Vm.EditItems[0].IsSudo = false;
+        h.Vm.CanRestartElevated.Should().BeFalse("取消勾选后入口应收回");
+    }
+
+    [Fact]
+    public void Restart_entry_hidden_when_elevation_cannot_help()
+    {
+        // 已是管理员：重启换不来更高权限。
+        using (var elevated = CreateWith(
+            new CustomerModuleRuntime(new NoopExecutor(), new FakeElevation { Status = ElevationStatus.Elevated }), null))
+        {
+            elevated.Vm.NewCommand.Execute(null);
+            elevated.Vm.EditItems[0].IsSudo = true;
+            elevated.Vm.CanRestartElevated.Should().BeFalse();
+        }
+
+        // 平台无提权概念：重启也没用。
+        using (var unsupported = CreateWith(
+            new CustomerModuleRuntime(new NoopExecutor(), new FakeElevation { Status = ElevationStatus.Unsupported }), null))
+        {
+            unsupported.Vm.NewCommand.Execute(null);
+            unsupported.Vm.EditItems[0].IsSudo = true;
+            unsupported.Vm.CanRestartElevated.Should().BeFalse();
+        }
+
+        // 无运行时（只读展示）：没有可执行的提权通道。
+        using (var readonlyVm = Create())
+        {
+            readonlyVm.Vm.NewCommand.Execute(null);
+            readonlyVm.Vm.EditItems[0].IsSudo = true;
+            readonlyVm.Vm.CanRestartElevated.Should().BeFalse();
+        }
+    }
+
+    [Fact]
+    public void Restart_command_restarts_once_then_exits()
+    {
+        var elevation = new FakeElevation();
+        var exited = 0;
+        using var h = CreateWith(
+            new CustomerModuleRuntime(new NoopExecutor(), elevation), exitAfterRestart: () => exited++);
+
+        h.Vm.NewCommand.Execute(null);
+        h.Vm.EditItems[0].IsSudo = true;
+        h.Vm.RestartElevatedCommand.Execute(null);
+
+        elevation.RestartCount.Should().Be(1);
+        // 只拉起不退出会留下两个实例并存——退出由组合根注入的回调负责。
+        exited.Should().Be(1);
+    }
+
+    [Fact]
+    public void Restart_command_is_noop_without_sudo_item()
+    {
+        var elevation = new FakeElevation();
+        var exited = 0;
+        using var h = CreateWith(
+            new CustomerModuleRuntime(new NoopExecutor(), elevation), exitAfterRestart: () => exited++);
+
+        h.Vm.NewCommand.Execute(null);
+        h.Vm.RestartElevatedCommand.Execute(null);
+
+        elevation.RestartCount.Should().Be(0);
+        exited.Should().Be(0);
     }
 }

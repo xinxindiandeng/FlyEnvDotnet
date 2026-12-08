@@ -112,8 +112,14 @@ public sealed partial class DesktopBootstrapper
     /// <returns>true=启动成功（首次实例）；false=已有实例运行（单实例锁冲突）。</returns>
     public async Task<bool> StartAsync(CancellationToken ct)
     {
-        // 单实例锁：保证全局仅一个 Desktop（H1）。
-        _singleInstance = new Mutex(true, "Global\\FlyEnv.Desktop", out var createdNew);
+        // 单实例锁跟随管道名：提权重启用独立管道（--pipe flyenv.desktop.elevated-<guid>），
+        // 若互斥名固定，新实例会被旧实例挡回，而旧实例随后按约定退出——
+        // 表现为"点以管理员身份重启，应用直接消失"。同一管道名才代表同一个实例域。
+        // 默认管道保留原名，兼容同机仍在运行的旧版本。
+        var mutexName = _options.PipeName == "flyenv.desktop"
+            ? "Global\\FlyEnv.Desktop"
+            : "Global\\FlyEnv.Desktop." + _options.PipeName;
+        _singleInstance = new Mutex(true, mutexName, out var createdNew);
         if (!createdNew)
             return false;
 

@@ -43,9 +43,24 @@ internal static class SiteCommands
             }
         }
 
+        // 域名归一（与桌面同一套规则，Core SiteAddressParser）：`http://demo.test:8080/` 直接可用，
+        // 端口从域名里取。放在组装 SiteSpec 之前，后面回显的才是真实站点名而不是用户粘的整串 URL。
+        if (!SiteAddressParser.TryParse(rest[0], out var address, out var parseError))
+        {
+            Console.Error.WriteLine(parseError == SiteAddressError.BadPort
+                ? string.Format(CultureInfo.CurrentCulture, CliStrings.MsgSiteBadPort, rest[0])
+                : CliStrings.MsgSiteCreateUsage);
+            return 1;
+        }
+
+        // 域名里写明的端口优先于 --port：粘 URL 时多半不会再改端口参数，让 --port 的默认 80 赢
+        // 会把站点悄悄建在 80 上（界面侧同一条规则）。
+        if (address.Port is { } namePort)
+            port = namePort;
+
         var site = new SiteSpec
         {
-            Name = rest[0], Root = Path.GetFullPath(root), Port = port,
+            Name = address.Name, Root = Path.GetFullPath(root), Port = port,
             Type = phpVersion is null ? "static" : "php",
             PhpVersion = phpVersion,
             Alias = alias,
@@ -58,7 +73,11 @@ internal static class SiteCommands
             Console.Error.WriteLine(string.Format(CultureInfo.CurrentCulture, CliStrings.MsgSiteFailed, site.Name, result.Error!.Message));
             return 1;
         }
-        Console.WriteLine(string.Format(CultureInfo.CurrentCulture, CliStrings.MsgSiteCreated, site.Name, site.Root));
+        // 回显读回真实状态，不回声入参：框架自动识别会把根目录收进 public/，
+        // 只回显入参会让用户照着一条不存在的路径去找文件。
+        var final = sites.FindSite(site.Name);
+        Console.WriteLine(string.Format(CultureInfo.CurrentCulture, CliStrings.MsgSiteCreated,
+            site.Name, final?.Root ?? site.Root, final?.Port ?? site.Port));
         return 0;
     }
 
@@ -71,6 +90,9 @@ internal static class SiteCommands
         if (rest.Length < 1) { Console.Error.WriteLine(CliStrings.MsgSiteUpdateUsage); return 1; }
 
         var original = rest[0];
+        // 原站点名同样允许粘成 URL 形状（查找只认归一后的主机名）。
+        if (SiteAddressParser.TryParse(original, out var origin, out _))
+            original = origin.Name;
         string? newName = null, root = null, type = null, phpVersion = null;
         int? port = null;
         List<string>? alias = null; // null = 没给 --alias（保持原样）；空列表 = 显式清空
@@ -89,6 +111,21 @@ internal static class SiteCommands
                     alias = rest[++i].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
                     break;
             }
+        }
+
+        // 新域名归一：`--name http://new.test:9090/` 等价于「改名 + 改端口」。
+        if (newName is not null)
+        {
+            if (!SiteAddressParser.TryParse(newName, out var newAddress, out var newError))
+            {
+                Console.Error.WriteLine(newError == SiteAddressError.BadPort
+                    ? string.Format(CultureInfo.CurrentCulture, CliStrings.MsgSiteBadPort, newName)
+                    : CliStrings.MsgSiteUpdateUsage);
+                return 1;
+            }
+            newName = newAddress.Name;
+            if (newAddress.Port is { } namePort)
+                port = namePort;
         }
 
         if (newName is null && root is null && type is null && port is null && phpVersion is null && alias is null)

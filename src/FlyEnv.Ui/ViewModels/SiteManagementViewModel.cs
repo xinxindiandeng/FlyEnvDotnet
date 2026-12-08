@@ -1,9 +1,14 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FlyEnv.Application.Packages;
 using FlyEnv.Application.Sites;
+using FlyEnv.Core.ModuleContracts;
+using FlyEnv.Core.PackageContracts;
 using FlyEnv.Core.Sites;
+using FlyEnv.Core.Utilities;
 
 namespace FlyEnv.Ui.ViewModels;
 
@@ -20,15 +25,20 @@ namespace FlyEnv.Ui.ViewModels;
 public sealed partial class SiteManagementViewModel : ObservableObject
 {
     private readonly ISiteAdmin _sites;
+    private readonly PackageManager? _packages;
 
     /// <summary>站点行（展示态）。</summary>
-    public sealed record SiteRow(string Name, string Type, int Port, string Root);
+    public sealed record SiteRow(
+        string Name, string Type, string? PhpVersion, int Port, int SslPort, string Root, bool UseSsl);
 
     /// <summary>站点列表（ListSites 快照）。</summary>
     public ObservableCollection<SiteRow> Sites { get; } = new();
 
     /// <summary>站点类型选项。</summary>
     public IReadOnlyList<string> TypeChoices { get; } = new[] { "static", "php", "node" };
+
+    /// <summary>已安装 PHP 版本（站点服务关联：php 站点用它选 PHP-FPM）。</summary>
+    public ObservableCollection<string> PhpVersions { get; } = new();
 
     /// <summary>表单：站点名称（域名）。新建与编辑共用。</summary>
     [ObservableProperty]
@@ -45,6 +55,21 @@ public sealed partial class SiteManagementViewModel : ObservableObject
     /// <summary>表单：Web 端口。</summary>
     [ObservableProperty]
     private int _port = 80;
+
+    /// <summary>表单：关联的 PHP 版本（php 站点生效）。</summary>
+    [ObservableProperty]
+    private string? _phpVersion;
+
+    /// <summary>配置编辑器当前站点（null=未打开）。</summary>
+    [ObservableProperty]
+    private string? _configSiteName;
+
+    /// <summary>配置编辑器文本（该站点的 vhost conf）。</summary>
+    [ObservableProperty]
+    private string? _configText;
+
+    /// <summary>是否正在展示站点配置。</summary>
+    public bool IsShowingConfig => !string.IsNullOrEmpty(ConfigSiteName);
 
     /// <summary>跳过 hosts 写入（无管理员权限时用；域名需自行解析）。</summary>
     [ObservableProperty]
@@ -73,9 +98,11 @@ public sealed partial class SiteManagementViewModel : ObservableObject
 
     /// <summary>构造站点管理 VM。</summary>
     /// <param name="sites">站点管理面（A15 数据面）。</param>
-    public SiteManagementViewModel(ISiteAdmin sites)
+    /// <param name="packages">软件包管理器（读已装 PHP 版本；null=不提供版本下拉）。</param>
+    public SiteManagementViewModel(ISiteAdmin sites, PackageManager? packages = null)
     {
         _sites = sites;
+        _packages = packages;
         Refresh();
     }
 
@@ -85,13 +112,87 @@ public sealed partial class SiteManagementViewModel : ObservableObject
         OnPropertyChanged(nameof(PrimaryButtonText));
     }
 
+    partial void OnConfigSiteNameChanged(string? value) => OnPropertyChanged(nameof(IsShowingConfig));
+
     /// <summary>刷新站点列表。</summary>
     [RelayCommand]
     private void Refresh()
     {
         Sites.Clear();
         foreach (var s in _sites.ListSites())
-            Sites.Add(new SiteRow(s.Name, s.Type, s.Port, s.Root));
+            Sites.Add(new SiteRow(s.Name, s.Type, s.PhpVersion, s.Port, s.SslPort, s.Root, s.Ssl.UseSsl));
+    }
+
+    /// <summary>刷新已安装 PHP 版本（View 初始化时调一次）。</summary>
+    [RelayCommand]
+    private async Task RefreshPhpVersionsAsync()
+    {
+        if (_packages is null)
+            return;
+        var entries = await _packages.ListAsync(ModuleFlags.Php, CancellationToken.None).ConfigureAwait(true);
+        PhpVersions.Clear();
+        foreach (var v in entries
+                     .Where(e => e.State == PackageState.Installed)
+                     .Select(e => e.Identity.Version)
+                     .Distinct(StringComparer.Ordinal)
+                     .OrderByDescending(v => v, SemVersionComparer.Instance))
+            PhpVersions.Add(v);
+    }
+
+    /// <summary>预览站点：用系统浏览器打开 http(s)://域名（默认端口省略）。</summary>
+    [RelayCommand]
+    private void Preview(SiteRow? row)
+    {
+        if (row is null)
+            return;
+        var (scheme, port) = row.UseSsl ? ("https", row.SslPort) : ("http", row.Port);
+        var url = $"{scheme}://{row.Name}" + (port is 80 or 443 ? string.Empty : ":" + port);
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusOpenFailed, ex.Message);
+        }
+    }
+
+    /// <summary>打开站点配置：读取生成的 vhost conf 到编辑器。</summary>
+    [RelayCommand]
+    private void ShowConfig(SiteRow? row)
+    {
+        if (row is null)
+            return;
+        var text = _sites.GetVhostConfig(row.Name);
+        if (text is null)
+        {
+            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusOpenFailed, row.Name);
+            return;
+        }
+        ConfigSiteName = row.Name;
+        ConfigText = text;
+        StatusText = string.Empty;
+    }
+
+    /// <summary>关闭配置编辑器。</summary>
+    [RelayCommand]
+    private void CloseConfig()
+    {
+        ConfigSiteName = null;
+        ConfigText = null;
+    }
+
+    /// <summary>保存手动编辑的 vhost conf（nginx -t 失败会回滚）。</summary>
+    [RelayCommand]
+    private async Task SaveConfigAsync()
+    {
+        if (ConfigSiteName is not { Length: > 0 } name || ConfigText is null)
+            return;
+        var result = await _sites.SaveVhostConfigAsync(name, ConfigText, CancellationToken.None)
+            .ConfigureAwait(true);
+        StatusText = result.Succeeded
+            ? string.Format(CultureInfo.CurrentCulture, UiStrings.SiteUpdated, name)
+            : FailureText.TextPlain(UiStrings.SiteUpdateFailed, result.Error);
     }
 
     /// <summary>
@@ -116,6 +217,7 @@ public sealed partial class SiteManagementViewModel : ObservableObject
         Root = spec.Root;
         SiteType = string.IsNullOrWhiteSpace(spec.Type) ? "static" : spec.Type;
         Port = spec.Port;
+        PhpVersion = spec.PhpVersion;
         UseSsl = spec.Ssl.UseSsl;
         EditingName = spec.Name;
         StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.SiteEditing, spec.Name);
@@ -143,15 +245,26 @@ public sealed partial class SiteManagementViewModel : ObservableObject
         var type = string.IsNullOrWhiteSpace(SiteType) ? "static" : SiteType.Trim();
         var port = Port <= 0 ? 80 : Port;
 
+        // 界面先归一一次（协调器还会再归一次，两处同一套规则）：
+        // 这样状态栏与编辑锚点用的是真实域名，而不是用户从地址栏粘进来的整串 `http://x:8080/`。
+        // 端口规则也一样：域名里写明的端口优先于端口框（粘 URL 时端口框多半还是 80）。
+        if (SiteAddressParser.TryParse(name, out var address, out _))
+        {
+            name = address.Name;
+            if (address.Port is { } parsedPort)
+                port = parsedPort;
+        }
+
         if (EditingName is { Length: > 0 } original)
         {
-            // 只改表单上有的字段，其余（PHP 版本/别名/反代/重写）由协调器保留。
+            // 只改表单上有的字段，其余（别名/反代/重写）由协调器保留。
             var updated = await _sites.UpdateSiteAsync(original, current => current with
             {
                 Name = name,
                 Root = root,
                 Type = type,
                 Port = port,
+                PhpVersion = string.IsNullOrWhiteSpace(PhpVersion) ? null : PhpVersion.Trim(),
                 Ssl = current.Ssl with
                 {
                     UseSsl = UseSsl,
@@ -177,6 +290,7 @@ public sealed partial class SiteManagementViewModel : ObservableObject
             Root = root,
             Type = type,
             Port = port,
+            PhpVersion = string.IsNullOrWhiteSpace(PhpVersion) ? null : PhpVersion.Trim(),
             Ssl = new SiteSsl { UseSsl = UseSsl, AutoSsl = UseSsl },
         }, CancellationToken.None, SkipHosts).ConfigureAwait(true);
         StatusText = result.Succeeded
@@ -196,9 +310,11 @@ public sealed partial class SiteManagementViewModel : ObservableObject
         StatusText = result.Succeeded
             ? string.Format(CultureInfo.CurrentCulture, UiStrings.SiteDeleted, name)
             : FailureText.TextPlain(UiStrings.SiteDeleteFailed, result.Error);
-        // 删掉的正是正在编辑的那条 → 退出编辑，否则表单会停在“编辑一个不存在的站点”上。
+        // 删掉的正是正在编辑/查看配置的那条 → 一并退出，否则表单会停在“编辑一个不存在的站点”上。
         if (result.Succeeded && string.Equals(EditingName, name, StringComparison.OrdinalIgnoreCase))
             EditingName = null;
+        if (result.Succeeded && string.Equals(ConfigSiteName, name, StringComparison.OrdinalIgnoreCase))
+            CloseConfig();
         Refresh();
     }
 }

@@ -223,6 +223,14 @@ public sealed partial class PhpMyAdminViewModel : ObservableObject
                 StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.PmaCreated, plan.Spec.Name, plan.Spec.Port);
                 StatusDetail = null;
             }
+            else if (result.Error?.Code.Code == "app.site.exists")
+            {
+                // 站点已在：上游 TaskAddPhpMyAdminSite 直接 resolve（"已经做过了"），不算失败。
+                // 这里也不走 FailureText：那会把一个正常结果渲染成「创建失败：app.site.exists」，
+                // 用户只会以为是 bug（2026-12-08 同名建站改为拒绝后新增的分支）。
+                StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.PmaExists, plan.Spec.Name);
+                StatusDetail = null;
+            }
             else
             {
                 (StatusText, StatusDetail) = FailureText.Describe(UiStrings.PmaCreateFailed, result.Error);

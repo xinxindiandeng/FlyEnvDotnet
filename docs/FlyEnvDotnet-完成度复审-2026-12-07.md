@@ -20,7 +20,7 @@
 | 页面数 | **15 个注册**（11 全局 + 1 模块模板 + 3 扩展） | `PageRegistrar.cs` |
 | i18n | **31 个语言包 × 467 key，全部相等**（无一包缺 key） | `Lang/*.json` 逐包计数 |
 | 应用层文案 | 代码注册 **60** 个 `app.*`，其中 **仅 11 个**进了语言包，**49 个未本地化** | `ApplicationStrings.cs` × `zh-CN.json` 差集 |
-| 截图基线 | **38 张 PNG** | `tools/FlyEnv.Ui.Shots/baseline/` |
+| 截图基线 | **40 张 PNG** | `tools/FlyEnv.Ui.Shots/baseline/` |
 | CI | HEAD `8cba51a` **两条腿全绿**（Windows 阻塞含渲染冒烟；Linux 探索腿也绿） | GitHub Actions API |
 | 工作区 | **83 项未提交**（59 改 + 24 新增） | `git status --porcelain` |
 | 规范红线 | `TODO/FIXME/HACK/NotImplementedException` **0 处** | 全库 grep |
@@ -28,7 +28,7 @@
 > 与上轮文档的差异（**本文以实测为准**）：
 > - 模块数文档写 **68**，实测 **70**（新增了 AI 编码 CLI 一类，见 §2.1）。
 > - i18n key 数文档里 **435 / 436 / 467** 三个数字并存，实测 **467**（435 是第九批前、436 是 N-1 后）。
-> - 截图基线文档速览表仍写 **24 张**，实测 **38 张**。
+> - 截图基线文档速览表仍写 **24 张**，实测 **38 张**（本轮新增提权管理页浅/深 2 张后为 **40 张**）。
 
 ---
 
@@ -46,8 +46,8 @@
 | UI 壳 i18n | **100%（31×467）** | ✅ | 契约测试锁死 key 集合与占位符 |
 | 应用层 i18n（报错/诊断） | **~18%（11/60）** | ⚠️ 已知缺口 | 49 条长诊断仍为中文（§5 P2-2） |
 | 后端纵深（.NET 独有） | **超集** | ⭐ | 看门狗/探活/审计/快照/更新编排/站点/隧道/shim/IPC 全部在位 |
-| 工程质量 | **良好** | ✅ | 1619 测试、CI 双绿、0 警告、0 TODO、锁文件 |
-| 发布工程 | **~40%** | ⚠️ 未做 | Release 输出 578 MB（552 MB 是 17 平台原生库），无 RID/裁剪/签名（§5 P2-4） |
+| 工程质量 | **良好** | ✅ | 1633 测试、CI 双绿、0 警告、0 TODO、锁文件 |
+| 发布工程 | **~75%** | ✅ 可交付 | RID 自包含发布 + 体积门禁 + 安装器 + 签名链路；未验项=签名证书与安装器真机安装（§5 P2-4） |
 | **综合（对 demo 的产品面）** | **≈ 85%** | — | 缺的是管理面面板 + 人工验收，不是核心能力 |
 | **综合（工程可交付度）** | **≈ 90%** | — | 缺发布工程与人工验收两项 |
 
@@ -96,10 +96,10 @@
 | 自定义模块增删改 | ✅ | `global:customer-modules` + 保存即时生效（落盘→注册→页面表→侧栏） |
 | 配置/日志图形化编辑 | ✅ | TKCode.Arc CodeEditor（Monaco 架构），保留原编码/行尾/`.bak` |
 | 内嵌终端 | ✅ | stdin 端到端由真实子进程夹具验证（`EchoFixture`） |
-| isSudo 提权 | ✅ 代码完成 / ⚠️ 人工验收缺 | `--elevated-run` 分流、token 三重校验、审计留痕 |
+| isSudo 提权 | ✅ 代码完成（含勾选即重启入口）/ ⚠️ 人工验收缺 | `--elevated-run` 分流、token 三重校验、审计留痕 |
 | 本地通知横幅 | ✅（**未提交**） | `UserNotified` → `ShellViewModel` → `NotificationBannerControl` |
-| 视觉回归门禁 | ✅ | 38 张基线，`--smoke` 守空白、`--check` 守像素 |
-| 商店全量遍历 | ✅ 工具就绪 / ⚠️ 有未复测项 | `sweep --small/--large` + JSONL 报告 |
+| 视觉回归门禁 | ✅ | 40 张基线，`--smoke` 守空白、`--check` 守像素 |
+| 商店全量遍历 | ✅ 12-07 重跑，证据入库 / ⚠️ 大体积未全覆 | `sweep --small/--large` + JSONL；21/56 通过，5 失败均为网络（`docs/evidence/2026-12-07-store-sweep/`） |
 
 ### 2.4 设置、托盘、CLI
 
@@ -117,7 +117,7 @@
 
 结论：**界面语言可以切换，报错语言不能**。这是当前最容易被用户感知的"半成品感"来源。
 
-### 2.6 视觉门禁：38 张
+### 2.6 视觉门禁：40 张
 
 浅色/深色/窄窗三形态，覆盖主窗口、模块页、设置页、自定义模块三页签、终端、AI、Cron、诊断、审计、徽章族、isSudo 三态、通知横幅。
 门禁本身有自证（`--self-test` 比对器、`--smoke-self-test` 空白判定），并在 CI 上**只跑冒烟不跑像素**——理由充分（runner 字体栈不同），但代价是**像素回归只能在开发机守**。
@@ -184,7 +184,7 @@
 |---|---|---|
 | 模块数 | 68 | **70** |
 | i18n key | 435 / 436 / 467 并存 | **467** |
-| 截图基线 | 速览表 24 张 | **38 张** |
+| 截图基线 | 速览表 24 张 | **40 张** |
 
 - **影响**：完成度百分比直接建立在这些数字上；下一轮审计要么重复核对，要么继承错误。
 - **建议**：把「模块数 / 页面数 / key 数 / 基线数」做成一条脚本（4 条 grep/统计），写进 CI 或 pre-commit，文档只引用脚本输出。
@@ -201,20 +201,23 @@
 - **影响**：非中文用户"界面是母语、报错是中文"。
 - **建议**：按既定策略②落地——**界面只显示本地化通用语 + 错误码，详情进日志**；比 49×30 条机翻更可控。
 
-### P2-3　商店遍历有未复测项
+### P2-3　商店遍历有未复测项 —— 2026-12-07 已重跑收口
 
-- **证据**（12-06 日志）：small 批 14/22 通过、3 缺陷（`ruby` 加密包、`apache`/`nginx` StartFailed）；large 批 `neo4j` StartFailed；`elasticsearch` ProbeFailed。
-- **已核对修复**：`neo4j` 档案已改 `{root}/bin/neo4j.bat` + `skipSmokeStart`；`elasticsearch` 已加 `startupGraceSeconds`。
-- **仍未复测**：`nginx`/`apache` 的 StartFailed（当日之后有 `5d9243e` 修启动链，但**没有新的遍历证据**）；`ruby` 属设计内拒绝（`infra.package.archiveEncrypted`）。
-- **建议**：跑一次 `sweep --small` 收口，把 JSONL 报告入库——**遍历的价值在"证据留档"，不在跑过一次**。
+- **12-06 证据**：small 批 14/22 通过、3 缺陷（`ruby` 加密包、`apache`/`nginx` StartFailed）；large 批 `neo4j` StartFailed；`elasticsearch` ProbeFailed。
+- **2026-12-07 重跑**（证据入库：`docs/evidence/2026-12-07-store-sweep/`，含 JSONL 与失败归类）：56 个有版本目标中 **21 通过**、5 InstallFailed、26 NoVersion、4 SkippedManual，退出码 1（门禁语义正确）。
+- **历史缺陷复测**：`apache`/`nginx` **PASS**（启动链修复生效）；`bun`/`zincsearch`/`memcached` **PASS**（binLayout 已正确）；`ruby` **PASS**（工具型安装解压，非崩溃）。`neo4j` 档案修复无法验证——本网络 `dist.neo4j.org` 返回 CloudFront **403**（区域封锁），包拿不到。
+- **5 个 InstallFailed 全部是网络，不是模块缺陷**：`golang`(go.dev 超时)、`gradle`(307 跳 GitHub 且镜像不覆盖跳转)、`neo4j`(CDN 403)、`python`(python.org ~4 KB/s)、`tomcat`(dlcdn ~330 B/s)。单条探测与测速记录见证据 README §3；同轮 GitHub 托管的包经 `ghfast.top` 均通过可作对照。
+- **遍历顺带发现的两个工具缺口**（已在代码里处置/记录）：① JSONL 带 UTF-8 BOM（`json.loads` 报错），`WriteJsonl` 已改无 BOM，并已重建后实测（`bom=False`）；② 镜像只改写原始 GitHub 地址，**无法覆盖"官方地址 307/302 跳到 GitHub"**（`gradle` 即此类），修法（失败后解析重定向再镜像重试）本次未做。
+- **大体积补测**：`temporal` 1.32.2 **PASS**（生成配置→启动→7233/7243 探活→优雅停止，186 s；12-06 StartFailed 的 binLayout 修复确认）；`elasticsearch`（643 MB）第 671 s 被 `artifacts.elastic.co` 强制断连（~30–95 KB/s），包未拿到 → `startupGraceSeconds` 修复**仍无法验证**。
+- **遍历顺带发现的第三个工具缺口**：`--only-large` 会静默排除体积探测失败（`?`）的模块（`temporal` 首跑得到"1 个目标 → 0 批"、退出 0）；本次未改分类策略（未知体积按小服务跑，保住 `--only-small` 覆盖率），只在证据 README 记录。
 
-### P2-4　发布工程未做：产物未按 RID 裁剪
+### P2-4　发布工程：RID 发布已落地，签名/安装器同日补齐
 
-- **实测**：`src/FlyEnv.Hosts.Desktop/bin/Release/net10.0` 共 **578 MB**，其中 **552 MB 是 `runtimes/` 下 17 个平台的原生库**（linux-arm/musl/bionic/osx/win 全在），托管程序集仅约 26 MB；pdb 占 304 MB。
-- **证据**：`FlyEnv.Hosts.Desktop.csproj` 与 `Directory.Build.props` 均无 `PublishTrimmed`/`PublishSingleFile`/`SelfContained`/`RuntimeIdentifier`。
-- **影响**：分发体积、首启 JIT 成本；也意味着"一次构建、全平台塞进同一个目录"。
-- **注意**：31 个语言包意味着**不能**开 `InvariantGlobalization`；裁剪对 Avalonia XAML 反射敏感，必须用 38 张基线做回归。
-- **建议**：先按 RID 发布（`-r win-x64`）拿到真实发布包体积，再决定是否 `PublishTrimmed`。
+- **原实测**：`src/FlyEnv.Hosts.Desktop/bin/Release/net10.0` 共 **578 MB**，其中 **552 MB 是 `runtimes/` 下 17 个平台的原生库**；pdb 占 304 MB。
+- **已落地**：`tools/publish.py`（RID 自包含 + 补齐 AOT 宿主 + 剥原生 pdb + 体积门禁，120.6 MB）；CI `package` 腿；锁文件快照/还原。详见 `docs/发布工程-2026-12-07.md`。
+- **2026-12-07 补**：`installer/FlyEnv.iss` + `tools/installer.py`（Inno Setup，默认按用户安装）；`tools/sign.py`（Authenticode，证书只从 Secret/环境变量进入，无证书默认跳过、`--require` 硬失败）；CI 增装 Inno、产 `installer-win-x64` 产物、按 Secret 条件签名。
+- **仍未做**：`PublishTrimmed`（Avalonia 反射绑定 + 截图回归约束，见发布工程 §四）、自动更新下载安装。
+- **验证边界**：本机无 Inno Setup 且当前网络无法访问 GitHub release → 安装包编译留给 CI 验证；签名无真实证书 → 仅验证了脚本各分支与 signtool 探测。安装器真机安装/UAC 属人工验收（与 P3-1 同清单）。
 
 ### P2-5　锁文件与 AOT 项目不兼容：`--locked-mode` 只能用于 Windows 腿
 
@@ -224,7 +227,8 @@
 - **影响**：Linux 侧的依赖可复现性不成立。要成立，得按 RID 分别锁，或改用不推断 RID 的构建配置——都属发布工程范畴（P2-4），一起做。
 
 ### P3-1　UAC 真实弹窗未人工验收
-沙箱拦 `runas`，只能真机点"是/否"。方案 §11.5 已有三步清单，属**待执行**而非待开发。
+
+沙箱拦 `runas`，只能真机点"是/否"。**2026-12-07 补**：管理页勾选「需要管理员权限」即就地显示「以管理员身份重启」，窗口级测试覆盖了可见性三态与"调用一次即退出"契约；同时修掉了会让重启退化成"应用直接消失"的固定互斥名问题（互斥名改为随管道名派生）。真实 UAC 弹窗与安装后行为仍属**待执行**验收，不是待开发。
 
 ### P3-2　Linux 腿虽绿但未人工验收
 CI 的 Linux 腿是 `continue-on-error`（探索性），hosts 写入、shim 生成、无 UAC 降级都没被真人跑过。当前把它当阻塞门禁会一上手就红——**维持现状是对的**。
@@ -238,7 +242,7 @@ CI 的 Linux 腿是 `continue-on-error`（探索性），hosts 写入、shim 生
 | 1 | **提交并推送现有 83 项**（拆 4 个逻辑提交） | 未提交的完成度等于 0，且随时可能丢 | 1 小时 |
 | 2 | 用脚本固化四个计数（模块/页面/key/基线）并写进 CI | 让下一轮审计不必再人工核对 | 1 小时 |
 | 3 | 落一份 `docs/demo-模块对照清单.md` | 恢复对比口径的可复现性 | 2 小时 |
-| 4 | 跑 `sweep --small` 收口 P2-3，JSONL 入库 | 把"能装能起"从说法变成证据 | 1 小时 + 下载时间 |
+| 4 | ~~跑 `sweep --small` 收口 P2-3，JSONL 入库~~ | 已完成（2026-12-07，证据见 `docs/evidence/2026-12-07-store-sweep/`） | — |
 | 5 | 裁决 49 条长诊断策略并落地 | 消除"界面母语、报错中文" | 1 天 |
 | 6 | 发布工程：RID 发布 + 裁剪 + 签名 | 决定"能不能发出去" | 1–2 天 |
 | 7 | UAC 与 Linux 人工验收清单执行 | 两项只能在真机做 | 半天 |
@@ -253,13 +257,13 @@ CI 的 Linux 腿是 `continue-on-error`（探索性），hosts 写入、shim 生
 2. **Contract 2 例失败为环境所致**：沙箱拦 `reg.exe`，放开环境应复跑确认（历史一致）。
 3. **demo 副本缺失**：§3 的 12 项清单来自文档，本次无法逐项复核。
 4. **未做渗透测试**：安全结论沿用上一轮读码结论（F-23 站点名注入已修、F-14 提权 TOCTOU 保留）。
-5. **遍历数据为 12-06 日志**：修复后未重跑，故只标"已核对档案"与"未复测"，不标"已通过"。
+5. **遍历数据的边界**：12-06 的小批缺陷已由 2026-12-07 重跑复测（证据入库，21/56 通过）；但失败项中有 5 个是本机网络（GitHub/go.dev/python.org/neo4j CDN 不可达或限速）而非产品缺陷，且大体积模块只补测了 `elasticsearch`。故"所有模块都能装能起"仍不成立，只能说"可达的包都通过、不可达的包无法判定"。
 
 ---
 
 ## 8. 执行记录（2026-12-07 当日落地）
 
-审计当天的建议 1–3 已执行，建议 4–7 仍待做：
+审计当天的建议 1–3 已执行；第 6 项（发布工程）同日补齐；第 4 项 sweep 与第 7 项人工验收见 §9：
 
 | 动作 | 结果 |
 |---|---|
@@ -267,7 +271,12 @@ CI 的 Linux 腿是 `continue-on-error`（探索性），hosts 写入、shim 生
 | **`tools/facts.py` + CI 事实表步骤** | 模块/页面/语言包/基线/规模/红线一条命令复算，写进 step summary；顺手纠正本文初稿被 `bin/obj` 污染的规模数字 |
 | **`docs/demo-模块对照清单.md`** | 固化「71 − 59 = 12（8 管理面 + 4 低频组件）」口径、三级判定规则与重建步骤 |
 | **Linux 腿 NU1004 定位与处置** | 锁文件与 AOT 的 RID 冲突（新增 P2-5），Linux 腿改普通还原并注释原因 |
-| 仍待做 | sweep 复跑（需外网，CI 的 `store-sweep` 可手动触发）、49 条长诊断裁决、发布工程（RID/裁剪/签名）、UAC 与 Linux 人工验收 |
+| **发布工程（P2-4）** | `tools/publish.py`：RID 自包含 + 补齐 AOT 宿主 + 剥原生 pdb，578 → 120.6 MB，体积/完整性门禁；CI `package` 腿 |
+| **安装器 + 签名链路（P2-4 收尾）** | `installer/FlyEnv.iss` + `tools/installer.py`（默认按用户安装）；`tools/sign.py`（证书只从 Secret/环境变量进入）；CI 条件签名 + `installer-win-x64` 产物 |
+| **UAC「勾选即重启」（P3-1 的可执行部分）** | 管理页编辑器勾选 isSudo 即显示「以管理员身份重启」；修复固定互斥名导致的"重启后应用直接消失"；截图 `customer-manager-sudo` 浅/深进基线 |
+| **Linux 两条时间敏感 flaky** | 配置自动加载改为"后发起者胜出"+可等待落定；流程测试把"暂停后立即断言"改为有上限的条件等待（30s） |
+| **商店遍历重跑（P2-3 收口）** | 56 个目标 **21 通过 / 5 InstallFailed / 26 NoVersion / 4 SkippedManual**；5 个失败经独立探测确认全是网络（go.dev、GitHub、python.org、dlcdn.apache.org、neo4j CDN），非模块缺陷；`apache`/`nginx`/`bun`/`zincsearch`/`memcached`/`ruby` 复测 PASS；`temporal` 大体积单独复测 **PASS**（StartFailed 修复确认）；`elasticsearch` 被上游 CDN 断连，未能验证；JSONL 与归类入库 `docs/evidence/2026-12-07-store-sweep/`；顺带修 `WriteJsonl` 的 UTF-8 BOM |
+| 仍待做 | 49 条长诊断裁决、签名证书/安装器真机安装、UAC 与 Linux 人工验收、`elasticsearch` 在可达网络下复测、其余大体积模块（java/mongodb/ollama 等）遍历 |
 
 > 顺带澄清 P2-3 的现状：12-05 那次 sweep 报出的 `apache`/`bun`/`golang`/`zincsearch`/`cliproxyapi`/`memcached`
 > 「可执行文件不存在」，其 `binLayout` 现在都已改成包内真实布局（如 `{root}/Apache24/bin/httpd.exe`、

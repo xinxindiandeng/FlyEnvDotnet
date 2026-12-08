@@ -655,13 +655,26 @@ IReadOnlyList<SiteSpec> ListSites();  SiteSpec? FindSite(string name);
 
 ```
 CreateSiteAsync(spec)
- ① 校验：root 真实路径（I4 PathGuard）；别名/域名合法；端口无冲突（I1 端口探测）
- ② hosts 写入（Helper，幂等+备份）：<ip>  <domain> [alias...]（ipv6 可选）
+ ⓪ 输入归一（SiteAddressParser，**取锁之前**）：用户会直接从地址栏粘 `http://demo.test:8080/`，
+    协议头/路径/userinfo 丢掉；域名里写明的端口**优先于**入参端口字段。
+    锁键必须用归一后的域名——否则 `demo.test:8080` 与 `demo.test` 会各拿一把锁、同时写同一个 conf
+    （两把锁保护同一个文件 = 没有锁）。归一规则见 FLY1607：只有"确实出现过协议头"时斜杠才是分隔符，
+    `a/b` 一律如实报「域名无效」，不静默截断成 `a`。
+ ① 校验：root 真实路径（I4 PathGuard）；别名/域名合法；端口无冲突（I1 端口探测）；
+    **同名拒绝**（`app.site.exists`）——本工程 conf 按域名命名，同名不同端口无从落地
+    （上游按 host.id 命名所以只拒绝「同名+同端口」；要改字段走 UpdateSiteAsync）。
+ ② hosts 写入（Helper，幂等+备份）：<ip>  <domain> [alias...]（ipv6 可选）。
+    整行都是回环名（localhost / *.localhost / 127.0.0.1 / ::1）时**跳过写入**（写进去只会污染 hosts）；
+    真实写入/移除后刷一次 DNS 缓存（`ipconfig /flushdns`，best-effort：找不到命令/被拦/超时都不抛）。
  ③ SSL：useSsl=true → MkCert（M1 工具模块）：签发 {domain}.pem + {domain}.key →
     存 Site.ssl.cert/key（路径）；autoSsl=true → 首次启动时自动签发
  ④ 配置生成（M 层）：按 Web 服务器（nginx/apache/caddy…）渲染站点 conf 段：
-    server_name/root/php-fpm 转发/reverseProxy 规则（path → upstream URL）/
-    ssl 证书路径；写 sites.d/<domain>.conf（快照测试 Verify）
+    server_name/root/php-fpm 转发/reverseProxy 规则（path → upstream URL）/ssl 证书路径/
+    rewrite include/**站点日志**（`access_log` → `{vhost}/logs/{域名}.log`，
+    `error_log` → `{域名}.error.log`；**日志目录由本步先 CreateDirectory**，FLY1608）/
+    `.git`·`.env` 拦截与 `.well-known` 放行、静态资源 expires。
+    建站时还会按根目录特征**自动填伪静态**（WordPress 三目录齐 / vendor/laravel / vendor/yiisoft /
+    thinkphp），用户已填则是原样保留、一个字不改。
  ⑤ 生效：经 A3 → **整重启** Web 服务器模块。为什么不是 reload：Windows 版 nginx 的
     `-s reload` 在新 worker 起不来时仍返回 0（error.log 只有 `worker process … exited with code 5`），
     "命令成功"与"配置生效"不是一回事（2026-12-03 实测改端口后站点仍在旧端口，FLY1605）。
@@ -679,7 +692,7 @@ CreateSiteAsync(spec)
 
 - **反向代理规则**（`ReverseProxyRule`）：`pathPrefix → upstreamUrl`（如 `/api → http://127.0.0.1:3000`）——Web 服务器层生成 `location /api { proxy_pass … }`；`projectPort` 字段支持「项目服务端口直连」模式。
 - **Cloudflare Tunnel**（关联 Cloudflared 模块）：站点 → tunnel 配置段生成（域名 ↔ 本地站点 URL）→ `cloudflared tunnel run` 作为托管进程（A3）→ 隧道状态并入站点详情。
-- **删除站点**：hosts 还原（备份比对）→ 站点 conf 移除 → reload → Sites 快照移除。
+- **删除站点**：hosts 还原（备份比对）→ 站点 conf/rewrite/include **+ 站点日志文件**（`.log`/`.error.log`）移除 → 整重启 → Sites 快照移除。日志必须一起删：留着的话同名重建会把上一轮的错误混进新站点日志，排查时看到的是"上一个站点的历史"。
 
 ### A16 软件包管理（PackageManager，原 DownloadManager 重定义）
 

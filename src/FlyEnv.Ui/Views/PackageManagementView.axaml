@@ -18,7 +18,13 @@
         <ListBox.ItemTemplate>
           <DataTemplate>
             <WrapPanel Margin="2">
-              <TextBlock Text="{Binding Version}" VerticalAlignment="Center" />
+              <!-- 版本号本身就是"复制下载地址"的入口（对齐原版点库名复制），
+                   悬停显示地址：想用浏览器/下载器直接抓包的用户不必去翻源。 -->
+              <Button Classes="link" Content="{Binding Version}"
+                      ToolTip.Tip="{Binding Url}"
+                      VerticalAlignment="Center"
+                      Command="{Binding $parent[ItemsControl].DataContext.CopyUrlCommand}"
+                      CommandParameter="{Binding}" />
               <controls:SourceBadgeControl SourceId="{Binding SourceId}" />
               <controls:PackageStateBadgeControl State="{Binding State}" />
             </WrapPanel>

@@ -364,6 +364,25 @@ internal static partial class Program
         // ④ 自定义模块运行页（执行项 / 配置 / 日志三页签，走真实注册路径）
         CapturePage("module:demo", "main-window-customer-module", Light);
 
+        // ④-0 管理页编辑器里勾选「需要管理员权限」后的形态：
+        // 头部应就地出现「以管理员身份重启」（用户不必先保存再去模块页找入口）。
+        // 可见性由 VM 计算、按钮由绑定控制；"绑定写错→按钮静默消失"只有像素能证，
+        // 与 sudo 徽章那组图同一理由。窗口在浅色段创建，深色段与浅色复位处各拍一张。
+        var managerVm = new CustomerModuleManagerViewModel(
+            Path.Combine(workspace.Dir, "customer-manager-shot.json"),
+            context.Registry, context.PageRegistry, context.Vm,
+            new CustomerModuleRuntime(new StubExecutor(), new StubElevationService(ElevationStatus.NotElevated)),
+            Array.Empty<CustomerModuleDefinition>());
+        managerVm.NewCommand.Execute(null);
+        managerVm.EditId = "priv-tools";
+        managerVm.EditLabel = "提权工具";
+        managerVm.EditItems[0].Id = "hosts";
+        managerVm.EditItems[0].Name = "改写 hosts";
+        managerVm.EditItems[0].Command = "cmd /c copy /y hosts.bak %SystemRoot%\\System32\\drivers\\etc\\hosts";
+        managerVm.EditItems[0].IsSudo = true;
+        var managerWindow = ShowWindow(
+            new CustomerModulesView(managerVm), "FlyEnv.NET · 自定义模块管理", 1000, 820);
+
         // ④-1 折叠态（268 → 64px，只剩图标列）：此前从未进基线，折叠后标记是否居中、
         // 行是否被 48px 内容宽裁掉，都没有像素证据。走真实折叠入口（与用户点折叠键同一条路径
         // 的 ToggleSidebarCommand → RequestToggleSidebar），不直接改控件宽度——后者截不到
@@ -439,6 +458,8 @@ internal static partial class Program
         CapturePage("global:settings", "main-window-settings", Dark);
         CapturePage("global:service-overview", "service-overview", Dark);
         CapturePage("module:demo", "main-window-customer-module", Dark);
+        // 管理页编辑器的提权入口：深色下按钮与说明文字是否仍可辨。
+        Add("customer-manager-sudo", Dark, managerWindow);
 
         // 折叠态深色：折叠时只留 24px 底块，是"深色下对比度最容易掉到看不见"的形态
         // （底块 SurfaceAlt 与侧边栏底只差一档亮度，标记又只有 10px 字号）。
@@ -495,6 +516,8 @@ internal static partial class Program
         badgeWindow.Close();
         Add("customer-module-sudo", Light, sudoWindow);
         Add("diagnostics", Light, diagWindow);
+        Add("customer-manager-sudo", Light, managerWindow);
+        managerWindow.Close();
         var tabs = moduleView.GetVisualDescendants().OfType<TabControl>().FirstOrDefault();
         if (tabs is not null)
         {
@@ -568,6 +591,12 @@ internal static partial class Program
 
         foreach (var shot in shots)
             Console.WriteLine(shot.Path);
+
+        // 输出目录里的旧图：场景改名/删除后，上一轮的 PNG 仍躺在 OutDir，
+        // 于是"本次覆盖 N 个场景"的目录里会出现 N+1 张图——评审照目录数张数、
+        // 或拿那张旧图当证据，都会得到错误结论。比对只遍历本次渲染出的 shot，
+        // 所以这种残留**永远不会**让门禁变红，只能主动清（与基线侧的过期清理同一条理由）。
+        PruneStaleOutputs(shots, options);
 
         // 基线目录存在即自动门禁：本地跑一次就知道"有没有改坏别的页面"。
         if (options.Update)
@@ -726,6 +755,46 @@ internal static partial class Program
     }
 
     // ===== 基线：写入 / 比对 =====
+
+    /// <summary>
+    /// 清掉 OutDir 顶层本轮没有产出的旧截图（子目录 <c>diff/</c> 由 Check 自己管）。
+    /// </summary>
+    /// <remarks>
+    /// 为什么需要：<see cref="Check"/> 遍历的是**本次渲染出的 shots**，不遍历目录，
+    /// 因此"截图有 41 张、基线 40 张"这种不一致永远不会被判失败——它不是门禁变红，
+    /// 而是门禁根本没看过那张图。留下的唯一后果是人在评审时多数一张、或把过期图当证据。
+    /// 与 <see cref="WriteBaseline"/> 清理过期基线是同一件事的两侧。
+    /// <para>
+    /// 两个安全边界：①OutDir 与 BaselineDir 相同时不清（否则等于替用户删基线，
+    /// 而诸如图片本身是否该存在应由 --update 决定）；②只删 <c>*.png</c> 且仅在顶层，
+    /// 不递归、不碰用户可能放进去的说明文件。
+    /// </para>
+    /// </remarks>
+    private static void PruneStaleOutputs(List<Shot> shots, Options options)
+    {
+        var outFull = Path.GetFullPath(options.OutDir);
+        if (string.Equals(outFull, Path.GetFullPath(options.BaselineDir), StringComparison.OrdinalIgnoreCase))
+            return;
+        if (!Directory.Exists(options.OutDir))
+            return;
+
+        var live = shots.Select(s => s.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in Directory.GetFiles(options.OutDir, "*.png"))
+        {
+            if (live.Contains(Path.GetFileName(path)))
+                continue;
+            try
+            {
+                File.Delete(path);
+                Console.WriteLine("[shots] 清理上轮残留截图 " + Path.GetFileName(path));
+            }
+            catch (IOException)
+            {
+                // 被看图工具占用时留着：它是过期图，不影响本次判定，也不必让门禁失败。
+                Console.Error.WriteLine("[shots] 残留截图被占用，未能清理：" + Path.GetFileName(path));
+            }
+        }
+    }
 
     private static int WriteBaseline(List<Shot> shots, Options options)
     {

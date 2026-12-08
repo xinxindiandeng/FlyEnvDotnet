@@ -15,8 +15,8 @@
 
   <Style Selector="Button">
     <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="Padding" Value="13,6" />
-    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="Padding" Value="14,7" />
+    <Setter Property="MinHeight" Value="34" />
     <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Brush.BorderStrong}" />
     <Setter Property="BorderThickness" Value="1" />
@@ -129,8 +129,8 @@
 
   <!-- 小号：表格行内动作、密集工具条 -->
   <Style Selector="Button.sm">
-    <Setter Property="MinHeight" Value="26" />
-    <Setter Property="Padding" Value="9,3" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="10,4" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="CornerRadius" Value="6" />
   </Style>
@@ -139,8 +139,8 @@
 
   <Style Selector="TextBox">
     <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="Padding" Value="10,6" />
-    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="Padding" Value="11,7" />
+    <Setter Property="MinHeight" Value="34" />
     <Setter Property="Background" Value="{DynamicResource Brush.SurfaceAlt}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Brush.BorderStrong}" />
     <Setter Property="BorderThickness" Value="1" />
@@ -168,8 +168,8 @@
 
   <Style Selector="ComboBox">
     <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="MinHeight" Value="32" />
-    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Padding" Value="11,6" />
     <Setter Property="Background" Value="{DynamicResource Brush.SurfaceAlt}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Brush.BorderStrong}" />
     <Setter Property="BorderThickness" Value="1" />
@@ -188,14 +188,14 @@
 
   <Style Selector="ComboBoxItem">
     <Setter Property="CornerRadius" Value="6" />
-    <Setter Property="Padding" Value="9,5" />
+    <Setter Property="Padding" Value="10,6" />
     <Setter Property="Margin" Value="2,1" />
   </Style>
 
   <Style Selector="CheckBox">
     <Setter Property="CornerRadius" Value="4" />
-    <Setter Property="Padding" Value="4,3" />
-    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Padding" Value="5,4" />
+    <Setter Property="MinHeight" Value="28" />
     <Setter Property="FontSize" Value="12.5" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
   </Style>
@@ -232,8 +232,8 @@
   <Style Selector="ListBoxItem">
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Margin" Value="0,1" />
-    <Setter Property="Padding" Value="10,7" />
-    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Padding" Value="12,8" />
+    <Setter Property="MinHeight" Value="36" />
     <Setter Property="FontSize" Value="12.5" />
   </Style>
 
@@ -253,9 +253,9 @@
   <!-- ================= 页签 ================= -->
 
   <Style Selector="TabItem">
-    <Setter Property="Padding" Value="12,6" />
+    <Setter Property="Padding" Value="14,7" />
     <Setter Property="Margin" Value="0,0,4,0" />
-    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="MinHeight" Value="32" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="FontSize" Value="12.5" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />

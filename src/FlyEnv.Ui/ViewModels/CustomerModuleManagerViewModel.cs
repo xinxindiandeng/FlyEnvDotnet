@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FlyEnv.Application.CustomerModules;
+using FlyEnv.Application.Execution;
 using FlyEnv.Application.Registry;
 using FlyEnv.Core.Errors;
 using FlyEnv.Core.ModuleContracts;
@@ -132,6 +134,7 @@ public sealed partial class CustomerModuleManagerViewModel : ObservableObject
     private readonly IPageRegistry _pages;
     private readonly MainViewModel _sidebar;
     private readonly CustomerModuleRuntime? _runtime;
+    private readonly Action? _exitAfterRestart;
     private readonly List<CustomerModuleDefinition> _definitions = new();
 
     /// <summary>正在编辑的原标识（空=新建）。</summary>
@@ -147,19 +150,26 @@ public sealed partial class CustomerModuleManagerViewModel : ObservableObject
     /// <param name="sidebar">侧栏 VM（重建分组数据）。</param>
     /// <param name="runtime">自定义模块运行时（null=页面只读展示）。</param>
     /// <param name="initial">初始定义集（通常为启动时加载的目录）。</param>
+    /// <param name="exitAfterRestart">
+    /// 以管理员重启成功后结束当前实例（组合根注入；null=只拉起新实例）。
+    /// 说明：编辑页勾选「需要管理员权限」时即出现重启入口——用户不需要先保存、
+    /// 再去模块页找按钮，这正是"勾选后重启获取 UAC"的落点。
+    /// </param>
     public CustomerModuleManagerViewModel(
         string path,
         IModuleRegistry registry,
         IPageRegistry pages,
         MainViewModel sidebar,
         CustomerModuleRuntime? runtime = null,
-        IEnumerable<CustomerModuleDefinition>? initial = null)
+        IEnumerable<CustomerModuleDefinition>? initial = null,
+        Action? exitAfterRestart = null)
     {
         _path = path ?? string.Empty;
         _registry = registry;
         _pages = pages;
         _sidebar = sidebar;
         _runtime = runtime;
+        _exitAfterRestart = exitAfterRestart;
         if (initial is not null)
             _definitions.AddRange(initial);
         RefreshModules();
@@ -214,8 +224,31 @@ public sealed partial class CustomerModuleManagerViewModel : ObservableObject
     /// <summary>定义文件路径（界面展示；空=不可保存）。</summary>
     public string DefinitionPath => _path;
 
+    /// <summary>
+    /// 是否显示「以管理员身份重启」入口：编辑器开着、至少一个执行项勾了「需要管理员权限」，
+    /// 且当前是"可提权但未提权"的状态。
+    /// </summary>
+    public bool CanRestartElevated
+        => IsEditorOpen
+           && _runtime is not null
+           && _runtime.ElevationStatus == ElevationStatus.NotElevated
+           && EditItems.Any(item => item.IsSudo);
+
+    /// <summary>以管理员身份重启应用（新实例起来后由组合根退出当前实例）。</summary>
+    [RelayCommand]
+    private void RestartElevated()
+    {
+        if (!CanRestartElevated || _runtime is null)
+            return;
+        if (_runtime.TryRestartElevated())
+            _exitAfterRestart?.Invoke();
+    }
+
     // 切换选中行 → 清掉"待确认删除"状态（避免误删另一个模块）。
     partial void OnSelectedModuleChanged(CustomerModuleRow? value) => _pendingDeleteId = string.Empty;
+
+    // 编辑区开关会改变「重启获取管理员权限」入口的可见性。
+    partial void OnIsEditorOpenChanged(bool value) => OnPropertyChanged(nameof(CanRestartElevated));
 
     /// <summary>新建：打开空编辑器。</summary>
     [RelayCommand]
@@ -229,6 +262,7 @@ public sealed partial class CustomerModuleManagerViewModel : ObservableObject
         EditLogPaths = string.Empty;
         EditItems.Clear();
         EditItems.Add(NewItemRow());
+        OnPropertyChanged(nameof(CanRestartElevated));
         EditorTitle = UiStrings.CustomerEditorNew;
         IsEditorOpen = true;
         Status = string.Empty;
@@ -261,6 +295,7 @@ public sealed partial class CustomerModuleManagerViewModel : ObservableObject
             EditItems.Add(NewItemRow(CustomerItemEditorViewModel.From(item)));
         if (EditItems.Count == 0)
             EditItems.Add(NewItemRow());
+        OnPropertyChanged(nameof(CanRestartElevated));
         EditorTitle = string.Format(CultureInfo.CurrentCulture, UiStrings.CustomerEditorEdit, module.Label);
         IsEditorOpen = true;
         Status = string.Empty;
@@ -376,11 +411,23 @@ public sealed partial class CustomerModuleManagerViewModel : ObservableObject
     // ---- 内部装配 ----
 
     // 新建编辑行并挂上移除回调（行内按钮自己消失，无需 XAML 跨层找父 VM）。
+    // 同时盯住 IsSudo：勾选/取消勾选决定「以管理员身份重启」入口是否出现。
     private CustomerItemEditorViewModel NewItemRow(CustomerItemEditorViewModel? row = null)
     {
         var item = row ?? new CustomerItemEditorViewModel();
-        item.RemoveRequested = target => EditItems.Remove(target);
+        item.RemoveRequested = target =>
+        {
+            EditItems.Remove(target);
+            OnPropertyChanged(nameof(CanRestartElevated));
+        };
+        item.PropertyChanged += OnEditItemPropertyChanged;
         return item;
+    }
+
+    private void OnEditItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(CustomerItemEditorViewModel.IsSudo))
+            OnPropertyChanged(nameof(CanRestartElevated));
     }
 
     private CustomerModuleDefinition BuildDraft() => new()

@@ -279,6 +279,7 @@ internal static class SweepCommands
         var dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);
-        File.WriteAllText(path, builder.ToString(), Encoding.UTF8);
+        // 不能带 BOM：JSONL 是逐行 JSON，python json.loads 等解析器会把 BOM 当成非法首字符。
+        File.WriteAllText(path, builder.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 }

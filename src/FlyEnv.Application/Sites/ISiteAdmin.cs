@@ -19,6 +19,12 @@ public interface ISiteAdmin
     /// <summary>查询单个站点（不存在返回 null）。</summary>
     SiteSpec? FindSite(string name);
 
+    /// <summary>读取站点生成的 vhost conf 文本（不存在返回 null）。</summary>
+    string? GetVhostConfig(string name);
+
+    /// <summary>保存手动编辑的 vhost conf：nginx -t 通过才生效，失败回滚。</summary>
+    Task<OperationResult> SaveVhostConfigAsync(string name, string content, CancellationToken ct);
+
     /// <summary>创建站点（hosts → SSL → conf → nginx -t → reload → 持久化）。</summary>
     /// <param name="site">站点定义。</param>
     /// <param name="ct">取消令牌。</param>

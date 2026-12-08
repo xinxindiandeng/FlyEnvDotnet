@@ -74,6 +74,8 @@ internal static partial class UiStrings
     public static string BtnUninstall => StringCatalog.Get("ui.btn.uninstall");
     public static string StatusUninstalled => StringCatalog.Get("ui.status.uninstalled");
     public static string StatusUninstallFailed => StringCatalog.Get("ui.status.uninstallFailed");
+    // 复制下载地址成功：原版点库名就复制并弹「复制成功」，这条对齐它。
+    public static string StatusCopiedUrl => StringCatalog.Get("ui.status.copiedUrl");
     public static string ServicePorts => StringCatalog.Get("ui.service.ports");
     public static string StatusOpenFailed => StringCatalog.Get("ui.status.openFailed");
 

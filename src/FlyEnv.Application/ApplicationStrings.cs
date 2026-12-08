@@ -71,6 +71,9 @@ internal static class ApplicationStrings
         StringCatalog.Register("app.ai.prompt.explain", "命令解释");
         // 站点（A15）
         StringCatalog.Register("app.site.invalidName", "站点域名无效：{0}");
+        StringCatalog.Register("app.site.invalidPort", "站点域名里的端口无效（应为 1–65535）：{0}");
+        StringCatalog.Register("app.site.exists",
+            "站点 {0} 已存在：改字段请用「编辑」（命令行 `site update {0} ...`），新建请换一个域名");
         StringCatalog.Register("app.site.rootMissing", "站点根目录不存在：{0}");
         StringCatalog.Register("app.site.notFound", "站点不存在：{0}");
         StringCatalog.Register("app.site.hostsDenied", "无法写入 hosts（需要管理员权限）：{0}。可加 --skip-hosts 跳过，自行把域名指向 127.0.0.1");
@@ -179,6 +182,12 @@ internal static class ApplicationStrings
 
     /// <summary>站点域名无效（{0}=域名）。</summary>
     public static string SiteInvalidName => StringCatalog.Get("app.site.invalidName");
+
+    /// <summary>站点域名里的端口无效（{0}=原始输入）。</summary>
+    public static string SiteInvalidPort => StringCatalog.Get("app.site.invalidPort");
+
+    /// <summary>同名站点已存在（{0}=域名）。</summary>
+    public static string SiteExists => StringCatalog.Get("app.site.exists");
 
     /// <summary>站点根目录不存在（{0}=路径）。</summary>
     public static string SiteRootMissing => StringCatalog.Get("app.site.rootMissing");

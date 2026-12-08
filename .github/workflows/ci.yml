@@ -172,6 +172,11 @@ jobs:
     name: package (win-x64, self-contained)
     runs-on: windows-latest
     needs: build-test
+    # 签名是可选能力：证书只能来自仓库 Secret（不落盘、不进仓库）。
+    # GitHub 不允许在 if 里直接读 secrets，所以先映射到 job env 再判空。
+    env:
+      FLYENV_SIGN_PFX_B64: ${{ secrets.FLYENV_SIGN_PFX_B64 }}
+      FLYENV_SIGN_PFX_PASSWORD: ${{ secrets.FLYENV_SIGN_PFX_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
@@ -201,9 +206,68 @@ jobs:
             exit 1
           }
 
+      # 签名（可选）：先签发布目录里的 exe，再打安装包——安装包会把 exe 压进去，
+      # 反过来做只会签到一个"装着未签名文件"的 setup。Secret 有证书才跑；
+      # --require 让"配了证书但签失败"立刻红，避免把未签名产物当已签名发出去。
+      - name: Sign binaries
+        if: env.FLYENV_SIGN_PFX_B64 != ''
+        shell: pwsh
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'flyenv-sign.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:FLYENV_SIGN_PFX_B64))
+          $env:FLYENV_SIGN_PFX = $pfx
+          try {
+            python tools/sign.py out/publish/win-x64 --require
+            if ($LASTEXITCODE -ne 0) { throw "sign.py exit $LASTEXITCODE" }
+          }
+          finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+          }
+
       - name: Upload package
         uses: actions/upload-artifact@v4
         with:
           name: package-win-x64
           path: out/publish/win-x64
+          retention-days: 14
+
+      # 安装包（阻塞）：用户拿到的是 setup.exe，而不是一个需要自己解压运行的目录。
+      # Inno Setup 在 runner 上通过 choco 装（镜像自带 chocolatey）。
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          python tools/installer.py --rid win-x64 2>&1 | Tee-Object -FilePath installer.md
+          $code = $LASTEXITCODE
+          Get-Content installer.md | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if ($code -ne 0) {
+            $tail = (Get-Content installer.md -Tail 20) -join ' ~ '
+            $msg = if ($tail.Length -gt 900) { $tail.Substring(0, 900) } else { $tail }
+            Write-Host "::error title=installer failed::exit=$code $msg"
+            exit 1
+          }
+
+      # 安装包本身也要签名（用户双击前看到的"未知发布者"来自这里，不是里面的 exe）。
+      - name: Sign installer
+        if: env.FLYENV_SIGN_PFX_B64 != ''
+        shell: pwsh
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'flyenv-sign.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:FLYENV_SIGN_PFX_B64))
+          $env:FLYENV_SIGN_PFX = $pfx
+          try {
+            python tools/sign.py --installer out/installer --require
+            if ($LASTEXITCODE -ne 0) { throw "sign.py exit $LASTEXITCODE" }
+          }
+          finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-win-x64
+          path: out/installer/*-setup.exe
           retention-days: 14

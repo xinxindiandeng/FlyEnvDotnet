@@ -16,6 +16,14 @@ public class PackageStoreTests : IDisposable
     // 索引文件登记表：进 IDisposable 统一删（以前有的用例删了、有的没删，全量测试每次留 56 个）。
     private readonly List<string> _indexPaths = new();
 
+    // 每个 store 的根目录（索引文件放在里面），Dispose 时整树删。
+    // 为什么索引不能直接放 TEMP 根：调用方拿 `Path.GetDirectoryName(indexPath)` 当"程序目录"，
+    // 于是它在 **TEMP 根**下建出 `modules/php/<v>`，而自己的 finally 只删那一层 →
+    // TEMP 根上残留 `modules/php`（实测：`%TEMP%/modules/php` 与 `out/tmp/modules/php` 两处都有，
+    // 后者的成因是 TMP 被门禁指到 out/tmp）。这正是 FLY1606 的同类问题：目录不在自己名下，
+    // 就一定会留残骸——先给它一个**属于自己的根**，删根就必然干净。
+    private readonly List<string> _roots = new();
+
     /// <inheritdoc />
     public void Dispose()
     {
@@ -39,11 +47,32 @@ public class PackageStoreTests : IDisposable
             }
         }
         _indexPaths.Clear();
+
+        foreach (var root in _roots)
+        {
+            try
+            {
+                if (Directory.Exists(root))
+                    Directory.Delete(root, recursive: true);
+            }
+            catch (IOException)
+            {
+                // 同上：清不掉只是残留，不掩盖断言失败。
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // 同上。
+            }
+        }
+        _roots.Clear();
     }
 
     private PackageStore BuildStore(out string indexPath)
     {
-        indexPath = Path.Combine(Path.GetTempPath(), "flyenv-idx-" + Guid.NewGuid().ToString("N") + ".json");
+        var root = Path.Combine(Path.GetTempPath(), "flyenv-idx-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        _roots.Add(root);
+        indexPath = Path.Combine(root, "packages.index.json");
         _indexPaths.Add(indexPath);
         var atomic = new AtomicFileStore(FlyEnvJsonContext.Default);
         return new PackageStore(atomic, indexPath, FlyEnvJsonContext.Default);

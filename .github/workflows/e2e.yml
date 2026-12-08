@@ -1,0 +1,154 @@
+name: e2e
+
+# 真链路端到端：下载商店里的**真实**模块 → 起真实进程 → 从外部验证业务效果。
+#
+# 与 ci.yml / store-sweep.yml 的分工：
+#   ci.yml          ：编译 + 单测 + UI 渲染冒烟。全部用替身，快、稳定，挡 PR。
+#   store-sweep.yml ：把商店里每个服务「装一遍、起一遍、停一遍」。证明"能装能起"。
+#   e2e.yml（本文件）：证明"起来了以后真的干活"——
+#                      nginx 要能返回我们写的那份 HTML；php 要真的执行脚本；
+#                      mysql 要能增删改查且重启后数据还在；phpMyAdmin 要能登录并操作库。
+#
+# 为什么单独一个 workflow：
+#   ① 要下载数百 MB 真实包（mysql 单包就 ~250MB），放进 PR 门禁会把每次提交都拖慢；
+#   ② 依赖外网（GitHub Releases），外网抖动时不该让代码门禁变红；
+#   ③ 占用真实端口与磁盘，属于"重量级验证"，不是每次 push 都值得跑。
+# 但仍要能自动发现回归：push 到 ci/main 且命中 src 或本用例目录时自动跑。
+on:
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: '只跑匹配的用例（xunit filter，留空=全部；例：FullyQualifiedName~PhpE2eTests）'
+        required: false
+        default: ''
+  push:
+    branches: [ci, main, master]
+    # 只在"可能影响真链路"的路径上触发：产品源码 / 本用例 / 本流水线。
+    # 只改文档或样式表时不跑——省额度，也避免无意义的红。
+    paths:
+      - 'src/FlyEnv.Cli/**'
+      - 'src/FlyEnv.Application/**'
+      - 'src/FlyEnv.Infrastructure/**'
+      - 'src/FlyEnv.Core/**'
+      - 'src/FlyEnv.Modules/**'
+      - 'tests/FlyEnv.E2E.Tests/**'
+      - '.github/workflows/e2e.yml'
+  schedule:
+    # 每周一 03:00 CST（周日 19:00 UTC）：即使没人改代码，也能发现"上游包/源失效"。
+    - cron: '0 19 * * 0'
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: e2e real-chain (windows)
+    runs-on: windows-latest
+    # mysql 首次 --initialize + 四个场景串行 + 下载：给足余量。
+    timeout-minutes: 90
+    env:
+      # 门控：E2E 用例默认 Skip，只有这里打开才真的跑（见 E2eFactAttribute）。
+      FLYENV_E2E: '1'
+      # 证据目录：用例在删除运行目录前把站点 conf / 日志拷到这里，失败时上传。
+      FLYENV_E2E_EVIDENCE: ${{ runner.temp }}\e2e-evidence
+      # dotnet 自身消息用英文：报告里"已跳过/失败"混着中文时不好 grep。
+      # 产品 CLI 的输出语言由代码里的 StringCatalog.DefaultCulture 钉住，不受此变量影响。
+      DOTNET_CLI_UI_LANGUAGE: en
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # runner 预装的 Android SDK / Java 等与本项目无关却占数 GB；
+      # mysql + php + nginx + phpmyadmin 解压后约 1.5GB，留出余量更稳。
+      - name: Free disk (windows)
+        shell: pwsh
+        run: |
+          Get-PSDrive C | Select-Object Used,Free
+          foreach ($p in @("$env:ProgramFiles\Android", "$env:ProgramFiles\Java",
+                           "C:\hostedtoolcache\windows\Java_11*", "C:\hostedtoolcache\windows\Java_17*")) {
+            if (Test-Path $p) { Remove-Item -Recurse -Force $p -ErrorAction SilentlyContinue }
+          }
+          Get-PSDrive C | Select-Object Used,Free
+
+      - name: Restore
+        run: dotnet restore FlyEnv.slnx --locked-mode
+
+      # E2E 项目刻意**不引用** CLI（黑盒），所以必须显式构建 CLI ——
+      # 只 build 测试项目的话，flyenv.exe 根本不存在，全部用例会以"找不到 exe"失败。
+      - name: Build CLI + E2E (Release)
+        run: |
+          dotnet build src/FlyEnv.Cli/FlyEnv.Cli.csproj -c Release --no-restore -warnaserror
+          dotnet build tests/FlyEnv.E2E.Tests/FlyEnv.E2E.Tests.csproj -c Release --no-restore -warnaserror
+
+      # 断言的判据全在这里被真正检验：HTTP 正文、SQL 行数据、进程实况。
+      # 失败时把每条用例的断言消息写进 check-run annotation —— job 日志要登录才能下载，
+      # 而注解匿名可读，这是"红了以后别人也能看到原因"的唯一途径。
+      - name: Run real-chain e2e
+        shell: pwsh
+        run: |
+          $env:FLYENV_CLI_PATH = Join-Path $env:GITHUB_WORKSPACE 'src\FlyEnv.Cli\bin\Release\net10.0\flyenv.exe'
+          if (-not (Test-Path $env:FLYENV_CLI_PATH)) { throw "CLI 未构建：$env:FLYENV_CLI_PATH" }
+          Write-Host "CLI: $env:FLYENV_CLI_PATH"
+
+          $filter = "${{ inputs.filter }}"
+          $testArgs = @(
+            'test', 'tests/FlyEnv.E2E.Tests', '-c', 'Release', '--no-build',
+            '--logger', 'trx;LogFileName=e2e.trx',
+            '--results-directory', 'TestResults',
+            '--logger', 'console;verbosity=normal'
+          )
+          if ($filter) { $testArgs += @('--filter', $filter) }
+
+          & dotnet @testArgs *> e2e.log
+          $code = $LASTEXITCODE
+          Get-Content e2e.log | Write-Host
+
+          # 摘要进 step summary：一眼能看到跑了几条、跳了几条、谁挂了。
+          Select-String -Path e2e.log -Pattern 'Passed!|Failed!|Skipped' |
+            ForEach-Object { $_.Line } | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+          if ($code -ne 0) {
+            $detail = ''
+            $trx = Get-ChildItem -Recurse -Filter *.trx TestResults -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($trx) {
+              try {
+                [xml]$doc = Get-Content $trx.FullName
+                $failed = $doc.TestRun.Results.UnitTestResult | Where-Object { $_.outcome -eq 'Failed' }
+                $detail = ($failed | ForEach-Object {
+                    $msg = "$($_.Output.ErrorInfo.Message)"
+                    $msg = ($msg -replace "`r", ' ' -replace "`n", ' ').Trim()
+                    if ($msg.Length -gt 700) { $msg = $msg.Substring(0, 700) + ' …' }
+                    "$($_.testName) :: $msg"
+                  }) -join ' ;; '
+              } catch {
+                $detail = "trx 解析失败：$($_.Exception.Message)"
+              }
+            }
+            if (-not $detail) {
+              # 兜底：trx 没生成（进程直接崩）时，抓日志里的失败行。
+              $detail = (Select-String -Path e2e.log -Pattern '^\s+(Failed|失败)\s' |
+                  ForEach-Object { $_.Line.Trim() }) -join ' ;; '
+            }
+            $detail = ($detail -replace '%', '%25')
+            if ($detail.Length -gt 8000) { $detail = $detail.Substring(0, 8000) + ' …' }
+            Write-Host "::error title=e2e 真链路失败（exit $code）::$detail"
+            exit 1
+          }
+
+      # 失败时最需要的是"渲染出来的 conf 长什么样、站点日志写了什么"。
+      # 用例在删目录前已把这两样拷到证据目录（很小，几百 KB）。
+      - name: Upload e2e artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-windows
+          path: |
+            e2e.log
+            TestResults/**
+            ${{ runner.temp }}/e2e-evidence/**
+          if-no-files-found: ignore
+          retention-days: 14

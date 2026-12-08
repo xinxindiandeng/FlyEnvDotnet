@@ -33,6 +33,7 @@ var options = new DesktopOptions
     RunPath = AppContext.BaseDirectory,
     // `--pipe` 用于「以管理员身份重启」：旧实例仍持有默认管道名，
     // 新实例若同名会被单实例检查判为重复启动而直接退出（用户看到的只是"点了没反应"）。
+    // 单实例互斥名由管道名派生（见 DesktopBootstrapper.StartAsync），两者必须一起换。
     PipeName = ReadOption(args, "--pipe")
                ?? Environment.GetEnvironmentVariable("FLYENV_PIPE")
                ?? "flyenv.desktop",
