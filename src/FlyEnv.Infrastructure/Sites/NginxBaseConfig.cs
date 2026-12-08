@@ -98,6 +98,165 @@ public static class NginxBaseConfig
         => dir.Replace('\\', '/').TrimEnd('/');
 
     /// <summary>
+    /// 把「监听了本机绑不上的端口」的 server 块整段注释掉，返回新文本与被注释的端口。
+    /// </summary>
+    /// <param name="confText">conf/nginx.conf 全文。</param>
+    /// <param name="unbindablePorts">本机无法 bind 的端口（调用方探测，通常是 80/443）。</param>
+    /// <returns>处理后的文本、实际被注释掉的端口（去重、升序）。</returns>
+    /// <remarks>
+    /// 存在理由是一次 CI 实测（2026-12-08）：官方 Windows 包自带的 conf/nginx.conf 里有一个
+    /// 写死的 <c>server { listen 80; }</c>。在 80 端口被 http.sys 或其它服务占着的机器上，
+    /// nginx 启动即 <c>[emerg] bind() to 0.0.0.0:80 failed (10013)</c> 并退出 ——
+    /// **用户站点一个都不工作，而用户自己的站点根本不在 80 上**。
+    /// 官方包那个默认块只用来显示欢迎页，对我们没有价值；注释掉它，nginx 才能只为用户的站点服务。
+    /// <code>
+    /// 为什么不是「改端口」：改成 8080 之类同样可能被占，而且等于替用户新开了一个他没要的站点。
+    /// 为什么不直接删：用户可能想恢复，注释掉可逆，且带一行说明。
+    /// </code>
+    /// <para>
+    /// 幂等：注释后的内容对扫描器不可见，第二次调用不会再找到同一块；
+    /// 一旦注释就**不再自动恢复**——端口反复被占/释放时来回改配置，比稳定更糟。
+    /// </para>
+    /// </remarks>
+    public static (string Text, IReadOnlyList<int> DisabledPorts) NeutralizeUnbindableServers(
+        string confText, IReadOnlyCollection<int> unbindablePorts)
+    {
+        ArgumentNullException.ThrowIfNull(confText);
+        ArgumentNullException.ThrowIfNull(unbindablePorts);
+        if (unbindablePorts.Count == 0)
+            return (confText, Array.Empty<int>());
+
+        var httpOpen = FindHttpBlockOpen(confText);
+        if (httpOpen < 0)
+            return (confText, Array.Empty<int>());
+        var httpClose = FindMatchingClose(confText, httpOpen);
+        if (httpClose < 0)
+            return (confText, Array.Empty<int>());
+
+        var blocks = FindChildBlocks(confText, httpOpen, httpClose, "server");
+        var disabled = new List<int>();
+        var result = confText;
+        // 从后往前替换：前一处改动不会让后面的偏移失效。
+        for (var i = blocks.Count - 1; i >= 0; i--)
+        {
+            var (start, end) = blocks[i];
+            var blockText = result[start..end];
+            var hit = ListenPorts(blockText).Where(unbindablePorts.Contains).Distinct().Order().ToList();
+            if (hit.Count == 0)
+                continue;
+
+            var replacement = CommentBlock(blockText, hit);
+            result = string.Concat(result.AsSpan(0, start), replacement, result.AsSpan(end));
+            disabled.AddRange(hit);
+        }
+
+        disabled.Sort();
+        return (result, disabled);
+    }
+
+    // 整段注释：每行前面加 "# "，行首再插一行「为什么」——没有理由的自动改动等于给用户埋雷。
+    private static string CommentBlock(string blockText, IReadOnlyList<int> ports)
+    {
+        var newline = blockText.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var sb = new StringBuilder(blockText.Length + 200);
+        sb.Append("# [FlyEnv] 下面这个 server 块监听端口 ")
+            .Append(string.Join('/', ports))
+            .Append("，而本机这个端口绑不上（http.sys 或其它服务占用）。").Append(newline);
+        sb.Append("# 留着它 nginx 会整体起不来（[emerg] bind() failed 10013），用户站点也一起不可用；").Append(newline);
+        sb.Append("# 需要时手动取消注释即可。").Append(newline);
+
+        foreach (var line in blockText.Split('\n'))
+        {
+            var text = line.TrimEnd('\r');
+            sb.Append(text.Length == 0 ? "#" : "# " + text).Append(newline);
+        }
+        return sb.ToString();
+    }
+
+    // 找 http 块里的直接子块（如 server），返回 [行首, 块尾之后) 的区间。
+    private static List<(int Start, int End)> FindChildBlocks(string text, int blockOpen, int blockClose, string keyword)
+    {
+        var found = new List<(int, int)>();
+        var depth = 0;
+        var i = blockOpen;
+        while (i < blockClose)
+        {
+            var c = text[i];
+            if (c == '#')
+            {
+                i = SkipLine(text, i);
+                continue;
+            }
+            if (c is '"' or '\'')
+            {
+                i = SkipQuoted(text, i);
+                continue;
+            }
+            if (c == '{')
+            {
+                depth++;
+                i++;
+                continue;
+            }
+            if (c == '}')
+            {
+                depth--;
+                i++;
+                continue;
+            }
+
+            if (depth == 1
+                && IsWordStart(text, i)
+                && text.AsSpan(i).StartsWith(keyword, StringComparison.OrdinalIgnoreCase)
+                && !IsWordChar(text, i + keyword.Length))
+            {
+                var j = i + keyword.Length;
+                while (j < text.Length && char.IsWhiteSpace(text[j]))
+                    j++;
+                if (j < text.Length && text[j] == '{')
+                {
+                    var close = FindMatchingClose(text, j);
+                    if (close < 0 || close > blockClose)
+                        break;
+                    var lineStart = text.LastIndexOf('\n', Math.Max(i - 1, 0)) + 1;
+                    found.Add((lineStart, close + 1));
+                    i = close + 1;
+                    continue;
+                }
+            }
+            i++;
+        }
+        return found;
+    }
+
+    // 取出块内所有生效的 listen 端口（跳过注释；`listen 80;` / `listen *:80;` / `listen 0.0.0.0:443 ssl;` 都算）。
+    private static IEnumerable<int> ListenPorts(string blockText)
+    {
+        foreach (var raw in blockText.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (!line.StartsWith("listen", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (line.Length > 6 && IsWordChar(line, 6))
+                continue; // listenxxx
+            var hash = line.IndexOf('#');
+            if (hash >= 0)
+                line = line[..hash].Trim();
+            var rest = line[6..].Trim();
+            var stop = rest.IndexOfAny([';', ' ', '\t']);
+            var token = stop < 0 ? rest : rest[..stop];
+            if (token.Length == 0)
+                continue;
+            if (token.StartsWith("unix:", StringComparison.OrdinalIgnoreCase))
+                continue;
+            var colon = token.LastIndexOf(':');
+            var portText = colon >= 0 ? token[(colon + 1)..] : token;
+            if (int.TryParse(portText, out var port))
+                yield return port;
+        }
+    }
+
+    /// <summary>
     /// 删掉指向「其它」vhost 目录、且形状为 <c>&lt;...&gt;/vhost/nginx/*.conf</c> 的 include 行。
     /// 行尾换行符原样保留（配置文件可能是 CRLF），不改动其它任何一行。
     /// </summary>

@@ -175,6 +175,79 @@ public sealed class NginxBaseConfigTests
         CountOf(text, "vhost/nginx/*.conf").Should().Be(2); // include_once 保留 + 新增真 include
     }
 
+    [Fact(DisplayName = "默认 server 监听绑不上的 80 → 整段注释，并报出被注释的端口")]
+    public void NeutralizeUnbindableServers_PortUnbindable_CommentsWholeBlock()
+    {
+        var (text, disabled) = NginxBaseConfig.NeutralizeUnbindableServers(Base, [80]);
+
+        disabled.Should().Equal(80);
+        ActiveListenLines(text).Should().BeEmpty("生效的 listen 80 必须消失，否则 nginx 仍然起不来");
+        text.Should().Contain("# [FlyEnv] 下面这个 server 块监听端口 80", "自动改动必须写清理由");
+        // 整段注释（含嵌套块）：只注释 listen 一行会留下没有 listen 的 server 块，nginx 仍按 80 处理。
+        text.Split('\n').Where(IsCommentedLine).Should().Contain(
+            line => line.Contains("location / {", StringComparison.Ordinal));
+        text.Split('\n').Where(IsCommentedLine).Should().Contain(
+            line => line.Contains("listen       80;", StringComparison.Ordinal));
+        CountOf(text, "{").Should().Be(CountOf(text, "}"), "注释不能破坏花括号配对，否则 nginx -t 直接红");
+        text.Should().Contain("worker_processes  1;", "块外内容一律不动");
+    }
+
+    [Fact(DisplayName = "默认 server 的端口能绑 → 一个字都不改")]
+    public void NeutralizeUnbindableServers_NothingUnbindable_LeavesTextAlone()
+    {
+        var (text, disabled) = NginxBaseConfig.NeutralizeUnbindableServers(Base, []);
+
+        disabled.Should().BeEmpty();
+        text.Should().Be(Base);
+    }
+
+    [Fact(DisplayName = "只注释绑不上的那个端口，用户自己的 8080 站点不受牵连")]
+    public void NeutralizeUnbindableServers_OtherPortsUntouched()
+    {
+        var conf = WithLines("""
+                server {
+                    listen       8080;
+                    server_name  mysite.test;
+                }
+            """);
+
+        var (text, disabled) = NginxBaseConfig.NeutralizeUnbindableServers(conf, [80]);
+
+        disabled.Should().Equal(80);
+        ActiveListenLines(text).Should().ContainSingle().Which.Should().Contain("8080");
+    }
+
+    [Fact(DisplayName = "幂等：注释过之后再跑一次不再改动（也不会自动恢复）")]
+    public void NeutralizeUnbindableServers_RunTwice_IsIdempotent()
+    {
+        var (once, _) = NginxBaseConfig.NeutralizeUnbindableServers(Base, [80]);
+        var (twice, again) = NginxBaseConfig.NeutralizeUnbindableServers(once, [80]);
+
+        again.Should().BeEmpty("第二次不该再找到同一个 server 块");
+        twice.Should().Be(once);
+    }
+
+    [Fact(DisplayName = "没有 http 块 → 原样返回（不猜结构）")]
+    public void NeutralizeUnbindableServers_NoHttpBlock_ReturnsUnchanged()
+    {
+        const string conf = "worker_processes 1;\n";
+
+        var (text, disabled) = NginxBaseConfig.NeutralizeUnbindableServers(conf, [80]);
+
+        disabled.Should().BeEmpty();
+        text.Should().Be(conf);
+    }
+
+    // 生效（未被注释）的 listen 行。
+    private static List<string> ActiveListenLines(string confText)
+        => confText.Split('\n')
+            .Select(line => line.Trim())
+            .Where(line => line.StartsWith("listen", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+    // 注释行：# 前面允许有缩进（块内内容带原缩进）。
+    private static bool IsCommentedLine(string line) => line.TrimStart().StartsWith('#');
+
     private static int CountOf(string haystack, string needle)
     {
         var count = 0;

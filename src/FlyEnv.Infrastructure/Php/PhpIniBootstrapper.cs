@@ -81,6 +81,23 @@ public static class PhpIniBootstrapper
                 content.AppendLine(string.Create(CultureInfo.InvariantCulture,
                     $"{(zend ? "zend_extension" : "extension")}={dll}"));
             }
+
+            // opcache 的 opcode 放在共享内存里；Windows 上这块内存可能因为 ASLR 拿不到，
+            // 拿不到时 PHP 8.6 直接 Fatal Error 退出整个进程（实测：
+            // "Fatal Error Opcode handlers are unusable due to ASLR.
+            //  Please setup opcache.file_cache and opcache.file_cache_fallback directives"）。
+            // 现象是 `service start php` 报「启动后立即退出」——看着像 PHP 装坏了，其实是缓存策略。
+            // file_cache 让它退化为文件缓存，fallback=1 保证连文件缓存也不可用时**只是关掉 opcache**，
+            // 而不是把 PHP 打死。
+            if (File.Exists(Path.Combine(extDir, "php_opcache.dll")))
+            {
+                Directory.CreateDirectory(Path.Combine(installRoot, "tmp", "opcache"));
+                content.AppendLine();
+                content.AppendLine("; Windows 上 opcache 的共享内存可能被 ASLR 限制，拿不到就 Fatal Error 退出。");
+                content.AppendLine("; 相对路径以 php-cgi 的工作目录（安装根）为基准；fallback=1 保证失败时只是关掉 opcache。");
+                content.AppendLine("opcache.file_cache=\"./tmp/opcache\"");
+                content.AppendLine("opcache.file_cache_fallback=1");
+            }
         }
 
         File.WriteAllText(iniPath, content.ToString());

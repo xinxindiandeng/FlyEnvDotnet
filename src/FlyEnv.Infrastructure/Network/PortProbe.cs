@@ -31,6 +31,38 @@ public static class PortProbe
     }
 
     /// <summary>
+    /// 本机能否在 <c>0.0.0.0:{port}</c> 上监听（等价于 nginx <c>listen</c> 的成败判定）。
+    /// </summary>
+    /// <param name="port">端口。</param>
+    /// <returns>true=能绑定并立即释放。</returns>
+    /// <remarks>
+    /// 为什么不是「端口有没有被监听」：Windows 上 80/443 常被 http.sys 以**保留**方式占用
+    /// （没有任何进程在 LISTEN，但 bind 会拿到 10013 WSAEACCES）。
+    /// 那种情况下 `GetActiveTcpListeners` 看不见占用者，只有真去 bind 才知道绑不上。
+    /// 实测于 GitHub Actions runner：nginx 正好死在 <c>bind() to 0.0.0.0:80 failed (10013)</c>。
+    /// </remarks>
+    public static bool CanListen(int port)
+    {
+        if (port is <= 0 or > 65535)
+            return false;
+
+        TcpListener listener = new(IPAddress.Any, port);
+        try
+        {
+            listener.Start();
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    /// <summary>
     /// L2 端口探活（开发文档 I6 ProbePortAsync）：TCP 连 127.0.0.1:{port}。
     /// 连接成功=Healthy（测量建连延迟）；超时/拒绝=Unhealthy。
     /// </summary>
