@@ -22,9 +22,10 @@ namespace FlyEnv.Application.Packages.Sweep;
 /// </list>
 /// <para>第二条只在档案声明了端口时检查——没声明端口的模块（CLI 型工具）没有可探的端口。</para>
 ///
-/// <para><b>为什么安装/移除要串行</b>：包索引是"读全量 → 改 → 写全量"且没有锁
-/// （<c>PackageStore</c>）。同一批里 3 个服务并发安装会互相覆盖条目。下载可以并发，
-/// 索引写入不行，所以这里用 <see cref="_indexGate"/> 把"安装"和"移除"这两段串起来。</para>
+/// <para><b>为什么安装/移除要串行</b>：包索引是"读全量 → 改 → 写全量"。互斥已经在
+/// <c>PackageStore</c> 里按索引文件路径做掉了（2026-12-09 下沉，见该类注释）；
+/// 这里保留 <see cref="_indexGate"/> 是为了另一件事：让"读索引 → 算出要删哪些 → 删"这一串成为原子动作，
+/// 否则中途插进别人的写，就会按过期快照删条目。下载可以并发，这一段不行。</para>
 /// </summary>
 public sealed class ServiceSweepExecutor : ISweepExecutor, IDisposable
 {
