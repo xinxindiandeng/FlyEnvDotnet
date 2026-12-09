@@ -10,6 +10,7 @@
       "package": { "app": "meilisearch" },
       "binLayout": ["{root}/meilisearch.exe", "{root}/meilisearch*.exe"],
       "startTemplate": "run",
+      "startArguments": ["--http-addr", "127.0.0.1:7700"],
       "ports": [7700],
       "stopMode": "graceful"
     },
@@ -17,6 +18,7 @@
       "package": { "app": "meilisearch", "libcVariants": ["glibc", "musl"] },
       "binLayout": ["{root}/meilisearch", "{root}/meilisearch-linux-*"],
       "startTemplate": "run",
+      "startArguments": ["--http-addr", "127.0.0.1:7700"],
       "ports": [7700],
       "stopMode": "graceful"
     },
@@ -24,6 +26,7 @@
       "package": { "app": "meilisearch" },
       "binLayout": ["{root}/meilisearch", "{root}/meilisearch-macos-*"],
       "startTemplate": "run",
+      "startArguments": ["--http-addr", "127.0.0.1:7700"],
       "ports": [7700],
       "stopMode": "graceful"
     }

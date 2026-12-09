@@ -98,7 +98,7 @@ public sealed class AiServiceE2eTests : IClassFixture<OllamaFixture>
         models.ValueKind.Should().Be(JsonValueKind.Array, "models 必须是数组");
     }
 
-    /// <summary>请求不存在的模型必须 404 并点名它：证明请求真的进了模型查找。</summary>
+    /// <summary>请求不存在的模型必须被拒绝并点名它：证明请求真的进了模型查找。</summary>
     /// <returns>异步任务。</returns>
     [E2eFact]
     public async Task RejectsUnknownModelWith404()
@@ -109,8 +109,10 @@ public sealed class AiServiceE2eTests : IClassFixture<OllamaFixture>
             OllamaFixtureUrl("/api/generate"),
             $$"""{"model":"{{name}}","prompt":"ping","stream":false}""").ConfigureAwait(false);
 
-        probe.Status.Should().Be(
-            404, $"不存在的模型必须返回 404（返回 200 意味着请求被通用兜底吞掉）；实际正文：" +
+        // 断言"被拒绝"而不是死磕 404：不同版本对"模型不存在"用 404 或 400，
+        // 但**两者都必须点名模型**。把 404 写死会让版本升级把这条变成与产品无关的红。
+        probe.Status.Should().BeGreaterThanOrEqualTo(
+            400, $"不存在的模型必须被拒绝（4xx）；返回 2xx 意味着请求被通用兜底吞掉了；实际正文：" +
             CliResult.Clip(probe.Body, 600));
         probe.Body.Should().Contain(
             name, "错误信息要点名是哪个模型不存在，否则用户不知道该 pull 什么");

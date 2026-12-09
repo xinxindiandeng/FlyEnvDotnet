@@ -146,10 +146,34 @@ public abstract class ServiceSceneFixture : IAsyncLifetime
     protected string FindExe(string fileName)
         => E2eEnvironment.FindModuleExecutable(RunPath, Module, fileName);
 
-    /// <summary>安装解压目录（即 <c>modules/&lt;module&gt;/&lt;version&gt;</c>）。</summary>
+    /// <summary>
+    /// 安装解压目录（即 <c>modules/&lt;module&gt;/&lt;version&gt;</c>）。
+    /// </summary>
     /// <returns>绝对路径。</returns>
+    /// <remarks>
+    /// 必须带版本层：<c>PackageManager</c> 的解压目录就是 <c>modules/&lt;flag&gt;/&lt;version&gt;</c>，
+    /// 少了版本层会写到 <c>modules/&lt;module&gt;/</c> 这个"容器"目录里——
+    /// 而服务的 <c>{root}</c> 指向版本目录，于是"写了配置但服务读不到"。
+    /// 实测代价：caddy 用回了 Preparer 生成的 80 端口配置（起不来），
+    /// tomcat 的 webapps/ROOT 写到了 Tomcat 根本不会扫描的地方（返回默认欢迎页）。
+    /// </remarks>
     protected string ModuleRoot()
-        => Path.Combine(RunPath, "modules", Module);
+    {
+        var modules = Path.Combine(RunPath, "modules", Module);
+        if (string.IsNullOrEmpty(Version))
+            return modules;
+
+        var versionDir = Path.Combine(modules, Version);
+        if (Directory.Exists(versionDir))
+            return versionDir;
+
+        // 兜底：版本目录名可能被规范化过（如 19.0 → 19.0.0），取唯一的一级子目录。
+        if (!Directory.Exists(modules))
+            return modules;
+
+        var dirs = Directory.GetDirectories(modules);
+        return dirs.Length == 1 ? dirs[0] : modules;
+    }
 
     /// <summary>拼本机 URL。</summary>
     /// <param name="port">端口。</param>

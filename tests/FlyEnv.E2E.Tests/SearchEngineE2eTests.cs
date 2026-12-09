@@ -35,6 +35,29 @@ public sealed class MeiliFixture : ServiceSceneFixture
         probe.Status.Should().Be(
             200, "MeiliSearch 的 /health 必须返回 200；正文：" + CliResult.Clip(probe.Body, 400));
     }
+
+    /// <inheritdoc />
+    protected override Task OnInstalledAsync()
+    {
+        // 遥测会向外网发请求：CI 上外网抖动时它会卡在启动阶段，表现为"进程在、端口不监听"。
+        // 这是测试环境该关掉的东西，不是产品行为。
+        Environment.SetEnvironmentVariable("MEILI_NO_ANALYTICS", "true");
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    protected override Task<string?> DiagnoseAsync()
+    {
+        // "进程活着但端口不监听"是最难猜的一类：把数据目录与一级项打出来，
+        // 至少能区分"卡在初始化"与"根本没解析到正确的可执行文件"。
+        var root = ModuleRoot();
+        var layout = Directory.Exists(root)
+            ? string.Join(", ", Directory.EnumerateFileSystemEntries(root).Select(Path.GetFileName))
+            : "(安装目录不存在)";
+        var db = Path.Combine(root, "data.ms");
+        return Task.FromResult<string?>(
+            $"安装目录一级项：{CliResult.Clip(layout, 500)}；data.ms 存在={Directory.Exists(db)}");
+    }
 }
 
 /// <summary>MeiliSearch 真链路：索引 → 写入 → 命中 → 空查询为空。</summary>

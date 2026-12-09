@@ -49,6 +49,13 @@ jobs:
     env:
       # 门控：E2E 用例默认 Skip，只有这里打开才真的跑（见 E2eFactAttribute）。
       FLYENV_E2E: '1'
+      # 运行根放到 C 盘而不是默认的 RUNNER_TEMP（= D:\a\_temp）。
+      # 为什么：PostgreSQL 的 initdb 在 D 盘上会报
+      # "could not change permissions of directory ... Permission denied" 直接失败，
+      # 而同一台机器上 C 盘没这个问题（mysql 的 --initialize 在 D 盘能过，
+      # 说明是 initdb 特有的 chmod 行为撞上了 D 盘的权限模型）。
+      # 顺带：路径短、纯 ASCII，MySQL 官方包也不会截断路径。
+      FLYENV_E2E_RUNROOT: C:\flyenv-e2e
       # 证据目录：用例在删除运行目录前把站点 conf / 日志拷到这里，失败时上传。
       # 为什么用 github.workspace 而不是 runner.temp：**job 级 env 不能引用 runner context**
       # （只有 step 级可以）。踩过一次：写 runner.temp 会让整个 workflow 被判无效，
@@ -122,7 +129,9 @@ jobs:
           # 单条用例挂住时必须能自动收尾并指出是谁：否则整个 job 只能等 90 分钟超时，
           # 而那 90 分钟里唯一的信息是"超时"——排查等于从零开始。
           # --blame-hang-timeout 到点会结束挂住的用例并把它写进 Sequence.xml。
-          $testArgs += @('--blame-hang', '--blame-hang-timeout', '10m', '--blame-hang-dump-type', 'none')
+          # 15 分钟而不是 10 分钟：ollama 的包 1.6GB，首次安装（下载+解压）本身就占掉
+          # 单条用例的一大半预算；10 分钟会把"慢"误判成"挂"。
+          $testArgs += @('--blame-hang', '--blame-hang-timeout', '15m', '--blame-hang-dump-type', 'none')
 
           # ── 为什么不用 `dotnet ... | Tee-Object`：管道会让这一步"永远不结束"。
           # 实测（run 48104356960）：dotnet test 在 16:22:15 就打印了总计并退出，
