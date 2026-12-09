@@ -94,7 +94,24 @@ public abstract class ServiceSceneFixture : IAsyncLifetime
             $"启动 {Module} {Version}",
             // 失败才去取证：成功时多跑一遍诊断纯属浪费。
             start.ExitCode == 0 ? null : await DiagnoseAsync().ConfigureAwait(false));
-        await WaitReadyAsync().ConfigureAwait(false);
+
+        // 就绪等待失败时**也要**带上旁证。理由：这一层最常见的失败是"进程在、端口不监听"，
+        // 它与"启动命令直接失败"是两种完全不同的病，而前者的子进程输出会被执行器丢弃
+        // （stdout 只排空不留存，stderr 只在秒退时进错误消息）——
+        // 没有旁证，注解里就只剩一句"在 180s 内没有响应"，分不清是崩了、卡在初始化、
+        // 还是端口压根没被解析对。实测代价：meilisearch 在 CI 上就是这样红的。
+        try
+        {
+            await WaitReadyAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var diag = await DiagnoseAsync().ConfigureAwait(false);
+            throw new InvalidOperationException(
+                $"{SceneName}：{Module} 的启动命令成功了，但它没有变成可用的服务。" + ex.Message +
+                (string.IsNullOrWhiteSpace(diag) ? string.Empty : Environment.NewLine + "诊断：" + diag),
+                ex);
+        }
     }
 
     /// <summary>停止服务（不看退出码：用例可能已经把服务卸掉了）。</summary>

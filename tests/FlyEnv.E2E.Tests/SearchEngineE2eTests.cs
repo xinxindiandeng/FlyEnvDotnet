@@ -28,6 +28,17 @@ public sealed class MeiliFixture : ServiceSceneFixture
     /// <summary>产品契约里的默认端口。</summary>
     public const int Port = 7700;
 
+    /// <summary>
+    /// 就绪上限 5 分钟（基类默认 3 分钟）。
+    /// </summary>
+    /// <remarks>
+    /// 340MB 的单二进制在 CI runner 上**首次执行**时，杀毒软件会先做一次完整扫描，
+    /// 这段时间 HTTP 端口不会 bind，连接被直接 refuse。实测 180s 一直不够。
+    /// 放宽不等于掩盖：<see cref="OnInstalledAsync"/> 的预热已经把"这个 exe 能不能跑"
+    /// 单独验证掉了，这里多等的只是"第一次读这个大文件"的固定开销。
+    /// </remarks>
+    protected override TimeSpan ReadyTimeout => TimeSpan.FromMinutes(5);
+
     /// <inheritdoc />
     protected override async Task WaitReadyAsync()
     {
@@ -37,26 +48,50 @@ public sealed class MeiliFixture : ServiceSceneFixture
     }
 
     /// <inheritdoc />
-    protected override Task OnInstalledAsync()
+    protected override async Task OnInstalledAsync()
     {
-        // 遥测会向外网发请求：CI 上外网抖动时它会卡在启动阶段，表现为"进程在、端口不监听"。
-        // 这是测试环境该关掉的东西，不是产品行为。
+        // 遥测会向外网发请求：CI 上外网抖动时它会卡在启动阶段。
+        // 能传进子进程是因为执行器是"在继承来的环境副本上逐项覆盖"，不是整体替换。
         Environment.SetEnvironmentVariable("MEILI_NO_ANALYTICS", "true");
-        return Task.CompletedTask;
+
+        // 预热一次 --version，为两件事：
+        // ① 把"这个 exe 在本机根本执行不了"（缺 VC++ 运行时、被策略拦）单独验证掉。
+        //    不验的话它会伪装成"启动命令成功、但端口一直不监听"，然后吃满就绪超时，
+        //    报出来只有一句"没有响应"。
+        // ② 首次执行 340MB 二进制时杀毒软件的完整扫描由这里承担，不占服务的就绪窗口。
+        var root = ModuleRoot();
+        Directory.Exists(root).Should().BeTrue(
+            "安装后必须存在版本目录；实际：" + CliResult.Clip(root, 300));
+
+        var exe = Directory.GetFiles(root, "meilisearch*.exe").FirstOrDefault();
+        exe.Should().NotBeNull(
+            "安装目录里必须有 meilisearch 可执行文件；实际一级项：" +
+            CliResult.Clip(
+                string.Join(", ", Directory.EnumerateFileSystemEntries(root).Select(Path.GetFileName)), 500));
+
+        var probe = await E2eEnvironment
+            .RunProcessAsync(exe!, RunPath, TimeSpan.FromMinutes(2), "--version").ConfigureAwait(false);
+        probe.EnsureSuccess("meilisearch --version（证明这个二进制在本机可执行）");
+        probe.All.Should().Contain(
+            "meilisearch",
+            "版本输出里应出现 meilisearch；实际：" + CliResult.Clip(probe.All, 400));
     }
 
     /// <inheritdoc />
-    protected override Task<string?> DiagnoseAsync()
+    protected override async Task<string?> DiagnoseAsync()
     {
-        // "进程活着但端口不监听"是最难猜的一类：把数据目录与一级项打出来，
-        // 至少能区分"卡在初始化"与"根本没解析到正确的可执行文件"。
+        // "进程活着但端口不监听"是最难猜的一类：把产品的运行态 + 数据目录 + 一级项一起打出来，
+        // 至少能区分"崩了""卡在初始化""根本没解析到正确的可执行文件"三种情况。
         var root = ModuleRoot();
         var layout = Directory.Exists(root)
             ? string.Join(", ", Directory.EnumerateFileSystemEntries(root).Select(Path.GetFileName))
             : "(安装目录不存在)";
         var db = Path.Combine(root, "data.ms");
-        return Task.FromResult<string?>(
-            $"安装目录一级项：{CliResult.Clip(layout, 500)}；data.ms 存在={Directory.Exists(db)}");
+
+        var status = await Cli(TimeSpan.FromSeconds(30), "service", "status", Module).ConfigureAwait(false);
+
+        return $"service status：{CliResult.Clip(status.All, 300)}；" +
+               $"data.ms 存在={Directory.Exists(db)}；安装目录一级项：{CliResult.Clip(layout, 400)}";
     }
 }
 
