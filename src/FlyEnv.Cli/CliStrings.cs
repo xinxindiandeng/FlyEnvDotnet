@@ -18,7 +18,11 @@ internal static class CliStrings
         StringCatalog.Register("cli.msg.fetchHeader", "模块 {0} 在线版本（{1}）：");
         StringCatalog.Register("cli.msg.installing", "安装 {0} {1} ...");
         StringCatalog.Register("cli.msg.installDone", "安装完成，解压目录：{0}");
-        StringCatalog.Register("cli.msg.removed", "已移除 {0}（索引条目清除；磁盘文件需手动清理）。");
+        StringCatalog.Register("cli.msg.removed", "已卸载 {0}（解压目录已删除；下载缓存保留，重装不必再下一遍）。");
+        // 卸载失败时把错误码也打出来：CLI 没有悬停详情，正文与码只能同屏给。
+        StringCatalog.Register("cli.msg.removeFailed", "卸载失败（{0}）：{1}");
+        // 运行中的版本不能删——这是一句"可执行的下一步"，所以给完整指引而不是错误码。
+        StringCatalog.Register("cli.msg.removeRunning", "{0} {1} 正在运行：请先执行 flyenv service stop {0} 再卸载。");
         StringCatalog.Register("cli.msg.fetchUsage", "用法：flyenv pkg fetch <module>");
         StringCatalog.Register("cli.msg.installUsage", "用法：flyenv pkg install <module> <version>");
         StringCatalog.Register("cli.msg.removeUsage", "用法：flyenv pkg remove <module> <version>");
@@ -204,7 +208,7 @@ internal static class CliStrings
         $"  flyenv {GroupPkg} {CmdList}                      列出已登记包",
         $"  flyenv {GroupPkg} {CmdFetch} <module>            查询在线版本",
         $"  flyenv {GroupPkg} {CmdInstall} <module> <ver>    下载并安装",
-        $"  flyenv {GroupPkg} {CmdRemove} <module> <ver>     移除已登记包",
+        $"  flyenv {GroupPkg} {CmdRemove} <module> <ver>     卸载（删解压目录 + 清索引）",
         $"  flyenv {GroupPkg} {CmdSource}                    列出已注册源",
         $"  flyenv {GroupPkg} {CmdReconcile}                 对账 modules 目录与索引",
         $"  flyenv {GroupSvc} {CmdStart} <module> <ver>      启动服务",
@@ -235,6 +239,8 @@ internal static class CliStrings
     public static string MsgInstalling => StringCatalog.Get("cli.msg.installing");
     public static string MsgInstallDone => StringCatalog.Get("cli.msg.installDone");
     public static string MsgRemoved => StringCatalog.Get("cli.msg.removed");
+    public static string MsgRemoveFailed => StringCatalog.Get("cli.msg.removeFailed");
+    public static string MsgRemoveRunning => StringCatalog.Get("cli.msg.removeRunning");
     public static string MsgFetchUsage => StringCatalog.Get("cli.msg.fetchUsage");
     public static string MsgInstallUsage => StringCatalog.Get("cli.msg.installUsage");
     public static string MsgRemoveUsage => StringCatalog.Get("cli.msg.removeUsage");

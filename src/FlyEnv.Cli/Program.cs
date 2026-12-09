@@ -177,7 +177,7 @@ public static partial class Program
 
         var group = Resolve(GroupAliasMap, args[0]);
         if (group == CliStrings.GroupPkg)
-            return await RunPkgAsync(args, composition, ct).ConfigureAwait(false);
+            return await RunPkgAsync(args, composition, lifecycle, ct).ConfigureAwait(false);
         if (group == CliStrings.GroupSvc)
             return await RunSvcAsync(args, lifecycle, ct).ConfigureAwait(false);
         if (group == CliStrings.GroupSite)
@@ -237,7 +237,13 @@ public static partial class Program
     }
 
     /// <summary>pkg 分组分派。</summary>
-    private static async Task<int> RunPkgAsync(string[] args, PackageComposition composition, CancellationToken ct)
+    /// <remarks>
+    /// 需要 <paramref name="lifecycle"/> 只为一件事：卸载前判"这个版本是否正在跑"。
+    /// 否则 <c>pkg remove</c> 会对着运行中的服务删文件（Windows 报"被占用"，
+    /// Linux 静默成功并留下"文件没了、进程还在"的假状态）。
+    /// </remarks>
+    private static async Task<int> RunPkgAsync(string[] args, PackageComposition composition,
+        ILifecycleCoordinator lifecycle, CancellationToken ct)
     {
         if (args.Length < 2)
         {
@@ -252,7 +258,7 @@ public static partial class Program
             CliStrings.CmdList => await PkgListAsync(composition, ct).ConfigureAwait(false),
             CliStrings.CmdFetch => await PkgFetchAsync(composition, rest, ct).ConfigureAwait(false),
             CliStrings.CmdInstall => await PkgInstallAsync(composition, rest, ct).ConfigureAwait(false),
-            CliStrings.CmdRemove => await PkgRemoveAsync(composition, rest, ct).ConfigureAwait(false),
+            CliStrings.CmdRemove => await PkgRemoveAsync(composition, lifecycle, rest, ct).ConfigureAwait(false),
             CliStrings.CmdSource => await PkgSourceAsync(composition, ct).ConfigureAwait(false),
             CliStrings.CmdReconcile => await PkgReconcileAsync(composition, ct).ConfigureAwait(false),
             _ => InvalidSubcommand(sub),

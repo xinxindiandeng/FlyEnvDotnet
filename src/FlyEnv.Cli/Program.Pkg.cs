@@ -4,6 +4,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using FlyEnv.Application.Packages;
+using FlyEnv.Core.Events;
+using FlyEnv.Core.Lifecycle;
 using FlyEnv.Core.ModuleContracts;
 using FlyEnv.Core.PackageContracts;
 
@@ -73,14 +75,42 @@ public static partial class Program
         return 0;
     }
 
-    /// <summary>`pkg remove &lt;module&gt; &lt;version&gt;`：移除已登记包。</summary>
-    private static async Task<int> PkgRemoveAsync(PackageComposition composition, string[] rest, CancellationToken ct)
+    /// <summary>`pkg remove &lt;module&gt; &lt;version&gt;`：卸载已安装版本（删解压目录 + 清索引 + 广播 uninstalled）。</summary>
+    /// <remarks>
+    /// 为什么不再只调 <c>RemoveAsync</c>：那条路只删索引条目，解压目录原样留在磁盘上
+    /// （旧文案自己都写着"磁盘文件需手动清理"）。后果不只是不回收空间——
+    /// <c>ModuleInstallProbe</c> 仍把该版本判为"已安装"，配置/日志页签照旧出现，
+    /// 用户删了又"回来"了。GUI 侧早已改成 <c>UninstallAsync</c>，CLI 这里补齐同一条语义。
+    /// </remarks>
+    private static async Task<int> PkgRemoveAsync(
+        PackageComposition composition, ILifecycleCoordinator lifecycle, string[] rest, CancellationToken ct)
     {
         if (rest.Length < 2) { Console.Error.WriteLine(CliStrings.MsgRemoveUsage); return 1; }
         var flag = new ModuleFlag(rest[0]);
-        var id = PackageManager.BuildIdentity(flag, rest[1], composition.Platform);
+        var version = rest[1];
+        var id = PackageManager.BuildIdentity(flag, version, composition.Platform);
 
-        await composition.Manager.RemoveAsync(id, ct).ConfigureAwait(false);
+        // 运行中的版本不许删。不能指望文件系统兜底：Windows 上删 exe 会被文件锁挡下
+        // （报 deleteFailed，看着像"文件被占用"这种玄学原因）；Linux 上 unlink 反而会成功，
+        // 留下"文件已删、进程还在跑"的假状态。所以显式判运行态，并给出可执行的下一步。
+        var runtime = lifecycle.GetRuntimeState(flag);
+        if (runtime is not null
+            && string.Equals(runtime.Version, version, StringComparison.OrdinalIgnoreCase)
+            && runtime.State is not (ServiceRunState.Stopped or ServiceRunState.Crashed))
+        {
+            Console.Error.WriteLine(string.Format(
+                CultureInfo.CurrentCulture, CliStrings.MsgRemoveRunning, flag, version));
+            return 1;
+        }
+
+        var result = await composition.Manager.UninstallAsync(id, ct).ConfigureAwait(false);
+        if (!result.Succeeded)
+        {
+            Console.Error.WriteLine(string.Format(
+                CultureInfo.CurrentCulture, CliStrings.MsgRemoveFailed, result.Error!.Code, result.Error.Message));
+            return 1;
+        }
+
         Console.WriteLine(string.Format(CultureInfo.CurrentCulture, CliStrings.MsgRemoved, id.IdentityKey));
         return 0;
     }
