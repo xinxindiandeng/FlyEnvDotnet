@@ -101,7 +101,7 @@
 | 语言与运行时 | php | 见 2.2 | ✅ |
 | 语言与运行时 | node | `node -e "console.log(6*7)"` → `42`；再用它起 HTTP 服务取回正文 | ✅ |
 | 数据库 | mysql | 见 2.3 | ✅ |
-| 数据库 | postgresql | 首次 `initdb` 后建表 → 插入 → 聚合 `2:6` → 更新 → 删除；重启后标记行仍在 | ✅ |
+| 数据库 | qdrant | 建集合 → 写点 → 按向量检索命中且 payload 逐字一致 → 不存在的集合 404 | ✅ |
 | 数据库 | phpMyAdmin | 见 2.4 | ✅ |
 | 缓存与消息队列 | redis | `PING`→`PONG`；`SET/GET` 往返；`INCR` 两次得 1、2（证明状态在服务端累积）；重启后键仍在 | ✅ |
 | 服务治理 | consul | `/v1/status/leader` 非空；KV `PUT` 后 `GET`，base64 解码**逐字相等** | ✅ |
@@ -229,6 +229,7 @@ E2E 的价值不在"红"，而在"红得有原因"。两层保证：
 | 需要 IPv6 才能跑 | 站点 conf 目前无条件写 `listen [::]:port` | 无 IPv6 的机器上 nginx 起不来；进度日志里的 `ipv6-bind` 就是为此留的 |
 | 网络隧道与 FTP 只有"诚实判据" | one-env 源里这两类没有 Windows 构建（`pkg fetch` 返回 0 个版本） | 真实全链路被上游数据阻塞；用例改为断言"产品如实报告装不上"，并在上游收录后立刻变红提醒 |
 | tomcat 依赖 JDK | `catalina.bat` 要求 `JAVA_HOME` / `JRE_HOME`；产品尚未做"Java 模块依赖注入" | 用例从 `PATH` 反推 `JAVA_HOME` 兜底；CI 镜像自带 JDK。产品侧该补的是模块依赖声明 |
+| PostgreSQL 在管理员账户下无法启动 | PG 的安全设计：`Execution of PostgreSQL by a user with administrative permissions is not permitted` | GitHub Actions 的 runner 就是管理员，所以这条链路在 CI 上永远跑不了。数据库类别的第二个实现改用 qdrant（向量库），与 mysql 互补。产品侧该补的是"以管理员身份运行时给出本地化的明确提示"，而不是让用户面对一屏英文秒退 |
 | 大包会拖长耗时 | ollama ~1.6GB、meilisearch ~340MB、mysql ~250MB | 全量跑约 2.2GB 下载；`e2e.yml` 给了 90 分钟 job / 70 分钟 step 上限 |
 
 ## 7. 与"单元测试完善"的关系
