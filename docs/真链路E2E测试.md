@@ -139,12 +139,16 @@ one-env 源里没有这些构建。缺的是**包源数据**，不是产品代�
 `[E2eFact]` 在 `FLYENV_E2E != 1` 时把用例标成 **Skip**。所以：
 
 ```bash
-# 本地/普通门禁：38 条全部 Skip，十几毫秒，不下载任何东西
+# 本地/普通门禁：38 条真链路全部 Skip，十几毫秒，不下载任何东西
 dotnet test tests/FlyEnv.E2E.Tests
 
 # 真跑（会下载 ollama ~1.6GB、mysql ~250MB、meilisearch ~340MB，以及 php/nginx/redis/…）
 FLYENV_E2E=1 dotnet test tests/FlyEnv.E2E.Tests -c Release
 ```
+
+⚠ 报错数对不上是正常的：`FLYENV_E2E=1` 那一轮 trx 里是 **43 条**
+= 38 条真链路 + 5 条 `CliResultTests` 的整形单测（`CliResult.Squeeze` 是失败诊断的整形层，
+它自己出错的表现是"门禁红了但没人知道为什么"，所以它必须跟着一起跑）。
 
 为什么用 Skip 而不是"不写这些测试"：跳过会出现在报告里（Skipped 计数），
 "这组链路存在但从没跑过"是一件可查的事实；藏进注释里则根本没人会知道它需要验证。
@@ -183,6 +187,36 @@ FLYENV_E2E=1 dotnet test tests/FlyEnv.E2E.Tests -c Release
 **推论**：任何"守护型子进程 + 管道"的组合都有这个风险。
 产品侧同一类坑已先踩过一次（`SpawnTreeAsync` 必须重定向子进程 stdout，否则
 `flyenv service start nginx | grep` 永不返回），这里是它在 CI 脚本里的复现。
+
+### 4.2 计数门禁：「job 成功」必须能说清跑了几条
+
+`job 成功` 本身区分不了「43 条全过」与「0 条被跑」。这不是理论问题：
+`f60998c` 那轮 **4m52s 全绿**，但当时没有任何办法证明它跑了几条 ——
+job 日志匿名 403、trx 在 artifact 里要登录、注解只有一条 Node 20 警告。
+而同一批用例在下一轮就红了一条（MeiliSearch 180s 不监听）。
+**一个无法自证的绿，等于把 flaky 藏起来。**
+
+所以这一步末尾有三道门禁：
+
+| 判据 | 红线 |
+| :--- | :--- |
+| trx 必须存在 | 没有 trx = 进程直接崩了，拒绝判绿 |
+| `Counters.total > 0` | total=0 说明测试根本没被发现 |
+| `Counters.notExecuted == 0` | 门控已开时不该有跳过；跳过=那条断言这次没验证过 |
+
+计数**从 trx 读，不从日志字符串猜**。日志摘要格式会随 `--logger` 变：
+本步用 `--logger console;verbosity=normal`，摘要是三行
+（`Test Run Successful.` / `Total tests: 43` / `Passed: 43`），
+而默认 logger 才是单行的 `Passed!  - Failed: 0, Passed: 43, …`。
+按前缀猜错过了两次（先漏 `Skipped!`，再漏三行格式）——每次都是"门禁自己红了，
+但原因与产品无关"，白跑一轮。
+
+计数同时抬成 `::notice` 注解（匿名可读），失败时抬 `::error`。
+两者同一个理由：结论得让别人自己看得见，不能只活在被登录墙挡住的 job 日志里。
+
+门禁自证：喂四种假 trx（正常 / 全跳 / total=0 / 无 trx），结论必须是 绿/红/红/红。
+不喂过的门禁不能算门禁 —— 它最危险的失败模式是"从来不报错"。
+
 
 ## 5. 失败时必须能回答"为什么"
 
