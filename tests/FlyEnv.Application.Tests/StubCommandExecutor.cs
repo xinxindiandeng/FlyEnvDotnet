@@ -39,6 +39,18 @@ public sealed class StubCommandExecutor : ICommandExecutor
     public bool UseIncrementingPids;
 
     /// <summary>
+    /// 非 null 时 <see cref="SpawnTreeAsync"/> 抛出它：模拟「根本拉不起进程」
+    /// （无执行权限 / 被安全软件拦 / 路径是目录）。真实实现里 Process.Start 也是同步抛。
+    /// </summary>
+    public Exception? SpawnException;
+
+    /// <summary>
+    /// 非 null 时 <see cref="KillTreeAsync"/> 抛出它：模拟「进程拒绝终止」
+    /// （句柄被占用 / 权限不足）。停止路径必须如实失败，不能假装停掉了。
+    /// </summary>
+    public Exception? KillException;
+
+    /// <summary>
     /// true=KillTreeAsync 内部触发该 pid 的退出信号（模拟「树杀把进程杀掉 → 退出监视随即醒来」）。
     /// 用于复现「停止路径正在收尾、退出监视同时醒来」的竞态。
     /// </summary>
@@ -77,6 +89,8 @@ public sealed class StubCommandExecutor : ICommandExecutor
     public Task<int> SpawnTreeAsync(CommandRequest request, CancellationToken ct)
     {
         Interlocked.Increment(ref SpawnCount);
+        if (SpawnException is not null)
+            throw SpawnException;
         LastSpawnRequest = request;
         // 模拟「子进程往 stderr 说了句话」：只有给了收集器才写得进去，
         // 与真实实现同一语义（没有收集器时输出被排空丢弃）。
@@ -92,6 +106,8 @@ public sealed class StubCommandExecutor : ICommandExecutor
     public async Task KillTreeAsync(int pid, CancellationToken ct)
     {
         Interlocked.Increment(ref KillCount);
+        if (KillException is not null)
+            throw KillException;
         if (SignalExitOnKill)
             SignalExit(pid);
         if (KillGate is not null)
