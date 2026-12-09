@@ -101,7 +101,7 @@ public sealed class ServiceLifecycleE2eTests : IAsyncLifetime
         start.EnsureSuccess($"启动 {Module} {_version}");
 
         var pid = ParsePid(start.StdOut);
-        pid.Should().BeGreaterThan(0, "启动输出里必须带 pid；实际输出：" + CliResult.Clip(start.All));
+        pid.Should().BeGreaterThan(0, "启动输出里必须带 pid；实际输出：" + Brief(start));
         IsAlive(pid).Should().BeTrue($"pid={pid.ToString(CultureInfo.InvariantCulture)} 应当仍在运行");
 
         // ③ 真的在服务：从外部取回我们自己写的那份 HTML。
@@ -130,20 +130,24 @@ public sealed class ServiceLifecycleE2eTests : IAsyncLifetime
 
         var list = await FlyEnvCli.RunAsync(_runPath, TimeSpan.FromMinutes(1), "pkg", "list").ConfigureAwait(false);
         list.EnsureSuccess("列出已登记包");
-        list.StdOut.Should().NotContain(_version, "索引里不该再有这条记录；实际输出：" + CliResult.Clip(list.All));
+        list.StdOut.Should().NotContain(_version, "索引里不该再有这条记录；实际输出：" + Brief(list));
 
         // ⑥ 再启动：必须如实失败（未安装），且**不能偷偷拉起进程**。
         var again = await FlyEnvCli.RunAsync(
             _runPath, TimeSpan.FromMinutes(2), "service", "start", Module, _version).ConfigureAwait(false);
         again.ExitCode.Should().NotBe(
-            0, "已卸载的版本不能再起来，否则「卸载」只是个显示效果；实际输出：" + CliResult.Clip(again.All));
+            0, "已卸载的版本不能再起来，否则「卸载」只是个显示效果；实际输出：" + Brief(again));
         again.All.Should().Contain(
-            _version, "失败信息要点名是哪个版本没装（否则用户不知道该重装什么）；实际输出：" + CliResult.Clip(again.All));
+            _version, "失败信息要点名是哪个版本没装（否则用户不知道该重装什么）；实际输出：" + Brief(again));
 
         // 观察窗口：断言"没起来"必须有窗口，否则在进程来得及 bind 之前就通过，等于什么都没验。
         (await PortStaysClosedAsync(_port, TimeSpan.FromSeconds(3)).ConfigureAwait(false))
             .Should().BeTrue($"启动失败时不能有进程偷偷占用 {_port.ToString(CultureInfo.InvariantCulture)}");
     }
+
+    // 失败信息里必须能看见"到底哪一步说了什么"：先压掉 \r 刷屏再截断，
+    // 否则几百个同值百分比会把真正的错误挤出长度上限（实测踩过）。
+    private static string Brief(CliResult result) => CliResult.Clip(CliResult.Squeeze(result.All));
 
     /// <summary>拼本站 URL。</summary>
     /// <param name="path">路径。</param>

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using FlyEnv.Application.Concurrency;
@@ -46,6 +47,12 @@ public static partial class Program
     /// <returns>0=成功；非 0=失败或用法错误。</returns>
     public static async Task<int> Main(string[] args)
     {
+        // 输出被重定向时钉成 UTF-8。.NET 在"没有控制台"的进程里按 OEM 代码页（437）写 stdout，
+        // 中文一律变成 '?'——实测 CI 日志里 "安装 mysql 26.10.0.1" 显示为 "?? mysql 26.10.0.1"，
+        // 失败信息当场失去可读性。只在重定向时改：真实控制台上强制 UTF-8 会让 GBK 控制台变乱码。
+        if (Console.IsOutputRedirected)
+            Console.OutputEncoding = new UTF8Encoding(false);
+
         // 最先执行：切断标准句柄的继承性。否则 `flyenv service start nginx | grep …` 里
         // nginx 会继承本进程 stdout 的管道写端，CLI 退出后调用方仍收不到 EOF，整条管道永久挂起
         // （实测复现与根因见 StandardHandleHygiene 的注释）。

@@ -138,25 +138,54 @@ public static partial class Program
 
     /// <summary>
     /// 控制台进度报告器（实现 IProgress&lt;DownloadProgress&gt;）。
-    /// 实时刷新下载百分比；完成/出错时换行，避免进度光标残留。
+    /// 交互终端刷百分比；输出被重定向时按体积分档，一行一条。
     /// </summary>
+    /// <remarks>
+    /// 为什么要区分两种模式：重定向（CI、`&gt; log`、被测试进程捕获）时用 <c>\r</c> 刷进度，
+    /// 会在日志里留下一长串同一条"0%"。而 <see cref="DownloadProgress.Percent"/> 在
+    /// <c>TotalBytes &lt;= 0</c>（服务端没给 Content-Length）时**恒为 0**——
+    /// 实测 e2e 的一次失败，注解里 3000 字符预算被几百个 "0%" 吃光，
+    /// 真正的错误正文一个字都没留下，等于"红了但查不出原因"。
+    /// </remarks>
     private sealed class ConsoleProgress : IProgress<DownloadProgress>
     {
+        // 分档粒度：25 MB 一行。太小会刷屏，太大就只剩"开始"和"结束"两个点。
+        private const long StepBytes = 25L * 1024 * 1024;
+
+        private readonly bool _interactive = !Console.IsOutputRedirected;
+        private long _nextStep = StepBytes;
+
         /// <inheritdoc />
         public void Report(DownloadProgress value)
         {
             if (!string.IsNullOrEmpty(value.Error))
             {
                 Console.WriteLine(string.Format(CultureInfo.CurrentCulture, CliStrings.MsgProgressError, value.Error));
+                return;
             }
-            else if (value.Completed)
+
+            if (value.Completed)
             {
-                Console.WriteLine(string.Format(CultureInfo.CurrentCulture, CliStrings.MsgProgressDone, value.ReceivedBytes, value.TotalBytes));
+                Console.WriteLine(string.Format(
+                    CultureInfo.CurrentCulture, CliStrings.MsgProgressDone, value.ReceivedBytes, value.TotalBytes));
+                return;
             }
-            else
+
+            if (_interactive)
             {
                 Console.Write(string.Format(CultureInfo.CurrentCulture, CliStrings.MsgProgressPercent, value.Percent));
+                return;
             }
+
+            if (value.ReceivedBytes < _nextStep)
+                return;
+
+            // 一次跳过多档时只打一行：日志要的是"到哪儿了"，不是"跳过了哪几档"。
+            while (value.ReceivedBytes >= _nextStep)
+                _nextStep += StepBytes;
+
+            Console.WriteLine(string.Format(
+                CultureInfo.CurrentCulture, CliStrings.MsgProgressStep, value.ReceivedBytes / (1024 * 1024)));
         }
     }
 }

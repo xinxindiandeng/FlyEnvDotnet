@@ -33,6 +33,8 @@ internal static class CliStrings
         StringCatalog.Register("cli.msg.listFormat", "  {0,-28} [{1}]  {2}");
         StringCatalog.Register("cli.msg.fetchFormat", "  {0,-12} 源={1,-16} {2}");
         StringCatalog.Register("cli.msg.progressPercent", "\r  下载 {0}%");
+        // 输出被重定向（CI/管道）时用这一条：按体积分档打一行，不带 \r。
+        StringCatalog.Register("cli.msg.progressStep", "  下载中：{0} MB");
         StringCatalog.Register("cli.msg.progressError", "  下载错误：{0}");
         StringCatalog.Register("cli.msg.progressDone", "  完成：{0}/{1} 字节");
         StringCatalog.Register("cli.msg.reconcileDone", "对账完成：补登 {0}，移除 {1}");
@@ -253,6 +255,7 @@ internal static class CliStrings
 
     /// <summary>进度提示（供 ConsoleProgress 使用）。</summary>
     public static string MsgProgressPercent => StringCatalog.Get("cli.msg.progressPercent");
+    public static string MsgProgressStep => StringCatalog.Get("cli.msg.progressStep");
     public static string MsgProgressError => StringCatalog.Get("cli.msg.progressError");
     public static string MsgProgressDone => StringCatalog.Get("cli.msg.progressDone");
     public static string MsgReconcileDone => StringCatalog.Get("cli.msg.reconcileDone");

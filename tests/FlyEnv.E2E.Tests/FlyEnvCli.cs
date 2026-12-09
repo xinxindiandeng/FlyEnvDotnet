@@ -16,6 +16,38 @@ public sealed record CliResult(string Command, int ExitCode, string StdOut, stri
     public string All => StdOut + Environment.NewLine + StdErr;
 
     /// <summary>
+    /// 压掉 <c>\r</c> 覆盖式刷新的中间态，只保留每行最后一次写下的内容。
+    /// </summary>
+    /// <remarks>
+    /// 为什么必须做：进度条用 <c>\r</c> 反复覆盖同一行，被捕获下来却是几百段拼接。
+    /// 而失败输出会被塞进异常消息与 CI 注解（都有长度上限），于是"真正的错误"
+    /// 被一串同值的百分比挤到截断点之外——实测一次 e2e 失败，注解里 3000 字符
+    /// 全是 "0%"，错误正文一个字都没有，等于红了也查不出原因。
+    /// </remarks>
+    /// <param name="text">原始输出。</param>
+    /// <returns>每行只保留最后一段的文本。</returns>
+    public static string Squeeze(string text)
+    {
+        if (string.IsNullOrEmpty(text) || text.IndexOf('\r', StringComparison.Ordinal) < 0)
+            return text;
+
+        // 逐行重建，而不是"每行补一个 \n"：那样会给末尾多添一个换行，
+        // 而调用方拿这个字符串做断言（Equals）时会被这个看不见的差异绊一下。
+        var lines = text.Split('\n');
+        var builder = new StringBuilder(text.Length);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (i > 0)
+                builder.Append('\n');
+
+            var line = lines[i];
+            var at = line.LastIndexOf('\r');
+            builder.Append(at >= 0 ? line[(at + 1)..] : line);
+        }
+        return builder.ToString();
+    }
+
+    /// <summary>
     /// 退出码非 0 时抛异常，异常消息里带命令行 + 两股输出。
     /// </summary>
     /// <remarks>
@@ -32,7 +64,7 @@ public sealed record CliResult(string Command, int ExitCode, string StdOut, stri
         var extra = string.IsNullOrWhiteSpace(diagnosis) ? string.Empty : Environment.NewLine + diagnosis;
         throw new InvalidOperationException(
             string.Create(CultureInfo.InvariantCulture,
-                $"{what} 失败：exit={ExitCode}{Environment.NewLine}命令：{Command}{Environment.NewLine}输出：{Clip(All)}{extra}"));
+                $"{what} 失败：exit={ExitCode}{Environment.NewLine}命令：{Command}{Environment.NewLine}输出：{Clip(Squeeze(All))}{extra}"));
     }
 
     /// <summary>截断过长输出（CI 注解与日志都不喜欢几 MB 的错误消息）。</summary>
