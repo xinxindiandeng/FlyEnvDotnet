@@ -40,7 +40,11 @@ public sealed record CliResult(string Command, int ExitCode, string StdOut, stri
             if (i > 0)
                 builder.Append('\n');
 
-            var line = lines[i];
+            // 先剥掉行尾的 \r：那是 CRLF 的换行符，不是"覆盖刷新"。
+            // 少了这一步，"abc\r\n" 会被当成"最后一段是空"而整行消失——
+            // 而 All 用的就是 Environment.NewLine（Windows 上是 CRLF），
+            // 于是每一条输出都会被吃掉。这条 bug 是被本类自己的测试当场抓住的。
+            var line = lines[i].TrimEnd('\r');
             var at = line.LastIndexOf('\r');
             builder.Append(at >= 0 ? line[(at + 1)..] : line);
         }

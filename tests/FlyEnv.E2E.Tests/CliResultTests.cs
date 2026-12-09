@@ -30,14 +30,28 @@ public sealed class CliResultTests
         CliResult.Squeeze(Plain).Should().Be(Plain);
     }
 
+    /// <summary>CRLF 行尾是换行符，不是"覆盖刷新"——不能被当成空行整行吞掉。</summary>
+    /// <remarks>
+    /// 这条是回归用例：首版实现只看"最后一个 \r 之后的内容"，于是 "abc\r\n" 的正文
+    /// 被当成空串，而 <see cref="CliResult.All"/> 用的正是 <see cref="Environment.NewLine"/>
+    /// （Windows 上是 CRLF）——等于每一条输出都会消失。CI 的 windows 腿当场红了，
+    /// 而 linux 腿是绿的（那边 NewLine 就是 \n），这个平台差异正是它第一次没被发现的原因。
+    /// </remarks>
+    [Fact]
+    public void Squeeze_KeepsContentOfCrlfLines()
+    {
+        const string Raw = "\r  下载 0%\r  下载 35%\r\n错误：sha256 不匹配\r\n";
+
+        CliResult.Squeeze(Raw).Should().Be("  下载 35%\n错误：sha256 不匹配\n");
+    }
+
     /// <summary>刷屏之后的那句错误，必须仍然出现在失败消息里。</summary>
     [Fact]
     public void EnsureSuccess_KeepsRealErrorInsideTheLengthBudget()
     {
-        // 400 段进度 + 末尾才是真正的错误：这正是 CI 上出现过的形态。
+        // 真实形态：进度刷屏在 stdout，错误在 stderr（两者由 Environment.NewLine 拼接）。
         var spam = string.Concat(Enumerable.Repeat("\r  下载 0%", 400));
-        var result = new CliResult(
-            "flyenv pkg install mysql 1.0", 1, spam + "\n错误：sha256 不匹配", string.Empty);
+        var result = new CliResult("flyenv pkg install mysql 1.0", 1, spam, "错误：sha256 不匹配");
 
         var failure = Assert.Throws<InvalidOperationException>(() => result.EnsureSuccess("安装 mysql"));
 
