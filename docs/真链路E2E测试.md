@@ -18,7 +18,7 @@
 端口在听是一个很弱的信号：`root` 指错、`location` 顺序反了、`fastcgi_pass` 写错端口，
 这三种情况端口都照样在听。只有把请求发出去、把正文读回来才能发现。
 
-## 2. 五条链路与各自的判据
+## 2. 按类别覆盖与各自的判据
 
 ### 2.1 Web 服务器（`WebServerE2eTests`）
 
@@ -89,15 +89,60 @@
   "文件已删、进程还在跑"的假状态。所以 `pkg remove` 先查运行态并给出可执行的下一步
   （`flyenv service stop <module>`），而不是靠文件系统兜底。
 
+### 2.6 服务类别全覆盖（12 类）
+
+`ModuleCategory` 的每个类别至少有一个真实场景。每类的判据都落在**该服务自己的协议**上，
+而不是"端口在听"或"命令返回 0"。
+
+| 类别 | 模块 | 判据（外部可观测事实） | 状态 |
+| :--- | :--- | :--- | :--- |
+| Web 服务器 | nginx | 见 2.1 | ✅ |
+| Web 服务器 | caddy | 正文来自我们写的 Caddyfile + `Server: Caddy`；admin API 的运行态里含我们给的端口 | ✅ |
+| 语言与运行时 | php | 见 2.2 | ✅ |
+| 语言与运行时 | node | `node -e "console.log(6*7)"` → `42`；再用它起 HTTP 服务取回正文 | ✅ |
+| 数据库 | mysql | 见 2.3 | ✅ |
+| 数据库 | postgresql | 首次 `initdb` 后建表 → 插入 → 聚合 `2:6` → 更新 → 删除；重启后标记行仍在 | ✅ |
+| 数据库 | phpMyAdmin | 见 2.4 | ✅ |
+| 缓存与消息队列 | redis | `PING`→`PONG`；`SET/GET` 往返；`INCR` 两次得 1、2（证明状态在服务端累积）；重启后键仍在 | ✅ |
+| 服务治理 | consul | `/v1/status/leader` 非空；KV `PUT` 后 `GET`，base64 解码**逐字相等** | ✅ |
+| 邮件服务器 | mailpit | SMTP 投递到 `250`，且 `/api/v1/messages` 能按主题查到、按 ID 取回正文 | ✅ |
+| 搜索引擎 | meilisearch | 建索引 → 写入文档 → 任务 `succeeded` → 按 token 命中；不存在的词必须 0 命中 | ✅ |
+| 对象存储 | minio | `/minio/health/live` → 200；**未签名请求必须 403 + S3 XML `AccessDenied`** | ✅ |
+| 其他 | tomcat | 写进 `webapps/ROOT/index.html` 的 token 能从 8080 取回；404 页面由 Tomcat 自己生成 | ✅ |
+| AI | ollama | `/api/version` 的版本与安装版本同源；`/api/tags` 是合法结构；不存在的模型必须 404 并点名 | ✅ |
+| 网络隧道 | frps / frpc / cloudflared | 上游无 Windows 构建 → 断言"诚实性"（见下） | ⚠ 降级 |
+| FTP | pureftpd / ftpsrv | 同上 | ⚠ 降级 |
+
+**关于两处"降级"**：`pkg fetch frps` / `pkg fetch pureftpd` 在 Windows 上返回 **0 个版本**——
+one-env 源里没有这些构建。缺的是**包源数据**，不是产品代码，所以不编造"装成功"。
+`UnavailableUpstreamE2eTests` 断言的是产品的诚实性：
+
+1. 查询如实返回"没有任何可下载项"（输出里一个 `https://` 都没有）；
+2. 安装失败必须返回**非 0 退出码**（返回 0 会让"装了个不存在的东西"看起来成功）；
+3. 启动失败必须点名模块与版本，且输出里**不含 `pid=`**（不能偷偷拉起进程）。
+
+这三条同时也是回归护栏：一旦上游收录构建，第 1 条会立刻红，提示把真实全链路补上。
+
+### 2.7 共享装配（`ServiceSceneFixture`）
+
+十几个场景的"建目录 → fetch → install → start → 等就绪 → stop → 收尾"完全相同，
+抽在 `ServiceSceneFixture` 里；子类只声明模块名、场景名，以及 `WaitReadyAsync`（本服务的就绪判据）。
+
+生命周期用 `IClassFixture<T>`：**一个场景只装一次、起一次**，多条断言共享同一个实例。
+反例是 `PhpMyAdminE2eTests`——它自己实现 `IAsyncLifetime`，于是 4 条用例各装一次
+（实测相邻用例间隔 25–30 秒，那是重装 4 个模块 + 一次 mysql `--initialize` 的代价）。
+`WebServerLifecycleE2eTests` 则**故意**保持每条用例独立：它的两条用例互相破坏
+（一条改端口、一条删站点），共享会让第二条去操作第一条改过的 conf，那才是真正的假绿。
+
 ## 3. 门控：默认不跑
 
 `[E2eFact]` 在 `FLYENV_E2E != 1` 时把用例标成 **Skip**。所以：
 
 ```bash
-# 本地/普通门禁：15 条全部 Skip，13ms，不下载任何东西
+# 本地/普通门禁：38 条全部 Skip，十几毫秒，不下载任何东西
 dotnet test tests/FlyEnv.E2E.Tests
 
-# 真跑（会下载 mysql ~250MB、php、nginx、phpmyadmin，起真实进程）
+# 真跑（会下载 ollama ~1.6GB、mysql ~250MB、meilisearch ~340MB，以及 php/nginx/redis/…）
 FLYENV_E2E=1 dotnet test tests/FlyEnv.E2E.Tests -c Release
 ```
 
@@ -182,6 +227,9 @@ E2E 的价值不在"红"，而在"红得有原因"。两层保证：
 | 版本从源里取最新，不硬编码 | 硬编码版本会随源下架而失效，那种红与产品无关 | 副作用：新版本坏了会红（这是想要的信号） |
 | 断言只认 ASCII 片段 | CI 控制台编码可能是 GBK，中文输出会乱码 | 失败消息里的中文可能显示为乱码，但版本号/端口/状态码/行数据可读 |
 | 需要 IPv6 才能跑 | 站点 conf 目前无条件写 `listen [::]:port` | 无 IPv6 的机器上 nginx 起不来；进度日志里的 `ipv6-bind` 就是为此留的 |
+| 网络隧道与 FTP 只有"诚实判据" | one-env 源里这两类没有 Windows 构建（`pkg fetch` 返回 0 个版本） | 真实全链路被上游数据阻塞；用例改为断言"产品如实报告装不上"，并在上游收录后立刻变红提醒 |
+| tomcat 依赖 JDK | `catalina.bat` 要求 `JAVA_HOME` / `JRE_HOME`；产品尚未做"Java 模块依赖注入" | 用例从 `PATH` 反推 `JAVA_HOME` 兜底；CI 镜像自带 JDK。产品侧该补的是模块依赖声明 |
+| 大包会拖长耗时 | ollama ~1.6GB、meilisearch ~340MB、mysql ~250MB | 全量跑约 2.2GB 下载；`e2e.yml` 给了 90 分钟 job / 70 分钟 step 上限 |
 
 ## 7. 与"单元测试完善"的关系
 

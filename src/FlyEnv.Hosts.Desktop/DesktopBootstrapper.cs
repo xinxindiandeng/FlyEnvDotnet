@@ -210,6 +210,9 @@ public sealed partial class DesktopBootstrapper : IAsyncDisposable
                 new MariadbStartPreparer(_executor, logger),
                 new MongodbStartPreparer(logger),
                 new EnsureDirectoryStartPreparer("rustfs", logger, "data"),
+                // minio 的启动参数是 `server {root}/data`：目录不存在时它直接拒绝启动。
+                // 与 rustfs 同一类问题（数据目录必须预先存在），所以用同一个准备器。
+                new EnsureDirectoryStartPreparer("minio", logger, "data"),
                 new ElasticsearchStartPreparer(logger),
                 new TemporalStartPreparer(logger),
                 new PostgresStartPreparer(_executor, logger),

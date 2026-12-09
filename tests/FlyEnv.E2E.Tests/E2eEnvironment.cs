@@ -269,6 +269,50 @@ internal static class E2eEnvironment
         return new HttpProbe((int)response.StatusCode, body, headers);
     }
 
+    /// <summary>发送一段 JSON 正文（REST 型服务用，如 ollama / meilisearch / consul 的 KV 写入）。</summary>
+    /// <param name="method">方法。</param>
+    /// <param name="url">URL。</param>
+    /// <param name="json">JSON 文本。</param>
+    /// <returns>探测结果。</returns>
+    public static async Task<HttpProbe> SendJsonAsync(HttpMethod method, string url, string json)
+    {
+        using var request = new HttpRequestMessage(method, url)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
+        };
+
+        using var response = await Client.SendAsync(request).ConfigureAwait(false);
+        var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var header in response.Headers)
+            headers[header.Key] = string.Join(", ", header.Value);
+
+        return new HttpProbe((int)response.StatusCode, body, headers);
+    }
+
+    /// <summary>发送一段纯文本正文（Consul KV 这类"正文即值"的接口用）。</summary>
+    /// <param name="method">方法。</param>
+    /// <param name="url">URL。</param>
+    /// <param name="text">正文。</param>
+    /// <returns>探测结果。</returns>
+    public static async Task<HttpProbe> SendTextAsync(HttpMethod method, string url, string text)
+    {
+        using var request = new HttpRequestMessage(method, url)
+        {
+            Content = new StringContent(text, Encoding.UTF8, "text/plain"),
+        };
+
+        using var response = await Client.SendAsync(request).ConfigureAwait(false);
+        var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var header in response.Headers)
+            headers[header.Key] = string.Join(", ", header.Value);
+
+        return new HttpProbe((int)response.StatusCode, body, headers);
+    }
+
     /// <summary>轮询到 HTTP 有响应（任意状态码）或超时。</summary>
     /// <param name="url">URL。</param>
     /// <param name="host">Host 头。</param>

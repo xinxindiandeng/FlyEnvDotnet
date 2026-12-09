@@ -38,8 +38,7 @@ public sealed class CommandExecutionService : ICommandExecutor
             RedirectStandardError = !request.UseShellExecute,
             CreateNoWindow = true,
         };
-        foreach (var arg in request.Arguments)
-            psi.ArgumentList.Add(arg);
+        ConfigureEntryPoint(psi, request);
         if (request.WorkingDirectory is not null)
             psi.WorkingDirectory = request.WorkingDirectory;
         foreach (var (key, value) in request.Environment)
@@ -137,8 +136,7 @@ public sealed class CommandExecutionService : ICommandExecutor
             RedirectStandardOutput = !request.UseShellExecute,
             RedirectStandardError = !request.UseShellExecute,
         };
-        foreach (var arg in request.Arguments)
-            psi.ArgumentList.Add(arg);
+        ConfigureEntryPoint(psi, request);
         if (request.WorkingDirectory is not null)
             psi.WorkingDirectory = request.WorkingDirectory;
         foreach (var (key, value) in request.Environment)
@@ -265,6 +263,66 @@ public sealed class CommandExecutionService : ICommandExecutor
 
     // 输出上限（字符）：保留前 N 个，其余读出来丢掉（必须读完，否则子进程会被管道背压卡住）。
     private const int MaxOutputChars = 64 * 1024;
+
+    /// <summary>
+    /// 决定进程入口：普通可执行文件走参数数组；Windows 的批处理入口包一层 <c>cmd.exe</c>。
+    /// </summary>
+    /// <param name="psi">已填好重定向等选项的启动信息。</param>
+    /// <param name="request">原始请求。</param>
+    /// <remarks>
+    /// 为什么必须处理批处理：<c>.bat</c>/<c>.cmd</c> 不是可执行映像，
+    /// <c>Process.Start</c> 会直接抛 <c>Win32Exception</c>（"指定的可执行文件不是有效的应用程序"）。
+    /// 而 tomcat / emqx / nacos 这类模块的入口恰恰是批处理 —— 不包一层，
+    /// 它们在 Windows 上永远起不来，表现是"点启动就失败"，且错误信息看不出原因。
+    /// <para>
+    /// 为什么这里必须用 <see cref="ProcessStartInfo.Arguments"/> 原始字符串而不是
+    /// <see cref="ProcessStartInfo.ArgumentList"/>：<c>cmd /s /c</c> 的语义是
+    /// "剥掉首尾引号后整体执行"，而 ArgumentList 会把内层引号转义成 <c>\"</c>，
+    /// cmd 于是认不出脚本路径（实测现象：提示 <c>'C:\...' 不是内部或外部命令</c>）。
+    /// 这是 cmd 的语法要求，不是"图省事拼接"——所有路径与参数都在引号内逐项加入，
+    /// 且入口路径由产品自己解析得出，不含用户可控的引号。
+    /// </para>
+    /// </remarks>
+    private static void ConfigureEntryPoint(ProcessStartInfo psi, CommandRequest request)
+    {
+        if (OperatingSystem.IsWindows() && IsBatchScript(request.FileName))
+        {
+            psi.FileName = Path.Combine(System.Environment.SystemDirectory, "cmd.exe");
+            psi.Arguments = BuildBatchCommandLine(request.FileName, request.Arguments);
+            return;
+        }
+
+        foreach (var arg in request.Arguments)
+            psi.ArgumentList.Add(arg);
+    }
+
+    // 只认扩展名：不做"内容嗅探"，避免把用户误命名为 .bat 的二进制当成脚本执行。
+    private static bool IsBatchScript(string path)
+    {
+        var extension = Path.GetExtension(path);
+        return extension.Equals(".bat", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // 生成 `cmd /d /s /c ""<script>" <arg> <arg>"`：
+    // /d 跳过 AutoRun 注册表项（否则用户机器上的 AutoRun 会被执行一次），
+    // /s 保留内层引号，最外层那一对引号正是 /s 要求被剥掉的。
+    private static string BuildBatchCommandLine(string scriptPath, IReadOnlyList<string> arguments)
+    {
+        var builder = new StringBuilder(scriptPath.Length + 32);
+        builder.Append("/d /s /c \"\"").Append(scriptPath).Append('"');
+
+        foreach (var argument in arguments)
+        {
+            builder.Append(' ');
+            if (argument.Length > 0 && argument.AsSpan().IndexOfAny(' ', '\t', '"') >= 0)
+                builder.Append('"').Append(argument).Append('"');
+            else
+                builder.Append(argument);
+        }
+
+        return builder.Append('"').ToString();
+    }
 
     // 读取流直到 EOF，但只保留前 maxChars 个字符。
     private static async Task<string> ReadCappedAsync(StreamReader reader, int maxChars)
