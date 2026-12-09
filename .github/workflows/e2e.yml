@@ -214,14 +214,22 @@ jobs:
           # 实测踩过：4m52s 全绿，但没人能说出到底跑了几条。
           # job 日志匿名不可读（下载要登录），所以计数必须抬成 notice 注解，
           # 与失败时抬 error 注解同一个理由：结论得让别人自己看得见。
+          #
+          # ⚠ 汇总行有三种前缀：全过是 `Passed!`、全跳是 `Skipped!`、有失败是 `Failed!`。
+          # 只匹配前两种会漏掉"整轮被跳过"这一种 —— 而它正是最需要被抓的那种。
           if (-not (Test-Path $logPath)) {
             Write-Host "::error title=e2e 日志缺失::e2e.log 不存在，无法确认跑了几条；拒绝在无法计数时判绿"
             exit 1
           }
-          $resultLine = (Select-String -Path $logPath -Pattern 'Passed!|Failed!' |
+          $resultLine = (Select-String -Path $logPath -Pattern '(Passed|Failed|Skipped)!' |
               Select-Object -Last 1).Line
           if (-not $resultLine) {
-            Write-Host "::error title=e2e 计数缺失::e2e.log 里没有 'Passed!'/'Failed!' 行，无法确认跑了几条；拒绝在无法计数时判绿"
+            # 把日志尾部一起抬进注解：计数缺失本身就是个需要一次看懂的故障，
+            # 再让下一轮去猜"为什么没匹配到"是纯浪费。
+            $tail = ((Get-Content $logPath -Tail 40) -join ' ;; ') -replace "`r", ' ' -replace "`n", ' '
+            $tail = $tail -replace '%', '%25'
+            if ($tail.Length -gt 2500) { $tail = $tail.Substring($tail.Length - 2500) }
+            Write-Host "::error title=e2e 计数缺失::e2e.log 里没有 'Passed!'/'Failed!'/'Skipped!' 行，无法确认跑了几条；拒绝在无法计数时判绿。日志尾部：$tail"
             exit 1
           }
           Write-Host "::notice title=e2e 结果::$resultLine"
@@ -231,7 +239,7 @@ jobs:
           if ($resultLine -match 'Skipped:\s*(\d+)') {
             $skipped = [int]$Matches[1]
             if ($skipped -gt 0) {
-              Write-Host "::error title=e2e 有 $skipped 条被跳过::门控已开（FLYENV_E2E=1），不该有用例被跳过；跳过=那条断言这次没验证过"
+              Write-Host "::error title=e2e 有 $skipped 条被跳过::门控已开（FLYENV_E2E=1），不该有用例被跳过；跳过=那条断言这次没验证过。汇总行：$resultLine"
               exit 1
             }
           }
