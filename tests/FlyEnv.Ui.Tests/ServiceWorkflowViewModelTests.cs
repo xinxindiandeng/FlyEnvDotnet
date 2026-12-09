@@ -245,13 +245,19 @@ public sealed class ServiceWorkflowViewModelTests
         vm.Runtime.Should().NotBeNull("重启完必须是运行态");
 
         // 没在跑时点重启：只启动，不去发一个注定失败的停止。
+        // 注意：上一段重启完服务是**在跑**的，必须先停掉才能构造「空闲」场景——
+        // 否则这个 VM 一构造就有运行态，测的就不是「没在跑」那条分支了。
+        (await lifecycle.StopAsync(Nginx, OperationSource.User, CancellationToken.None))
+            .Succeeded.Should().BeTrue();
         lifecycle.Calls.Clear();
+
         var idle = new ServiceManagementViewModel(new ModuleRuntimeStore(lifecycle, store), store, Nginx, "logs");
         await idle.RefreshCommand.ExecuteAsync(null);
         idle.Runtime.Should().BeNull("前置：这个 VM 构造时服务没在跑");
 
         await idle.RestartCommand.ExecuteAsync(null);
         lifecycle.Calls.Should().ContainSingle().Which.Should().Be("start:nginx");
+        idle.Runtime.Should().NotBeNull("没在跑时点重启，等价于启动");
     }
 
     [Fact(DisplayName = "批量启动：一个失败不中断其余，失败数如实聚结")]

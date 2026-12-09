@@ -47,8 +47,27 @@ jobs:
           python tools/facts.py | Tee-Object -FilePath facts.md
           Get-Content facts.md | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
+      # 测试失败必须能一眼看到「哪几条挂了」：job 日志要登录才能下载（匿名 API 403），
+      # 而 check-run annotation 匿名可读。Linux 腿早就有这段；Windows 腿原先只留了个退出码，
+      # 结果是「知道红了但不知道红在哪」——只能猜，或者本地复跑（本项目约定本地不跑测试）。
+      # 先落盘再转发，失败时抬一条 ::error::（与 Linux 腿同语义，写法按 pwsh）。
       - name: Test
-        run: dotnet test FlyEnv.slnx -c Release --no-build --logger "console;verbosity=normal"
+        shell: pwsh
+        run: |
+          dotnet test FlyEnv.slnx -c Release --no-build --logger "console;verbosity=normal" *> test.log
+          $code = $LASTEXITCODE
+          Get-Content test.log | Write-Host
+          Get-Content test.log | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if ($code -ne 0) {
+            $fails = (Get-Content test.log | Select-String '^\s*(失败|Failed)\s' | Select-Object -First 30 | ForEach-Object { $_.Line.Trim() }) -join ' | '
+            $why = (Get-Content test.log | Select-String 'Expected |but found|but did not|Assert\.|Should\(\)' | Select-Object -First 12 | ForEach-Object { $_.Line.Trim() }) -join ' | '
+            $fails = ($fails -replace '%', '%25' -replace "`r", ' ' -replace "`n", ' ')
+            $why = ($why -replace '%', '%25' -replace "`r", ' ' -replace "`n", ' ')
+            if ($fails.Length -gt 1200) { $fails = $fails.Substring(0, 1200) }
+            if ($why.Length -gt 1200) { $why = $why.Substring(0, 1200) }
+            Write-Host "::error title=测试失败（windows）::用例：$fails；断言：$why"
+          }
+          exit $code
 
       # 界面渲染门禁：截图工具是"真绘制"（UseHeadlessDrawing=false + Skia）。
       # 这里只守「XAML 能加载、样式能解析、每页都能渲染出非空白位图」——
