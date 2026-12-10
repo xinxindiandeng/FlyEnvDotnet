@@ -89,10 +89,15 @@
   "文件已删、进程还在跑"的假状态。所以 `pkg remove` 先查运行态并给出可执行的下一步
   （`flyenv service stop <module>`），而不是靠文件系统兜底。
 
-### 2.6 服务类别全覆盖（12 类）
+### 2.6 服务类别全覆盖（14 类）
 
-`ModuleCategory` 的每个类别至少有一个真实场景。每类的判据都落在**该服务自己的协议**上，
+`ModuleCategory` 的每个**有常驻服务**的分类至少有一个场景（`Console` / `AiCoding` 是纯 CLI
+工具型，没有常驻进程，"服务是否正常"不适用）。每类的判据都落在**该服务自己的协议**上，
 而不是"端口在听"或"命令返回 0"。
+
+这张表不是文档结论，而是可执行的断言：`CoverageAuditTests` 从模块档案
+（`src/FlyEnv.Modules/*/PlatformProfile.json`）读出产品实际有哪些分类，再与本工程的源码交叉校验，
+少一类就红（见 2.8）。
 
 | 类别 | 模块 | 判据（外部可观测事实） | 状态 |
 | :--- | :--- | :--- | :--- |
@@ -107,14 +112,16 @@
 | 服务治理 | consul | `/v1/status/leader` 非空；KV `PUT` 后 `GET`，base64 解码**逐字相等** | ✅ |
 | 邮件服务器 | mailpit | SMTP 投递到 `250`，且 `/api/v1/messages` 能按主题查到、按 ID 取回正文 | ✅ |
 | 搜索引擎 | meilisearch | 建索引 → 写入文档 → 任务 `succeeded` → 按 token 命中；不存在的词必须 0 命中 | ✅ |
-| 对象存储 | minio | `/minio/health/live` → 200；**未签名请求必须 403 + S3 XML `AccessDenied`** | ✅ |
+| 对象存储 | minio | SigV4 签名后建桶 → 写对象 → **读回的字节与写入逐字相同** → 删除后 404 + `NoSuchKey` → 重启后仍在；未签名请求必须 403 + S3 XML `AccessDenied` | ✅ |
 | 其他 | tomcat | 写进 `webapps/ROOT/index.html` 的 token 能从 8080 取回；404 页面由 Tomcat 自己生成 | ✅ |
 | AI | ollama | `/api/version` 的版本与安装版本同源；`/api/tags` 是合法结构；不存在的模型必须 404 并点名 | ✅ |
 | 网络隧道 | frps / frpc / cloudflared | 上游无 Windows 构建 → 断言"诚实性"（见下） | ⚠ 降级 |
 | FTP | pureftpd / ftpsrv | 同上 | ⚠ 降级 |
+| DNS | adguardhome | 同上（numa 在源里**有** 23 个 Windows 版本，但档案声明 `skipSmokeStart`，裸启动需要先有配置，无法无人值守起服务） | ⚠ 降级 |
+| 容器运行时 | docker / podman | 同上 | ⚠ 降级 |
 
-**关于两处"降级"**：`pkg fetch frps` / `pkg fetch pureftpd` 在 Windows 上返回 **0 个版本**——
-one-env 源里没有这些构建。缺的是**包源数据**，不是产品代码，所以不编造"装成功"。
+**关于四处"降级"**：`pkg fetch frps` / `pureftpd` / `adguardhome` / `docker` 在 Windows 上
+返回 **0 个版本**——one-env 源里没有这些构建。缺的是**包源数据**，不是产品代码，所以不编造"装成功"。
 `UnavailableUpstreamE2eTests` 断言的是产品的诚实性：
 
 1. 查询如实返回"没有任何可下载项"（输出里一个 `https://` 都没有）；
@@ -134,21 +141,44 @@ one-env 源里没有这些构建。缺的是**包源数据**，不是产品代�
 `WebServerLifecycleE2eTests` 则**故意**保持每条用例独立：它的两条用例互相破坏
 （一条改端口、一条删站点），共享会让第二条去操作第一条改过的 conf，那才是真正的假绿。
 
+### 2.8 审计本身也要有判据
+
+覆盖表最容易的退化不是"红"，而是**悄悄少一条**：删掉一个场景文件，`dotnet test` 依然全绿，
+只是少覆盖一个分类。所以覆盖这件事本身被写成了断言（`CoverageAuditTests`，普通 `[Fact]`，
+毫秒级、不下载、`ci.yml` 每次 PR 都跑）：
+
+| 断言 | 防的是什么 |
+| :--- | :--- |
+| 档案里每个有常驻服务的分类 ⊆ 覆盖表 | 新增一个分类的模块却没配 E2E 时，合并前就红 |
+| 覆盖表里的模块必须在测试源码里出现 | 表还在、场景被删了的"空头支票" |
+| 真实场景不得出现在 `AssertNoBuildAsync` 列表里 | 把真实全链路偷偷降级成"诚实判据" |
+| 表里的分类必须与模块档案一致 | 分类记错——它不会让任何用例变红，只会让审计报告说谎 |
+
+自证会红：删掉表里的 minio 一行 → `EveryServiceCategory_HasEndToEndCoverage` 红并点名
+`ObjectStorage`；把 minio 降级成 `HonestCriterion` → `DeclaredScenes_ExistInTestSources` 红。
+两次注入各只让对应的那一条变红，其余不受影响。
+
+**签名算法单独自证**（`S3SignatureTests`）：S3 的写操作必须签名，而签名错误与服务故障都表现成
+`403`。所以 SigV4 先用 AWS 文档公布的两条样例（GET Object / PUT Object）逐位比对，
+再拿去打 minio——这样出现的 403 只可能是服务侧问题，不会把"我算错了"误读成"产品坏了"。
+
 ## 3. 门控：默认不跑
 
 `[E2eFact]` 在 `FLYENV_E2E != 1` 时把用例标成 **Skip**。所以：
 
 ```bash
-# 本地/普通门禁：38 条真链路全部 Skip，十几毫秒，不下载任何东西
+# 本地/普通门禁：41 条真链路全部 Skip，1 秒内完成，不下载任何东西
 dotnet test tests/FlyEnv.E2E.Tests
 
 # 真跑（会下载 ollama ~1.6GB、mysql ~250MB、meilisearch ~340MB，以及 php/nginx/redis/…）
 FLYENV_E2E=1 dotnet test tests/FlyEnv.E2E.Tests -c Release
 ```
 
-⚠ 报错数对不上是正常的：`FLYENV_E2E=1` 那一轮 trx 里是 **43 条**
-= 38 条真链路 + 5 条 `CliResultTests` 的整形单测（`CliResult.Squeeze` 是失败诊断的整形层，
-它自己出错的表现是"门禁红了但没人知道为什么"，所以它必须跟着一起跑）。
+⚠ 报错数对不上是正常的：`FLYENV_E2E=1` 那一轮 trx 里是 **52 条**
+= 41 条真链路 + 5 条 `CliResultTests` 的整形单测（`CliResult.Squeeze` 是失败诊断的整形层，
+它自己出错的表现是"门禁红了但没人知道为什么"，所以它必须跟着一起跑）
++ 3 条 `S3SignatureTests`（SigV4 与 AWS 公开样例比对）
++ 3 条 `CoverageAuditTests`（覆盖审计）。
 
 为什么用 Skip 而不是"不写这些测试"：跳过会出现在报告里（Skipped 计数），
 "这组链路存在但从没跑过"是一件可查的事实；藏进注释里则根本没人会知道它需要验证。
@@ -190,7 +220,7 @@ FLYENV_E2E=1 dotnet test tests/FlyEnv.E2E.Tests -c Release
 
 ### 4.2 计数门禁：「job 成功」必须能说清跑了几条
 
-`job 成功` 本身区分不了「43 条全过」与「0 条被跑」。这不是理论问题：
+`job 成功` 本身区分不了「52 条全过」与「0 条被跑」。这不是理论问题：
 `f60998c` 那轮 **4m52s 全绿**，但当时没有任何办法证明它跑了几条 ——
 job 日志匿名 403、trx 在 artifact 里要登录、注解只有一条 Node 20 警告。
 而同一批用例在下一轮就红了一条（MeiliSearch 180s 不监听）。
@@ -206,8 +236,8 @@ job 日志匿名 403、trx 在 artifact 里要登录、注解只有一条 Node 2
 
 计数**从 trx 读，不从日志字符串猜**。日志摘要格式会随 `--logger` 变：
 本步用 `--logger console;verbosity=normal`，摘要是三行
-（`Test Run Successful.` / `Total tests: 43` / `Passed: 43`），
-而默认 logger 才是单行的 `Passed!  - Failed: 0, Passed: 43, …`。
+（`Test Run Successful.` / `Total tests: 52` / `Passed: 52`），
+而默认 logger 才是单行的 `Passed!  - Failed: 0, Passed: 52, …`。
 按前缀猜错过了两次（先漏 `Skipped!`，再漏三行格式）——每次都是"门禁自己红了，
 但原因与产品无关"，白跑一轮。
 
