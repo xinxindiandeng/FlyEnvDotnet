@@ -105,8 +105,11 @@
 | Web 服务器 | caddy | 正文来自我们写的 Caddyfile + `Server: Caddy`；admin API 的运行态里含我们给的端口 | ✅ |
 | 语言与运行时 | php | 见 2.2 | ✅ |
 | 语言与运行时 | node | `node -e "console.log(6*7)"` → `42`；再用它起 HTTP 服务取回正文 | ✅ |
+| 语言与运行时 | java | `java Main.java`（单文件源码启动 = 编译 + 运行）→ `42`；再用 `com.sun.net.httpserver` 起服务取回正文 | ✅ |
+| 语言与运行时 | golang | `go run main.go` → `42`；再用 `net/http` 起服务取回正文 | ✅ |
 | 数据库 | mysql | 见 2.3 | ✅ |
 | 数据库 | qdrant | 建集合 → 写点 → 按向量检索命中且 payload 逐字一致 → 不存在的集合 404 | ✅ |
+| 数据库 | postgresql | 管理员账户下**必须如实失败**：非 0 退出码 + 指出「不能以管理员身份运行」+ 不占用 5432（平台受限，见下） | ⚠ 受限 |
 | 数据库 | phpMyAdmin | 见 2.4 | ✅ |
 | 缓存与消息队列 | redis | `PING`→`PONG`；`SET/GET` 往返；`INCR` 两次得 1、2（证明状态在服务端累积）；重启后键仍在 | ✅ |
 | 服务治理 | consul | `/v1/status/leader` 非空；KV `PUT` 后 `GET`，base64 解码**逐字相等** | ✅ |
@@ -119,6 +122,14 @@
 | FTP | pureftpd / ftpsrv | 同上 | ⚠ 降级 |
 | DNS | adguardhome | 同上（numa 在源里**有** 23 个 Windows 版本，但档案声明 `skipSmokeStart`，裸启动需要先有配置，无法无人值守起服务） | ⚠ 降级 |
 | 容器运行时 | docker / podman | 同上 | ⚠ 降级 |
+| 语言与运行时 | python / dotnet | 同上（`pkg fetch python` / `dotnet` 均为 0 个版本，连 `python3` / `py` / `dotnet-sdk` 别名也没有） | ⚠ 降级 |
+
+**关于 postgresql 的"受限"**：它**有** Windows 构建（6 个版本），装得上，但 PG 明确拒绝以管理员
+身份运行（`Execution of PostgreSQL by a user with administrative permissions is not permitted`），
+而 GitHub Actions 的 `windows-latest` runner 就是管理员账户。所以这条验的不是"能增删改查"，
+而是产品在这条路上有没有做对：安装成功、启动**如实失败**、失败信息**指出原因**（只说"启动失败"
+等于把用户留在原地）、失败时不偷偷占着 5432。一旦运行账户不再提权，这条会立刻红——那是该换成
+真实全链路（建库 → 建表 → 增删改查 → 重启后仍在）的信号。
 
 **关于四处"降级"**：`pkg fetch frps` / `pureftpd` / `adguardhome` / `docker` 在 Windows 上
 返回 **0 个版本**——one-env 源里没有这些构建。缺的是**包源数据**，不是产品代码，所以不编造"装成功"。
@@ -152,6 +163,7 @@
 | 档案里每个有常驻服务的分类 ⊆ 覆盖表 | 新增一个分类的模块却没配 E2E 时，合并前就红 |
 | 覆盖表里的模块必须在测试源码里出现 | 表还在、场景被删了的"空头支票" |
 | 真实场景不得出现在 `AssertNoBuildAsync` 列表里 | 把真实全链路偷偷降级成"诚实判据" |
+| 平台受限（有构建但跑不了）不得声明成"无构建" | 上游补包时没有任何信号提醒换成真链路 |
 | 表里的分类必须与模块档案一致 | 分类记错——它不会让任何用例变红，只会让审计报告说谎 |
 
 自证会红：删掉表里的 minio 一行 → `EveryServiceCategory_HasEndToEndCoverage` 红并点名
@@ -167,15 +179,15 @@
 `[E2eFact]` 在 `FLYENV_E2E != 1` 时把用例标成 **Skip**。所以：
 
 ```bash
-# 本地/普通门禁：41 条真链路全部 Skip，1 秒内完成，不下载任何东西
+# 本地/普通门禁：47 条真链路全部 Skip，1 秒内完成，不下载任何东西
 dotnet test tests/FlyEnv.E2E.Tests
 
 # 真跑（会下载 ollama ~1.6GB、mysql ~250MB、meilisearch ~340MB，以及 php/nginx/redis/…）
 FLYENV_E2E=1 dotnet test tests/FlyEnv.E2E.Tests -c Release
 ```
 
-⚠ 报错数对不上是正常的：`FLYENV_E2E=1` 那一轮 trx 里是 **52 条**
-= 41 条真链路 + 5 条 `CliResultTests` 的整形单测（`CliResult.Squeeze` 是失败诊断的整形层，
+⚠ 报错数对不上是正常的：`FLYENV_E2E=1` 那一轮 trx 里是 **58 条**
+= 47 条真链路 + 5 条 `CliResultTests` 的整形单测（`CliResult.Squeeze` 是失败诊断的整形层，
 它自己出错的表现是"门禁红了但没人知道为什么"，所以它必须跟着一起跑）
 + 3 条 `S3SignatureTests`（SigV4 与 AWS 公开样例比对）
 + 3 条 `CoverageAuditTests`（覆盖审计）。
@@ -220,7 +232,7 @@ FLYENV_E2E=1 dotnet test tests/FlyEnv.E2E.Tests -c Release
 
 ### 4.2 计数门禁：「job 成功」必须能说清跑了几条
 
-`job 成功` 本身区分不了「52 条全过」与「0 条被跑」。这不是理论问题：
+`job 成功` 本身区分不了「58 条全过」与「0 条被跑」。这不是理论问题：
 `f60998c` 那轮 **4m52s 全绿**，但当时没有任何办法证明它跑了几条 ——
 job 日志匿名 403、trx 在 artifact 里要登录、注解只有一条 Node 20 警告。
 而同一批用例在下一轮就红了一条（MeiliSearch 180s 不监听）。
@@ -236,8 +248,8 @@ job 日志匿名 403、trx 在 artifact 里要登录、注解只有一条 Node 2
 
 计数**从 trx 读，不从日志字符串猜**。日志摘要格式会随 `--logger` 变：
 本步用 `--logger console;verbosity=normal`，摘要是三行
-（`Test Run Successful.` / `Total tests: 52` / `Passed: 52`），
-而默认 logger 才是单行的 `Passed!  - Failed: 0, Passed: 52, …`。
+（`Test Run Successful.` / `Total tests: 58` / `Passed: 58`），
+而默认 logger 才是单行的 `Passed!  - Failed: 0, Passed: 58, …`。
 按前缀猜错过了两次（先漏 `Skipped!`，再漏三行格式）——每次都是"门禁自己红了，
 但原因与产品无关"，白跑一轮。
 

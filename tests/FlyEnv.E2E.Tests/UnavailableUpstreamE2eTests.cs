@@ -3,8 +3,9 @@ using System.Globalization;
 namespace FlyEnv.E2ETests;
 
 /// <summary>
-/// 「上游没有 Windows 构建」的四类：网络隧道（frps / frpc / cloudflared）、
-/// FTP（pureftpd / ftpsrv）、DNS（adguardhome）、容器运行时（docker / podman）。
+/// 「上游没有 Windows 构建」的模块：网络隧道（frps / frpc / cloudflared）、
+/// FTP（pureftpd / ftpsrv）、DNS（adguardhome）、容器运行时（docker / podman），
+/// 以及语言运行时里的 python 与 dotnet。
 /// </summary>
 /// <remarks>
 /// 这些分类的真实全链路**当前跑不了**：<c>pkg fetch</c> 对它们返回 0 个版本，
@@ -26,6 +27,13 @@ namespace FlyEnv.E2ETests;
 /// <para>
 /// 一旦上游收录了这些模块的 Windows 构建，这几条用例会立刻从"诚实判据"变成"前提不再成立"而红——
 /// 那正是该把真实全链路（装→起→协议交互）补上的信号，套用同目录下其他类别的模板即可。
+/// </para>
+/// <para>
+/// python / dotnet 单独说明：它们所在的 Language 分类**已经有**真实全链路（node / java / go / php），
+/// 所以这两条不是"整个分类降级"，而是补上"这个分类里这两个模块装不了"的事实。
+/// 尤其 dotnet 值得记一笔：本项目的 <c>DotNetModule</c> 走 OneEnv 源（<c>app=dotnet</c>），
+/// 而 OneEnv 没有 Windows 包——原版是从微软 releases-index.json 抓的。
+/// 这条用例红了就等于"OneEnv 补上了 dotnet 的 Windows 包"，那时应换成真实全链路。
 /// </para>
 /// </remarks>
 public sealed class UnavailableUpstreamE2eTests
@@ -60,6 +68,14 @@ public sealed class UnavailableUpstreamE2eTests
     public async Task ContainerRuntimeModules_HaveNoWindowsBuild_AndProductReportsItHonestly()
     {
         await AssertNoBuildAsync("container", ["docker", "podman"]).ConfigureAwait(false);
+    }
+
+    /// <summary>语言运行时：python / dotnet 在源里没有 Windows 构建。</summary>
+    /// <returns>异步任务。</returns>
+    [E2eFact]
+    public async Task PythonAndDotNet_HaveNoWindowsBuild_AndProductReportsItHonestly()
+    {
+        await AssertNoBuildAsync("lang-no-build", ["python", "dotnet"]).ConfigureAwait(false);
     }
 
     // 对每个模块依次验证"查询空 → 安装失败 → 启动失败且不留进程"。

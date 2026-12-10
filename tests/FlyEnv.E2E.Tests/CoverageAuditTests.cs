@@ -18,9 +18,10 @@ namespace FlyEnv.E2ETests;
 /// 而不是等到每周一次的 e2e 才发现。
 /// </para>
 /// <para>
-/// 判据里特意区分了两种覆盖：<b>真实全链路</b>（装→起→从外部观测业务效果）与
-/// <b>诚实判据</b>（上游没有 Windows 构建时，断言产品如实报告"装不了"而不是假装成功）。
-/// 后者不是"降级通过"——它验的是另一件事，而且一旦上游补上构建，它会自己变红提醒换真链路。
+/// 判据里特意区分了三种覆盖：<b>真实全链路</b>（装→起→从外部观测业务效果）、
+/// <b>诚实判据</b>（上游没有 Windows 构建时，断言产品如实报告"装不了"而不是假装成功）、
+/// <b>平台受限</b>（有构建，但在当前 CI 账户下跑不起来，例如 PG 拒绝管理员身份）。
+/// 后两种不是"降级通过"——它们验的是另外两件事，而且前提一变就会自己红，提醒换成真链路。
 /// </para>
 /// </remarks>
 public sealed class CoverageAuditTests
@@ -33,6 +34,9 @@ public sealed class CoverageAuditTests
 
         /// <summary>上游无 Windows 构建：断言产品如实失败，而不是假装成功。</summary>
         HonestCriterion,
+
+        /// <summary>有 Windows 构建，但在当前 CI 账户下无法运行（PG 拒绝管理员身份）。</summary>
+        PlatformLimited,
     }
 
     /// <summary>一条覆盖声明：哪个模块代表哪个分类、用哪种方式、为什么。</summary>
@@ -48,6 +52,8 @@ public sealed class CoverageAuditTests
         new("ollama", "Ai", Coverage.RealScene, "AI 类别里唯一装完即常驻、有对外 API 的模块"),
         new("nginx", "WebServer", Coverage.RealScene, "读 conf 里的 root 的经典模型；caddy 另有一条走 Caddyfile 的链路"),
         new("node", "Language", Coverage.RealScene, "工具型运行时：判据是「能执行代码」而不是「进程在」；php 另有一条走 fastcgi 的链路"),
+        new("java", "Language", Coverage.RealScene, "JDK：单文件源码启动（编译+运行）+ com.sun.net.httpserver 起真实服务"),
+        new("golang", "Language", Coverage.RealScene, "工具链：go run 编译执行 + net/http 起真实服务"),
         new("mysql", "DataBaseServer", Coverage.RealScene, "关系型 CRUD + 重启持久化；qdrant 另有一条向量检索链路"),
         new("redis", "CacheAndQueue", Coverage.RealScene, "协议应答 + 服务端状态累积 + 落盘后重启仍在"),
         new("consul", "ServiceGovernance", Coverage.RealScene, "选主状态 + KV 写入读回（base64 逐字相等）"),
@@ -59,6 +65,10 @@ public sealed class CoverageAuditTests
         new("pureftpd", "FtpServer", Coverage.HonestCriterion, "源里没有 Windows 构建（pureftpd/ftpsrv 均 0 个版本）"),
         new("adguardhome", "DnsServer", Coverage.HonestCriterion, "源里没有 Windows 构建；numa 有构建但档案声明 skipSmokeStart，无法无人值守启动"),
         new("docker", "ContainerRuntime", Coverage.HonestCriterion, "源里没有 Windows 构建（docker/podman 均 0 个版本）"),
+        new("python", "Language", Coverage.HonestCriterion, "源里没有 Windows 构建（0 个版本，连 python3/py 别名也没有）"),
+        new("dotnet", "Language", Coverage.HonestCriterion, "OneEnv 源没有 Windows 包；原版是从微软 releases-index.json 抓的"),
+        new("postgresql", "DataBaseServer", Coverage.PlatformLimited,
+            "有 Windows 构建，但 PG 拒绝以管理员身份运行，而 CI runner 就是管理员"),
     ];
 
     /// <summary>纯 CLI 工具型分类：没有常驻进程，「服务是否正常」不适用。</summary>
@@ -114,18 +124,28 @@ public sealed class CoverageAuditTests
                 $"覆盖表声明了 {scene.Category} 由 {scene.Module} 代表，但测试源码里找不到这个模块名——" +
                 "要么场景被删了，要么这张表已经过期");
 
-            if (scene.Kind == Coverage.RealScene)
+            switch (scene.Kind)
             {
-                honestModules.Should().NotContain(
-                    scene.Module,
-                    $"{scene.Module} 被声明为真实全链路，就不能同时出现在「无 Windows 构建」的诚实判据里");
-            }
-            else
-            {
-                honestModules.Should().Contain(
-                    scene.Module,
-                    $"{scene.Module} 被声明为诚实判据，就必须真的出现在 AssertNoBuildAsync 的模块列表里——" +
-                    "否则「上游确实没有构建」这件事没有任何用例在验证");
+                case Coverage.RealScene:
+                    honestModules.Should().NotContain(
+                        scene.Module,
+                        $"{scene.Module} 被声明为真实全链路，就不能同时出现在「无 Windows 构建」的诚实判据里");
+                    break;
+
+                case Coverage.HonestCriterion:
+                    honestModules.Should().Contain(
+                        scene.Module,
+                        $"{scene.Module} 被声明为诚实判据，就必须真的出现在 AssertNoBuildAsync 的模块列表里——" +
+                        "否则「上游确实没有构建」这件事没有任何用例在验证");
+                    break;
+
+                default:
+                    // PlatformLimited（有构建但当前账户下跑不了）不属于「无构建」，
+                    // 它的判据写在 PostgresE2eTests 里，不该混进 AssertNoBuildAsync。
+                    honestModules.Should().NotContain(
+                        scene.Module,
+                        $"{scene.Module} 有 Windows 构建，不能声明成「无构建」——那会让上游补包时没有信号");
+                    break;
             }
         }
     }
