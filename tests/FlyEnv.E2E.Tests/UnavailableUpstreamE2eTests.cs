@@ -5,7 +5,7 @@ namespace FlyEnv.E2ETests;
 /// <summary>
 /// 「上游没有 Windows 构建」的模块：网络隧道（frps / frpc / cloudflared）、
 /// FTP（pureftpd / ftpsrv）、DNS（adguardhome）、容器运行时（docker / podman），
-/// 以及语言运行时里的 python 与 dotnet。
+/// 以及语言运行时里的 dotnet。
 /// </summary>
 /// <remarks>
 /// 这些分类的真实全链路**当前跑不了**：<c>pkg fetch</c> 对它们返回 0 个版本，
@@ -34,6 +34,12 @@ namespace FlyEnv.E2ETests;
 /// 尤其 dotnet 值得记一笔：本项目的 <c>DotNetModule</c> 走 OneEnv 源（<c>app=dotnet</c>），
 /// 而 OneEnv 没有 Windows 包——原版是从微软 releases-index.json 抓的。
 /// 这条用例红了就等于"OneEnv 补上了 dotnet 的 Windows 包"，那时应换成真实全链路。
+/// </para>
+/// <para>
+/// ⚠ python **不在这里**：它上游有 116 个 Windows 版本，判据「输出里没有任何 URL」对它直接是假的
+/// （实测就是这条断言把 e2e 弄红了一次）。python 的病不是"没有包"，而是"包是 <c>.exe</c> 安装器、
+/// 解压层只会把它原样拷进来"，所以它的判据在
+/// <see cref="PythonInstallerOnlyE2eTests"/> 里，断言的是"装不出运行时且产品如实失败"。
 /// </para>
 /// </remarks>
 public sealed class UnavailableUpstreamE2eTests
@@ -70,12 +76,12 @@ public sealed class UnavailableUpstreamE2eTests
         await AssertNoBuildAsync("container", ["docker", "podman"]).ConfigureAwait(false);
     }
 
-    /// <summary>语言运行时：python / dotnet 在源里没有 Windows 构建。</summary>
+    /// <summary>语言运行时：dotnet 在源里没有 Windows 构建。</summary>
     /// <returns>异步任务。</returns>
     [E2eFact]
-    public async Task PythonAndDotNet_HaveNoWindowsBuild_AndProductReportsItHonestly()
+    public async Task DotNet_HasNoWindowsBuild_AndProductReportsItHonestly()
     {
-        await AssertNoBuildAsync("lang-no-build", ["python", "dotnet"]).ConfigureAwait(false);
+        await AssertNoBuildAsync("lang-no-build", ["dotnet"]).ConfigureAwait(false);
     }
 
     // 对每个模块依次验证"查询空 → 安装失败 → 启动失败且不留进程"。

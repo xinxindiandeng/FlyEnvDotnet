@@ -37,6 +37,12 @@ public sealed class CoverageAuditTests
 
         /// <summary>有 Windows 构建，但在当前 CI 账户下无法运行（PG 拒绝管理员身份）。</summary>
         PlatformLimited,
+
+        /// <summary>
+        /// 上游有构建，但**包格式**装不出运行时（python 只发 <c>.exe</c> 安装器）。
+        /// 判据：装完之后声明入口不存在，且启动如实失败——不是「没有包」，也不是「跑不起来」。
+        /// </summary>
+        PackageNotRuntime,
     }
 
     /// <summary>一条覆盖声明：哪个模块代表哪个分类、用哪种方式、为什么。</summary>
@@ -65,7 +71,8 @@ public sealed class CoverageAuditTests
         new("pureftpd", "FtpServer", Coverage.HonestCriterion, "源里没有 Windows 构建（pureftpd/ftpsrv 均 0 个版本）"),
         new("adguardhome", "DnsServer", Coverage.HonestCriterion, "源里没有 Windows 构建；numa 有构建但档案声明 skipSmokeStart，无法无人值守启动"),
         new("docker", "ContainerRuntime", Coverage.HonestCriterion, "源里没有 Windows 构建（docker/podman 均 0 个版本）"),
-        new("python", "Language", Coverage.HonestCriterion, "源里没有 Windows 构建（0 个版本，连 python3/py 别名也没有）"),
+        new("python", "Language", Coverage.PackageNotRuntime,
+            "有 116 个 Windows 版本，但全是 .exe 安装器；解压层只按魔数原样落盘，装不出运行时"),
         new("dotnet", "Language", Coverage.HonestCriterion, "OneEnv 源没有 Windows 包；原版是从微软 releases-index.json 抓的"),
         new("postgresql", "DataBaseServer", Coverage.PlatformLimited,
             "有 Windows 构建，但 PG 拒绝以管理员身份运行，而 CI runner 就是管理员"),
@@ -137,6 +144,15 @@ public sealed class CoverageAuditTests
                         scene.Module,
                         $"{scene.Module} 被声明为诚实判据，就必须真的出现在 AssertNoBuildAsync 的模块列表里——" +
                         "否则「上游确实没有构建」这件事没有任何用例在验证");
+                    break;
+
+                case Coverage.PackageNotRuntime:
+                    // 与 HonestCriterion 的差别正是它存在的理由：有构建就不能进「无构建」的列表，
+                    // 否则上游补包时没有任何信号。实测代价：python 曾因上游有 116 个包而在这条上红过。
+                    honestModules.Should().NotContain(
+                        scene.Module,
+                        $"{scene.Module} 上游**有** Windows 构建（只是格式装不出运行时），" +
+                        "把它塞进「无构建」的诚实判据里，测的是另一个前提，得到的绿是假的");
                     break;
 
                 default:

@@ -122,7 +122,15 @@
 | FTP | pureftpd / ftpsrv | 同上 | ⚠ 降级 |
 | DNS | adguardhome | 同上（numa 在源里**有** 23 个 Windows 版本，但档案声明 `skipSmokeStart`，裸启动需要先有配置，无法无人值守起服务） | ⚠ 降级 |
 | 容器运行时 | docker / podman | 同上 | ⚠ 降级 |
-| 语言与运行时 | python / dotnet | 同上（`pkg fetch python` / `dotnet` 均为 0 个版本，连 `python3` / `py` / `dotnet-sdk` 别名也没有） | ⚠ 降级 |
+| 语言与运行时 | dotnet | 上游无 Windows 构建 → 断言"诚实性"（见下；OneEnv 源 `app=dotnet` 没有 Windows 包，原版是从微软 `releases-index.json` 抓的） | ⚠ 降级 |
+| 语言与运行时 | python | 上游**有** 116 个 Windows 版本，但每个都是 `.exe` 安装器：装完之后声明入口 `python.exe` **不存在**，启动必须如实失败且不留进程（见下） | ⚠ 包格式 |
+
+**关于 java 的"版本选择"**：源里只有三个版本——`25` / `8.0.432` / `1`，其中 `25` 是 JDK 25。
+`FlyEnvCli.PickLatest` 原先用 `Version.TryParse` 比大小，而它**要求至少两段**（`major.minor`），
+`"25"` 被判成解析失败直接过滤掉，于是"取最新"实际装到了 **JDK 8**；而 `java Main.java`
+（单文件源码启动）是 Java 11+ 的特性，两条用例当场红在一句与版本无关的「找不到主类」上。
+现在改成按**数字段**逐段比较（`25` → `[25]`、`8.0.432` → `[8,0,432]`，缺的段补 0），
+并把这组输入钉进 `PickLatestTests`——它是所有真链路场景的版本入口，选错了红的是下游。
 
 **关于 postgresql 的"受限"**：它**有** Windows 构建（6 个版本），装得上，但 PG 明确拒绝以管理员
 身份运行（`Execution of PostgreSQL by a user with administrative permissions is not permitted`），
@@ -140,6 +148,25 @@
 3. 启动失败必须点名模块与版本，且输出里**不含 `pid=`**（不能偷偷拉起进程）。
 
 这三条同时也是回归护栏：一旦上游收录构建，第 1 条会立刻红，提示把真实全链路补上。
+
+**关于 python 的"包格式"**：它跟上面四处**不是同一种病**，不能混在 `AssertNoBuildAsync` 里。
+`pkg fetch python` 返回 **116 个版本**、每个都带下载地址，所以「输出里没有任何 URL」这条判据对它
+直接是假的——实测就是这条断言把 e2e 弄红过一次。真实的缺陷链是：
+
+```
+上游只发 python-3.15.3-amd64.exe（.exe 安装器，MZ 头）
+  → SafeArchiveExtractor 按魔数分派：MZ 归入「单文件可执行包」
+  → 安装器被原样拷进 modules/python/3.15.3/，没有被解包成运行时
+  → 档案声明的 binLayout（{root}/python.exe）不存在
+  → 启动必然失败
+```
+
+所以 `PythonInstallerOnlyE2eTests` 断言的是这条链上的两个外部事实：
+① **上游形态**——每个下载项都以 `.exe` 结尾（上游改发 zip/tar.gz 时立刻红，那是该换真实全链路的信号）；
+② **产品后果**——装完之后 `python.exe` **不存在**、启动非 0、点名模块、输出不含 `pid=`。
+
+先判 `pkg install` 成功再断言 ②，是为了不让它白捡绿：没有安装目录时"目录里没有 python.exe"恒真，
+产品彻底坏掉也照样通过，等于没测。
 
 ### 2.7 共享装配（`ServiceSceneFixture`）
 
@@ -179,18 +206,19 @@
 `[E2eFact]` 在 `FLYENV_E2E != 1` 时把用例标成 **Skip**。所以：
 
 ```bash
-# 本地/普通门禁：47 条真链路全部 Skip，1 秒内完成，不下载任何东西
+# 本地/普通门禁：48 条真链路全部 Skip，1 秒内完成，不下载任何东西
 dotnet test tests/FlyEnv.E2E.Tests
 
 # 真跑（会下载 ollama ~1.6GB、mysql ~250MB、meilisearch ~340MB，以及 php/nginx/redis/…）
 FLYENV_E2E=1 dotnet test tests/FlyEnv.E2E.Tests -c Release
 ```
 
-⚠ 报错数对不上是正常的：`FLYENV_E2E=1` 那一轮 trx 里是 **58 条**
-= 47 条真链路 + 5 条 `CliResultTests` 的整形单测（`CliResult.Squeeze` 是失败诊断的整形层，
+⚠ 报错数对不上是正常的：`FLYENV_E2E=1` 那一轮 trx 里是 **69 条**
+= 48 条真链路 + 5 条 `CliResultTests` 的整形单测（`CliResult.Squeeze` 是失败诊断的整形层，
 它自己出错的表现是"门禁红了但没人知道为什么"，所以它必须跟着一起跑）
 + 3 条 `S3SignatureTests`（SigV4 与 AWS 公开样例比对）
-+ 3 条 `CoverageAuditTests`（覆盖审计）。
++ 3 条 `CoverageAuditTests`（覆盖审计）
++ 10 条 `PickLatestTests`（版本选择：**选错版本，红的是下游那句不相干的报错**）。
 
 为什么用 Skip 而不是"不写这些测试"：跳过会出现在报告里（Skipped 计数），
 "这组链路存在但从没跑过"是一件可查的事实；藏进注释里则根本没人会知道它需要验证。
@@ -232,7 +260,7 @@ FLYENV_E2E=1 dotnet test tests/FlyEnv.E2E.Tests -c Release
 
 ### 4.2 计数门禁：「job 成功」必须能说清跑了几条
 
-`job 成功` 本身区分不了「58 条全过」与「0 条被跑」。这不是理论问题：
+`job 成功` 本身区分不了「69 条全过」与「0 条被跑」。这不是理论问题：
 `f60998c` 那轮 **4m52s 全绿**，但当时没有任何办法证明它跑了几条 ——
 job 日志匿名 403、trx 在 artifact 里要登录、注解只有一条 Node 20 警告。
 而同一批用例在下一轮就红了一条（MeiliSearch 180s 不监听）。
@@ -248,8 +276,8 @@ job 日志匿名 403、trx 在 artifact 里要登录、注解只有一条 Node 2
 
 计数**从 trx 读，不从日志字符串猜**。日志摘要格式会随 `--logger` 变：
 本步用 `--logger console;verbosity=normal`，摘要是三行
-（`Test Run Successful.` / `Total tests: 58` / `Passed: 58`），
-而默认 logger 才是单行的 `Passed!  - Failed: 0, Passed: 58, …`。
+（`Test Run Successful.` / `Total tests: 69` / `Passed: 69`），
+而默认 logger 才是单行的 `Passed!  - Failed: 0, Passed: 69, …`。
 按前缀猜错过了两次（先漏 `Skipped!`，再漏三行格式）——每次都是"门禁自己红了，
 但原因与产品无关"，白跑一轮。
 

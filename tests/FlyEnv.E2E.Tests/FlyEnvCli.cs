@@ -207,22 +207,92 @@ internal static class FlyEnvCli
     }
 
     /// <summary>
-    /// 取"最新版本"：优先按 <see cref="Version"/> 语义比大小，退化时用源返回的第一个。
+    /// 取"最新版本"：按**数字段**逐段比大小，而不是交给 <see cref="Version"/> 解析。
     /// </summary>
     /// <remarks>
     /// 为什么不硬编码版本：包会过期（源里下架），硬编码的用例会在某个平静的周二变红，
     /// 而那种红与产品无关，只会训练人去忽略这组测试。取最新还顺带覆盖了"新版本能不能用"。
+    /// <para>
+    /// 为什么不用 <see cref="Version.TryParse"/>：它要求**至少两段**（<c>major.minor</c>），
+    /// 单段的 <c>"25"</c> 会被判成解析失败并被过滤掉。java 源里正好是
+    /// <c>25</c> / <c>8.0.432</c> / <c>1</c> 三个版本——过滤掉 <c>25</c> 后只剩 <c>8.0.432</c>，
+    /// 于是"取最新"实际装到了 **JDK 8**，而单文件源码启动（<c>java Main.java</c>）是 Java 11+
+    /// 的特性，两条用例当场红在一句与版本无关的「找不到主类」上。实测代价：一整轮 CI 归因。
+    /// </para>
+    /// <para>
+    /// 按数字段比较则 <c>25</c> → <c>[25]</c>、<c>8.0.432</c> → <c>[8,0,432]</c>，缺的段按 0 补齐，
+    /// 直接可比，不需要上游把版本号写成某种格式。这也顺带修掉了「带后缀的版本号
+    /// （<c>1.27.5-rc1</c>）比纯数字版本号小」这类错误排序。
+    /// </para>
     /// </remarks>
     /// <param name="versions">版本列表。</param>
     /// <returns>最新版本。</returns>
     public static string PickLatest(IReadOnlyList<string> versions)
     {
-        var parsed = versions
-            .Select(v => (Raw: v, Ok: Version.TryParse(v, out var parsedVersion), Version: parsedVersion))
-            .Where(x => x.Ok)
-            .OrderByDescending(x => x.Version)
-            .ToList();
-        return parsed.Count > 0 ? parsed[0].Raw : versions[0];
+        if (versions.Count == 0)
+            throw new ArgumentException("版本列表为空，无法选最新版本", nameof(versions));
+
+        return versions
+            .Select(v => (Raw: v, Key: VersionKey(v)))
+            .OrderByDescending(x => x.Key, NumericKeyComparer.Instance)
+            .First().Raw;
+    }
+
+    /// <summary>
+    /// 把版本号切成可比较的数字段：<c>"8.0.432"</c> → <c>[8,0,432]</c>、<c>"25"</c> → <c>[25]</c>。
+    /// </summary>
+    /// <remarks>
+    /// 非数字前缀一律跳过（<c>v1.2.3</c> → <c>[1,2,3]</c>）；单段内部只取开头的连续数字，
+    /// 因此 <c>1.27.5-rc1</c> → <c>[1,27,5]</c>——后缀是"预发布"标记，不参与比大小。
+    /// 全非数字（例如 <c>latest</c>）返回空段，比较时视为 0，不会让选版本这一步抛异常。
+    /// </remarks>
+    /// <param name="raw">原始版本串。</param>
+    /// <returns>数字段。</returns>
+    internal static IReadOnlyList<int> VersionKey(string raw)
+    {
+        // 先跳过整串的前导非数字（v1.2.3 → 从 "1" 开始）：否则第一段会变成 [0]，
+        // 于是 v1.2.3 被当成"0.x.x"，比任何版本都旧。
+        var start = 0;
+        while (start < raw.Length && !char.IsAsciiDigit(raw[start]))
+            start++;
+
+        if (start == raw.Length)
+            return [0];
+
+        var segments = new List<int>();
+        foreach (var part in raw[start..].Split('.', '-', '_', '+'))
+        {
+            var digits = 0;
+            while (digits < part.Length && char.IsAsciiDigit(part[digits]))
+                digits++;
+
+            // int.TryParse 而不是 Parse：位数异常长的段（构建号/时间戳）不该让整个测试崩掉。
+            segments.Add(digits > 0 && int.TryParse(part.AsSpan(0, digits), out var value) ? value : 0);
+        }
+        return segments;
+    }
+
+    /// <summary>逐段比大小；段数不同时缺的段按 0 补齐（<c>[25]</c> 与 <c>[25,0,0]</c> 相等）。</summary>
+    private sealed class NumericKeyComparer : IComparer<IReadOnlyList<int>>
+    {
+        /// <summary>共享实例。</summary>
+        public static readonly NumericKeyComparer Instance = new();
+
+        /// <inheritdoc />
+        public int Compare(IReadOnlyList<int>? x, IReadOnlyList<int>? y)
+        {
+            if (ReferenceEquals(x, y)) return 0;
+            if (x is null) return -1;
+            if (y is null) return 1;
+
+            for (var i = 0; i < Math.Max(x.Count, y.Count); i++)
+            {
+                var left = i < x.Count ? x[i] : 0;
+                var right = i < y.Count ? y[i] : 0;
+                if (left != right) return left.CompareTo(right);
+            }
+            return 0;
+        }
     }
 
     /// <summary>安装模块并返回解压目录（<c>pkg install</c> 成功即已解压并登记）。</summary>
