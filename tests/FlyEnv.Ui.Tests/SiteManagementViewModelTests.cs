@@ -469,6 +469,159 @@ public sealed class SiteManagementViewModelTests
         vm.PhpVersions.Should().BeEmpty();
     }
 
+    [Fact(DisplayName = "域名粘贴整条 URL：取 hostname、端口回填并覆盖端口框")]
+    public async Task Save_UrlInput_NormalizesHostAndOverridesPort()
+    {
+        var sites = new StubSites();
+        var vm = new SiteManagementViewModel(sites)
+        {
+            Name = "https://Demo.TEST:8088/path?q=1#frag", Root = "/srv/demo", Port = 80,
+        };
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        var created = sites.Created.Single();
+        created.Name.Should().Be("demo.test", "协议/路径/大小写都要归一");
+        created.Port.Should().Be(8088, "URL 里写明的端口优先于端口框");
+        vm.StatusText.Should().Be(string.Format(CultureInfo.CurrentCulture, UiStrings.SiteCreated, "demo.test"));
+    }
+
+    [Fact(DisplayName = "无协议头但带结尾斜杠：仍归一为域名，端口取表单值")]
+    public async Task Save_TrailingSlashWithoutScheme_TrimsSlash()
+    {
+        var sites = new StubSites();
+        var vm = new SiteManagementViewModel(sites) { Name = "demo.test/", Root = "/srv/demo", Port = 8080 };
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        sites.Created.Single().Name.Should().Be("demo.test");
+        sites.Created.Single().Port.Should().Be(8080);
+    }
+
+    [Fact(DisplayName = "协议相对地址（//host:port/）：解析出域名与端口")]
+    public async Task Save_ProtocolRelativeUrl_ParsesHostAndPort()
+    {
+        var sites = new StubSites();
+        var vm = new SiteManagementViewModel(sites) { Name = "//Demo.TEST:8443/x", Root = "/srv/demo", Port = 80 };
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        var created = sites.Created.Single();
+        created.Name.Should().Be("demo.test");
+        created.Port.Should().Be(8443);
+    }
+
+    [Fact(DisplayName = "端口上边界：65535 原样保留")]
+    public async Task Save_PortUpperBoundary_IsPreserved()
+    {
+        var sites = new StubSites();
+        var vm = new SiteManagementViewModel(sites) { Name = "a.test", Root = "/srv/a", Port = 65535 };
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        sites.Created.Single().Port.Should().Be(65535);
+    }
+
+    [Theory(DisplayName = "编辑时端口非正 → 回落 80")]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task Save_EditNonPositivePort_FallsBackTo80(int port)
+    {
+        var sites = new StubSites();
+        sites.Seed(new SiteSpec { Name = "demo.test", Root = "/srv/demo", Port = 8080 });
+        var vm = new SiteManagementViewModel(sites);
+        vm.EditCommand.Execute(vm.Sites[0]);
+
+        vm.Port = port;
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        sites.Updated.Single().Updated.Port.Should().Be(80);
+    }
+
+    [Fact(DisplayName = "PHP 版本：全空格存 null，带空格去空格")]
+    public async Task Save_PhpVersion_NormalizesNullAndTrims()
+    {
+        var sites = new StubSites();
+        var vm = new SiteManagementViewModel(sites) { Name = "a.test", Root = "/srv/a", PhpVersion = "   " };
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        sites.Created.Single().PhpVersion.Should().BeNull();
+
+        sites.Seed(new SiteSpec { Name = "b.test", Root = "/srv/b", Port = 80, PhpVersion = null });
+        var vm2 = new SiteManagementViewModel(sites);
+        vm2.EditCommand.Execute(vm2.Sites.Single(r => r.Name == "b.test"));
+        vm2.PhpVersion = " 8.3.37 ";
+
+        await vm2.SaveCommand.ExecuteAsync(null);
+
+        sites.Updated.Single(u => u.Original == "b.test").Updated.PhpVersion.Should().Be("8.3.37");
+    }
+
+    [Fact(DisplayName = "空行参数：编辑/看配置不抛异常也不改状态")]
+    public void NullRowCommands_AreIgnored()
+    {
+        var vm = new SiteManagementViewModel(new StubSites());
+
+        vm.EditCommand.Execute(null);
+        vm.ShowConfigCommand.Execute(null);
+
+        vm.IsEditing.Should().BeFalse();
+        vm.IsShowingConfig.Should().BeFalse();
+        vm.StatusText.Should().BeEmpty();
+    }
+
+    [Fact(DisplayName = "取消编辑不关闭正在查看的配置编辑器")]
+    public void CancelEdit_DoesNotCloseConfigEditor()
+    {
+        var sites = new StubSites { VhostConfig = "server { listen 80; }" };
+        sites.Seed(new SiteSpec { Name = "demo.test", Root = "/srv/demo", Port = 80 });
+        var vm = new SiteManagementViewModel(sites);
+        vm.EditCommand.Execute(vm.Sites[0]);
+        vm.ShowConfigCommand.Execute(vm.Sites[0]);
+
+        vm.CancelEditCommand.Execute(null);
+
+        vm.IsEditing.Should().BeFalse();
+        vm.IsShowingConfig.Should().BeTrue("退出编辑与关闭配置是两件事");
+        vm.ConfigSiteName.Should().Be("demo.test");
+    }
+
+    [Fact(DisplayName = "删除正在编辑的站点：只清编辑态，别的站点配置保持打开")]
+    public async Task Delete_EditingSite_KeepsOtherConfigOpen()
+    {
+        var sites = new StubSites { VhostConfig = "server { listen 80; }" };
+        sites.Seed(new SiteSpec { Name = "a.test", Root = "/srv/a", Port = 80 });
+        sites.Seed(new SiteSpec { Name = "b.test", Root = "/srv/b", Port = 81 });
+        var vm = new SiteManagementViewModel(sites);
+        vm.EditCommand.Execute(vm.Sites.Single(r => r.Name == "a.test"));
+        vm.ShowConfigCommand.Execute(vm.Sites.Single(r => r.Name == "b.test"));
+
+        await vm.DeleteCommand.ExecuteAsync("a.test");
+
+        vm.EditingName.Should().BeNull();
+        vm.IsShowingConfig.Should().BeTrue();
+        vm.ConfigSiteName.Should().Be("b.test");
+    }
+
+    [Fact(DisplayName = "先失败后成功打开配置 → 状态栏清掉上次错误")]
+    public void ShowConfig_SuccessAfterFailure_ClearsStatus()
+    {
+        var sites = new StubSites(); // 先没有 conf
+        sites.Seed(new SiteSpec { Name = "demo.test", Root = "/srv/demo", Port = 80 });
+        var vm = new SiteManagementViewModel(sites);
+
+        vm.ShowConfigCommand.Execute(vm.Sites[0]);
+        vm.StatusText.Should().NotBeEmpty();
+        vm.IsShowingConfig.Should().BeFalse();
+
+        sites.VhostConfig = "server { listen 80; }";
+        vm.ShowConfigCommand.Execute(vm.Sites[0]);
+
+        vm.IsShowingConfig.Should().BeTrue();
+        vm.StatusText.Should().BeEmpty();
+    }
+
     private static OperationResult Fail(string code) =>
         OperationResult.Fail(new ErrorEnvelope { Code = new ErrorCode(code), Message = "boom" });
 
