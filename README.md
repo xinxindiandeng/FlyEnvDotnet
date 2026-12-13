@@ -6,6 +6,34 @@ FlyEnv 的 .NET / C# 重写实现：一套本地开发环境的**模块生命周
 设计参考上游 [xpf0000/FlyEnv](https://github.com/xpf0000/FlyEnv)，本项目为独立 C# 实现；
 本地用于比对的源码副本放在 `demo/`（已忽略，不进版本库）。
 
+## 界面预览
+
+以下截图由 [tools/FlyEnv.Ui.Shots](tools/FlyEnv.Ui.Shots) 无头 Skia 渲染生成，与 CI 逐像素比对的视觉基线同源（`--check` 全绿）：
+
+| 主界面（启动分组） | 模块管理（nginx 五页签） |
+| :---: | :---: |
+| <img src="docs/screenshots/main-window.png" width="440"> | <img src="docs/screenshots/main-window-module.png" width="440"> |
+
+| 运行中的服务 | 服务总览（分类卡片） |
+| :---: | :---: |
+| <img src="docs/screenshots/main-window-running.png" width="440"> | <img src="docs/screenshots/service-overview.png" width="440"> |
+
+| 站点管理（编辑/预览） | phpMyAdmin 集成页签 |
+| :---: | :---: |
+| <img src="docs/screenshots/module-sites.png" width="440"> | <img src="docs/screenshots/main-window-mysql-pma.png" width="440"> |
+
+| 设置（路径/语言/主题） | 自定义模块管理 |
+| :---: | :---: |
+| <img src="docs/screenshots/main-window-settings.png" width="440"> | <img src="docs/screenshots/main-window-customer-manager.png" width="440"> |
+
+| AI 助手（Ollama 对话） | 定时任务 |
+| :---: | :---: |
+| <img src="docs/screenshots/ai-chat.png" width="440"> | <img src="docs/screenshots/cron.png" width="440"> |
+
+| 执行终端（回放输出） | 深色主题 |
+| :---: | :---: |
+| <img src="docs/screenshots/terminal-window.png" width="440"> | <img src="docs/screenshots/main-window.dark.png" width="440"> |
+
 ## 环境要求
 
 - **.NET 10 SDK**（`net10.0`，`LangVersion=preview`；见 `Directory.Build.props`）
