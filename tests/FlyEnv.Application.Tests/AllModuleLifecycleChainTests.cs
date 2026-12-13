@@ -1,4 +1,5 @@
 using System.IO;
+using FlyEnv.Core.Events;
 using FlyEnv.Core.Lifecycle;
 using FlyEnv.Core.ModuleContracts;
 

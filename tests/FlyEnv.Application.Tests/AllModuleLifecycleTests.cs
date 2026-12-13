@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using FlyEnv.Core.Events;
 using FlyEnv.Core.Lifecycle;
 using FlyEnv.Core.ModuleContracts;
 
@@ -61,6 +62,7 @@ public sealed class AllModuleLifecycleTests
         // 让被测对象自证等于没测：解析器错了，期望值会跟着一起错。
         var section = CurrentPlatformSection(json);
         section.HasValue.Should().BeTrue($"{app} 缺少 {PlatformName()} 平台节，契约测试本该拦住在编译期");
+        var sec = section.GetValueOrDefault();
 
         var fx = await LifecycleCoordinatorTests.TestFixture.BuildAsync(
             extraProfiles: [(profileDir, json)]);
@@ -99,8 +101,8 @@ public sealed class AllModuleLifecycleTests
             File.Exists(pidFile).Should().BeTrue($"{app} 启动后必须持久化 PID 文件（重启后可对账）");
 
             // ---- 3. 停止：graceful（档案声明了 StopCommand）或树杀，二选一 ----
-            var stopMode = section.Value.TryGetProperty("stopMode", out var modeEl) ? modeEl.GetString() : null;
-            var stopCommand = section.Value.TryGetProperty("stopCommand", out var cmdEl) ? cmdEl.GetString() : null;
+            var stopMode = sec.TryGetProperty("stopMode", out var modeEl) ? modeEl.GetString() : null;
+            var stopCommand = sec.TryGetProperty("stopCommand", out var cmdEl) ? cmdEl.GetString() : null;
             var graceful = string.Equals(stopMode, "graceful", StringComparison.OrdinalIgnoreCase)
                 && !string.IsNullOrWhiteSpace(stopCommand);
 
