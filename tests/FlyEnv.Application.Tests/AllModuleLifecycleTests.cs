@@ -1,8 +1,11 @@
 using System.IO;
 using System.Text.Json;
+using FlyEnv.Application.Environment;
 using FlyEnv.Core.Events;
 using FlyEnv.Core.Lifecycle;
 using FlyEnv.Core.ModuleContracts;
+using FlyEnv.Infrastructure.Execution;
+using FlyEnv.Modules.Contributions;
 
 namespace FlyEnv.Application.Tests;
 
@@ -90,6 +93,35 @@ public sealed class AllModuleLifecycleTests
                 $"{app} 注入的环境变量必须渲染完 {{root}}");
             spawn.Environment.Should().ContainKey("CLASSPATH", $"{app} 必须屏蔽宿主遗留的 CLASSPATH");
 
+            // ---- 1b. 环境贡献：模块声明要注入的 PATH 段与私有变量，必须真的到达子进程 ----
+            // 期望值取数据面（ModuleEnvironmentContributions），不调 EnvRenderer——那是被测逻辑。
+            var contribution = ModuleEnvironmentContributions.All
+                .FirstOrDefault(c => string.Equals(c.Flag.Name, app, StringComparison.OrdinalIgnoreCase));
+            if (contribution is not null)
+            {
+                var pathParts = spawn.Environment[EnvRenderer.PathKey]
+                    .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(p => p.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+                    .ToArray();
+                foreach (var segment in contribution.PathSegments)
+                {
+                    var expected = Path.Combine(extractDir, segment.BinRelPath)
+                        .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    pathParts.Should().Contain(p => p.Equals(expected, StringComparison.OrdinalIgnoreCase),
+                        $"{app} 的 PATH 必须包含贡献声明的目录 {segment.BinRelPath}");
+                }
+
+                foreach (var (key, raw) in contribution.Variables)
+                {
+                    spawn.Environment.Should().ContainKey(key, $"{app} 必须把 {key} 注入子进程");
+                    if (raw.Contains("{root}", StringComparison.Ordinal))
+                    {
+                        spawn.Environment[key].Should().Contain(extractDir,
+                            $"{app} 的 {key} 必须渲染到本次安装根");
+                    }
+                }
+            }
+
             // ---- 2. 运行态 + PID 持久化 ----
             var runtime = fx.Coordinator.GetRuntimeState(flag);
             runtime.Should().NotBeNull($"{app} 启动成功却没有运行态登记");
@@ -99,6 +131,23 @@ public sealed class AllModuleLifecycleTests
 
             var pidFile = Path.Combine(fx.Root, "runtime", flag.Name + ".json");
             File.Exists(pidFile).Should().BeTrue($"{app} 启动后必须持久化 PID 文件（重启后可对账）");
+
+            // ---- 2b. 端口登记：档案声明了什么，运行态就必须登记什么 ----
+            // 对账靠 runtime.Ports 发现"进程已死但端口仍被占"，漏登记等于这条告警永不触发。
+            var declaredPorts = sec.TryGetProperty("ports", out var portsEl) && portsEl.ValueKind == JsonValueKind.Array
+                ? portsEl.EnumerateArray()
+                    .Where(p => p.ValueKind == JsonValueKind.Number)
+                    .Select(p => p.GetInt32())
+                    .ToArray()
+                : Array.Empty<int>();
+            runtime.Ports.Should().BeEquivalentTo(declaredPorts,
+                $"{app} 的运行态必须原样登记档案声明的端口");
+
+            // ---- 2c. shim：CLI 按模块名调用的入口，必须指向本次安装 ----
+            var shimPath = ServiceShim.PathOf(fx.ShimsDir, flag.Name);
+            File.Exists(shimPath).Should().BeTrue($"{app} 启动后必须生成 shim（CLI 按模块名调用）");
+            (await File.ReadAllTextAsync(shimPath)).Should().Contain(extractDir,
+                $"{app} 的 shim 必须指向本次安装目录，而不是别的版本");
 
             // ---- 3. 停止：graceful（档案声明了 StopCommand）或树杀，二选一 ----
             var stopMode = sec.TryGetProperty("stopMode", out var modeEl) ? modeEl.GetString() : null;
