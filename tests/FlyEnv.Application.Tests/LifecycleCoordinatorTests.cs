@@ -517,6 +517,8 @@ public partial class LifecycleCoordinatorTests
 
         public LifecycleCoordinator Coordinator { get; }
         public StubCommandExecutor Executor { get; }
+        /// <summary>组合根（卸载链路用：Manager.UninstallAsync / ListAsync 需与协调器共用同一个 store 与 paths）。</summary>
+        public PackageComposition Composition => _composition;
         public ConcurrentQueue<DomainEvent> Events { get; } = new();
         /// <summary>临时运行根目录（测试断言 PID 文件/shim 路径用）。</summary>
         public string Root => _root;

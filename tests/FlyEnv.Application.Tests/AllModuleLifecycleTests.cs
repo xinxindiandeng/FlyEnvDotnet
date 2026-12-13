@@ -157,10 +157,10 @@ public sealed class AllModuleLifecycleTests
         expected.Count.Should().BeGreaterThan(50, "服务模块数量级不对——档案扫描可能漏了目录");
     }
 
-    /// <summary>读某个模块的档案原文。</summary>
+    /// <summary>读某个模块的档案原文（供同族测试复用档案驱动矩阵）。</summary>
     /// <param name="dir">模块目录名。</param>
     /// <returns>JSON 文本。</returns>
-    private static string ProfileJson(string dir)
+    public static string ProfileJson(string dir)
         => File.ReadAllText(Path.Combine(RepoRoot(), "src", "FlyEnv.Modules", dir, "PlatformProfile.json"));
 
     /// <summary>取当前平台的档案节（win / macos / linux），键不存在返回 null。</summary>
