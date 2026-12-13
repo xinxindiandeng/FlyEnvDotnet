@@ -14,6 +14,8 @@ name: e2e
 #   ② 依赖外网（GitHub Releases），外网抖动时不该让代码门禁变红；
 #   ③ 占用真实端口与磁盘，属于"重量级验证"，不是每次 push 都值得跑。
 # 但仍要能自动发现回归：push 到 ci/main 且命中 src 或本用例目录时自动跑。
+# 手动补跑：`gh workflow run e2e.yml --ref ci`（需要仓库写权限的 token）；
+# 没有 token 时，改本文件一行再 push——本文件在下面的 paths 里，同样会触发。
 on:
   workflow_dispatch:
     inputs:
