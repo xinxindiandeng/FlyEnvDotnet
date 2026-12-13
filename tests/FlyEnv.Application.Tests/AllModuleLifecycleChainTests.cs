@@ -2,6 +2,7 @@ using System.IO;
 using FlyEnv.Core.Events;
 using FlyEnv.Core.Lifecycle;
 using FlyEnv.Core.ModuleContracts;
+using FlyEnv.Infrastructure.Execution;
 
 namespace FlyEnv.Application.Tests;
 
@@ -111,6 +112,70 @@ public sealed class AllModuleLifecycleChainTests
                 flag, Version, OperationSource.User, CancellationToken.None);
             afterUninstall.Succeeded.Should().BeFalse($"{app} 卸载后仍能启动，说明包→服务联动失效");
             afterUninstall.Error!.Code.Code.Should().Be("app.service.notInstalled");
+        }
+        finally
+        {
+            await fx.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// 版本切换链路：起旧版本 → 切到新版本（停旧 + 起新）→ 运行态/shim/PID 全部改指新版本。
+    /// </summary>
+    /// <remarks>
+    /// 此前只有 nginx 一条 P4 用例验证过切换。切换是"停旧起新"两步组合，
+    /// 任何一步在某个模块上退化成"只起不停"或"shim 没覆写"，
+    /// 表现都是模块页版本号变了、实际跑的仍是旧二进制——单次启停用例看不到。
+    /// </remarks>
+    /// <param name="profileDir">模块档案目录名。</param>
+    /// <param name="app">模块标识。</param>
+    [Theory(DisplayName = "全模块全链路：版本切换后运行态/shim/PID 指向新版本")]
+    [MemberData(nameof(AllModuleLifecycleTests.ServiceModules), MemberType = typeof(AllModuleLifecycleTests))]
+    public async Task SwitchVersion_EveryServiceModule_RepointsToNewVersion(string profileDir, string app)
+    {
+        const string oldVersion = "1.0.0";
+        const string newVersion = "2.0.0";
+
+        var fx = await LifecycleCoordinatorTests.TestFixture.BuildAsync(
+            extraProfiles: [(profileDir, AllModuleLifecycleTests.ProfileJson(profileDir))]);
+        try
+        {
+            await fx.RegisterInstalledAsync(app, oldVersion);
+            await fx.RegisterInstalledAsync(app, newVersion);
+            var flag = new ModuleFlag(app);
+            var oldDir = Path.Combine(fx.Root, "modules", app, oldVersion);
+            var newDir = Path.Combine(fx.Root, "modules", app, newVersion);
+            var pidFile = Path.Combine(fx.Root, "runtime", flag.Name + ".json");
+            var shimPath = ServiceShim.PathOf(fx.ShimsDir, flag.Name);
+
+            var start = await fx.Coordinator.StartAsync(flag, oldVersion, OperationSource.User, CancellationToken.None);
+            start.Succeeded.Should().BeTrue($"{app} 切换前置启动失败：{start.Error?.Message}");
+            (await File.ReadAllTextAsync(shimPath)).Should().Contain(oldDir,
+                $"{app} 首次启动的 shim 必须指向旧版本安装目录");
+
+            var sw = await fx.Coordinator.SwitchVersionAsync(flag, newVersion, OperationSource.User, CancellationToken.None);
+            sw.Succeeded.Should().BeTrue($"{app} 版本切换失败：{sw.Error?.Message}");
+
+            // 切换 = 停旧 + 起新：两次 SpawnTree、一次停止路径。
+            fx.Executor.SpawnCount.Should().Be(2, $"{app} 切换必须真的停旧起新，不得复用旧进程");
+            (fx.Executor.RunCount + fx.Executor.KillCount).Should().Be(1,
+                $"{app} 切换只应停止旧版本一次（graceful 或树杀其一）");
+
+            var runtime = fx.Coordinator.GetRuntimeState(flag);
+            runtime.Should().NotBeNull($"{app} 切换后应处于运行态");
+            runtime!.Version.Should().Be(newVersion, $"{app} 运行态版本必须改指新版本");
+            runtime.InstallPath.Should().Be(newDir, $"{app} 运行态安装路径必须改指新版本目录");
+
+            File.Exists(pidFile).Should().BeTrue($"{app} 切换后 PID 文件必须存在（新进程已登记）");
+            (await File.ReadAllTextAsync(pidFile)).Should().Contain(newVersion,
+                $"{app} PID 文件必须记录新版本，否则重启对账会恢复成旧版本");
+
+            var shim = await File.ReadAllTextAsync(shimPath);
+            shim.Should().Contain(newDir, $"{app} shim 必须改指新版本的可执行文件");
+            shim.Should().NotContain(oldDir, $"{app} shim 不得残留旧版本路径");
+
+            var stop = await fx.Coordinator.StopAsync(flag, OperationSource.User, CancellationToken.None);
+            stop.Succeeded.Should().BeTrue($"{app} 切换后停止失败：{stop.Error?.Message}");
         }
         finally
         {
