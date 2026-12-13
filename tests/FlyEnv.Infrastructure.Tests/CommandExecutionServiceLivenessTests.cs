@@ -71,6 +71,48 @@ public class CommandExecutionServiceLivenessTests
         _service.IsProcessAlive(pid).Should().BeFalse("子进程写完就退出");
     }
 
+    [Fact(DisplayName = "SpawnTreeAsync（Windows）：子进程 stdout 落到日志文件而不是父进程管道")]
+    public async Task SpawnTree_Windows_StdoutGoesToLogFile()
+    {
+        // 回归点（2026-12-12 实测）：stdout/stderr 若留在父进程的匿名管道里，一次性命令
+        // （flyenv service start）退出后读端关闭，子进程再写就 badarg —— RabbitMQ 4.4.1
+        // 因此卡死在启动阶段、5672 永不监听。修复后两个流都指向文件，尾巴由文件跟随取得。
+        if (!OperatingSystem.IsWindows())
+            return; // 非 Windows 仍走管道 + 排空，本条契约不适用。
+
+        var tail = new BoundedTextTail(1024);
+        var cmdExe = Path.Combine(Environment.SystemDirectory, "cmd.exe"); // 必须绝对路径：包装后由 cmd 按 PATH 解析
+        var pid = await _service.SpawnTreeAsync(
+            new CommandRequest { FileName = cmdExe, Arguments = ["/c", "echo STDOUT-MARK"], StderrTail = tail },
+            CancellationToken.None).ConfigureAwait(true);
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (DateTime.UtcNow < deadline && !tail.Read().Contains("STDOUT-MARK", StringComparison.Ordinal))
+            await Task.Delay(50).ConfigureAwait(true);
+
+        tail.Read().Should().Contain("STDOUT-MARK", "stdout 必须进日志文件（旧实现只留 stderr 管道，这条会失败）");
+        await _service.WaitForExitAsync(pid, CancellationToken.None).ConfigureAwait(true);
+    }
+
+    [Fact(DisplayName = "SpawnTreeAsync（Windows）：返回的 pid 指向服务本身而不是 cmd 包装")]
+    public async Task SpawnTree_Windows_ReturnsServicePid()
+    {
+        // 日志重定向需要包一层 cmd；若把 cmd 的 pid 当服务 pid 返回，
+        // `service pause` 只会挂住 cmd（服务照旧干活），存活监视也盯错对象。
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var ping = System.IO.Path.Combine(Environment.SystemDirectory, "ping.exe");
+        var pid = await _service.SpawnTreeAsync(
+            new CommandRequest { FileName = ping, Arguments = ["-n", "10", "127.0.0.1"] },
+            CancellationToken.None).ConfigureAwait(true);
+
+        using (var service = Process.GetProcessById(pid))
+            service.ProcessName.Should().Be("PING", "pid 必须是服务进程");
+
+        await _service.KillTreeAsync(pid, CancellationToken.None).ConfigureAwait(true);
+    }
+
     [Fact(DisplayName = "SpawnTreeAsync：不给收集器 → 不保留输出（默认行为不变）")]
     public async Task SpawnTree_WithoutTail_DoesNotThrow()
     {

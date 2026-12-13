@@ -23,6 +23,7 @@ public static class PackageFileConventions
         StringCatalog.Register("infra.package.archiveEncrypted", "安装包已加密，暂不支持解密");
         StringCatalog.Register("infra.package.downloadStalled", "下载停滞（{0} 秒内没有收到数据）");
         StringCatalog.Register("infra.package.downloadTimeout", "下载超时（超过 {0} 分钟）");
+        StringCatalog.Register("infra.package.downloadIncomplete", "下载未完成（实到 {0} / 期望 {1} 字节）");
         StringCatalog.Register("infra.package.archiveExtractFailed", "安装包解压失败（{0}）");
         StringCatalog.Register("infra.package.archiveIncomplete", "安装包解压不完整（缺少或大小不符：{0}）");
         StringCatalog.Register("infra.package.archiveUnknownFormat",
@@ -76,6 +77,9 @@ public static class PackageFileConventions
 
     /// <summary>下载超时（{0}=分钟）。</summary>
     public static string DownloadTimeout => StringCatalog.Get("infra.package.downloadTimeout");
+
+    /// <summary>下载未完成（{0}=实到字节，{1}=期望字节；重试用尽后的终态）。</summary>
+    public static string DownloadIncomplete => StringCatalog.Get("infra.package.downloadIncomplete");
 
     /// <summary>系统解压器失败（{0}=工具与退出码详情）。</summary>
     public static string ArchiveExtractFailed => StringCatalog.Get("infra.package.archiveExtractFailed");

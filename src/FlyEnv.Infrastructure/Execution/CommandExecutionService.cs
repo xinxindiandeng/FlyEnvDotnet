@@ -121,22 +121,39 @@ public sealed class CommandExecutionService : ICommandExecutor
                 Message = InfrastructureStrings.CommandFileNameEmpty,
             });
 
+        // Windows：常驻服务的 stdout/stderr 一律落到**文件**，绝不留父进程的匿名管道。
+        // 为什么（2026-12-12 实测 RabbitMQ 4.4.1 起不来）：管道读端属于拉起它的进程，
+        // 而 `flyenv service start` 是一次性命令——CLI 一退出读端就关，Erlang 的 console
+        // logger 再写 standard_io 直接 badarg，broker 卡死在 "Starting RabbitMQ"，
+        // 5672 永不监听（同一份包用 `Start-Process -RedirectStandardOutput 文件` 起就正常）。
+        // 把两个流指向文件后无人读也不会断，日志尾巴改由 FollowLogAsync 跟随文件取得。
+        // ponytail: 默认落在 %TEMP%；如需按模块归档，把路径提升为 CommandRequest 字段再接线即可。
+        // 只对**绝对路径入口**生效：包装后由 cmd 解析命令，裸命令名靠 PATH 查找——
+        // 而服务的 PATH 已被 EnvRenderer 重写（不含 System32），裸名会解析失败。
+        // 这类入口保持原有管道行为（旧路径，无回归）。
+        var spawnLog = OperatingSystem.IsWindows() && !request.UseShellExecute && Path.IsPathRooted(request.FileName)
+            ? Path.Combine(Path.GetTempPath(), $"flyenv-spawn-{Guid.NewGuid():N}.log")
+            : null;
+
         var psi = new ProcessStartInfo
         {
             FileName = request.FileName,
             UseShellExecute = request.UseShellExecute,
             CreateNoWindow = true,
-            // 决策：**重定向**而不是让子进程继承父进程的标准句柄。
-            // 继承会带来两类真实故障（2026-12-03 实测）：
-            // ① `flyenv service start nginx | grep …` 永不返回 —— 管道写端被 nginx 继承，
-            //    调用方要等到服务退出才收到 EOF（守护型服务 = 永久挂起）；
-            // ② 无窗口宿主下父进程的控制台关闭事件会波及子进程。
-            // 重定向后由 DrainAndDisposeAsync 持续排空，既解除 4 KiB 管道背压，
-            // 又不让子进程持有调用方的句柄。
-            RedirectStandardOutput = !request.UseShellExecute,
-            RedirectStandardError = !request.UseShellExecute,
+            // 非 Windows 仍走管道：由 DrainAndDisposeAsync 持续排空，既解除 4 KiB 管道背压，
+            // 又不让子进程持有调用方的句柄（否则 `service start nginx | grep …` 永不返回）。
+            RedirectStandardOutput = !request.UseShellExecute && spawnLog is null,
+            RedirectStandardError = !request.UseShellExecute && spawnLog is null,
         };
-        ConfigureEntryPoint(psi, request);
+        if (spawnLog is null)
+        {
+            ConfigureEntryPoint(psi, request);
+        }
+        else
+        {
+            psi.FileName = Path.Combine(System.Environment.SystemDirectory, "cmd.exe");
+            psi.Arguments = BuildCommandLine(request.FileName, request.Arguments, spawnLog);
+        }
         if (request.WorkingDirectory is not null)
             psi.WorkingDirectory = request.WorkingDirectory;
         foreach (var (key, value) in request.Environment)
@@ -159,7 +176,15 @@ public sealed class CommandExecutionService : ICommandExecutor
 
         // 取 PID 后立刻交出进程对象的所有权：排空 + 释放由后台任务负责。
         var pid = process.Id;
-        if (!request.UseShellExecute)
+        if (spawnLog is not null)
+        {
+            // 包装后 cmd 才是我们直接创建的进程，真正对外服务的是它的子进程：
+            // pid 必须指向服务本身，否则 Suspend 只挂住 cmd（服务照旧干活），
+            // 存活监视也会盯错对象。找不到子进程（脚本瞬间跑完/稍后才拉起）就退回 cmd。
+            pid = await ResolveServicePidAsync(process.Id, request.FileName).ConfigureAwait(false);
+            _ = FollowLogAsync(process, spawnLog, request.StderrTail);
+        }
+        else if (!request.UseShellExecute)
             _ = DrainAndDisposeAsync(process, request.StderrTail);
         else
             process.Dispose();
@@ -308,9 +333,14 @@ public sealed class CommandExecutionService : ICommandExecutor
     // /d 跳过 AutoRun 注册表项（否则用户机器上的 AutoRun 会被执行一次），
     // /s 保留内层引号，最外层那一对引号正是 /s 要求被剥掉的。
     private static string BuildBatchCommandLine(string scriptPath, IReadOnlyList<string> arguments)
+        => BuildCommandLine(scriptPath, arguments, redirectLog: null);
+
+    // 同一套引号规则，可选在末尾追加 `1>>"<log>" 2>&1`（把两个标准流钉在文件上）。
+    // 条目既可以是 .bat/.cmd（cmd 直接执行脚本），也可以是 .exe（cmd 直接执行映像）。
+    private static string BuildCommandLine(string entry, IReadOnlyList<string> arguments, string? redirectLog)
     {
-        var builder = new StringBuilder(scriptPath.Length + 32);
-        builder.Append("/d /s /c \"\"").Append(scriptPath).Append('"');
+        var builder = new StringBuilder(entry.Length + 32);
+        builder.Append("/d /s /c \"\"").Append(entry).Append('"');
 
         foreach (var argument in arguments)
         {
@@ -320,6 +350,9 @@ public sealed class CommandExecutionService : ICommandExecutor
             else
                 builder.Append(argument);
         }
+
+        if (redirectLog is not null)
+            builder.Append(" 1>>\"").Append(redirectLog).Append("\" 2>&1");
 
         return builder.Append('"').ToString();
     }
@@ -340,6 +373,75 @@ public sealed class CommandExecutionService : ICommandExecutor
         }
 
         return builder.ToString();
+    }
+
+    // cmd 拉起入口后子进程出现有延迟：轮询一小段时间按映像名取服务 pid。
+    // 名字对不上（.bat 入口真正跑的是 erl/mysqld 等，名字天然不同）就退回包装进程 pid ——
+    // 与旧行为一致，不会让启动因此失败。
+    private static async Task<int> ResolveServicePidAsync(int wrapperPid, string entryPath)
+    {
+        var exeName = Path.GetFileNameWithoutExtension(entryPath);
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var childPid = ProcessTreeHelper.FindChildPid(wrapperPid, exeName);
+            if (childPid > 0)
+                return childPid;
+            await Task.Delay(100).ConfigureAwait(false);
+        }
+        return wrapperPid;
+    }
+
+    // 跟随子进程的日志文件：子进程还活着就继续等新内容，退出后读到 EOF 才收手。
+    // 只做两件事——喂 stderr 尾巴（秒退诊断要用），以及退出后删掉临时文件。
+    // 数据来源是文件而不是管道，因此父进程先退出也不会给子进程留下断掉的句柄。
+    private static async Task FollowLogAsync(Process process, string logPath, BoundedTextTail? tail)
+    {
+        try
+        {
+            await using var file = await OpenLogAsync(logPath).ConfigureAwait(false);
+            using var reader = new StreamReader(file, Encoding.UTF8, detectEncodingFromByteOrderMarks: false);
+            var buffer = new char[4096];
+            while (true)
+            {
+                var read = await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false);
+                if (read > 0)
+                {
+                    tail?.Append(buffer.AsSpan(0, read));
+                    continue;
+                }
+
+                // EOF：进程已退出就确实没内容了；否则是还没写，等一会儿再看。
+                if (process.HasExited)
+                    return;
+                await Task.Delay(200).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            // 文件被外部清理 / 进程对象提前失效：诊断信息缺失不影响服务本身。
+        }
+        finally
+        {
+            try { process.Dispose(); } catch (InvalidOperationException) { /* 已释放 */ }
+            try { File.Delete(logPath); } catch (IOException) { /* 外部仍持有：交由 %TEMP% 清理 */ }
+        }
+    }
+
+    // 日志文件由 cmd 在被拉起的进程里创建，父进程这边可能先到一步：短暂重试。
+    private static async Task<FileStream> OpenLogAsync(string logPath)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return new FileStream(logPath, FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete);
+            }
+            catch (FileNotFoundException) when (attempt < 50)
+            {
+                await Task.Delay(20).ConfigureAwait(false);
+            }
+        }
     }
 
     // 不阻塞地观察任务异常（取消路径下读任务可能随进程释放而失败，避免未观察任务异常噪声）。

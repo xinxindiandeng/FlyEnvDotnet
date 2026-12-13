@@ -51,10 +51,18 @@ public sealed class RuntimeReconciler
             if (IsProcessAlive(entry.Pid))
             {
                 // 进程存活 → 恢复运行态（Adopted 语义）。
-                runtime[entry.Flag] = entry with { State = ServiceRunState.Adopted };
+                // **但 Paused 必须原样保留**：被挂起的进程照样存活，把它改写成 Adopted
+                // 会让下一次 `service resume` 认为「没暂停过」而直接失败，用户只能重启服务
+                // （2026-12-12 实测：pause 后另起一个 CLI 进程 resume → notPaused）。
+                runtime[entry.Flag] = entry with
+                {
+                    State = entry.State == ServiceRunState.Paused
+                        ? ServiceRunState.Paused
+                        : ServiceRunState.Adopted,
+                };
                 adopted++;
-                _logger.Information("对账恢复运行态：{Flag} v{Version} pid={Pid}",
-                    entry.Flag.Name, entry.Version, entry.Pid);
+                _logger.Information("对账恢复运行态：{Flag} v{Version} pid={Pid} state={State}",
+                    entry.Flag.Name, entry.Version, entry.Pid, entry.State);
             }
             else
             {

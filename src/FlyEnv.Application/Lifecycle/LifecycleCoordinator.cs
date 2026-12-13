@@ -235,6 +235,25 @@ public sealed partial class LifecycleCoordinator : ILifecycleCoordinator
         // 4. 渲染环境注入（I5）：模块 PATH 段前置 + 私有变量注入子进程。
         var env = EnvRenderer.Render(_envContributions.Resolve(flag), entry.ExtractDir);
 
+        // 4a. 依赖模块的环境（档案 Requires）：RabbitMQ 的 erl.exe / ERLANG_HOME 在 Erlang
+        //     模块的安装根里，不在自己包里。不合并的话 rabbitmq-server.bat 找不到运行时，
+        //     只能要求用户自己装 Erlang 并配 PATH。依赖未安装就跳过（让子进程自己报错）。
+        foreach (var required in section.Requires ?? Array.Empty<string>())
+        {
+            var requiredFlag = new ModuleFlag(required);
+            var requiredEntry = await ResolveLatestInstalledAsync(requiredFlag, ct).ConfigureAwait(false);
+            if (requiredEntry is null)
+            {
+                _logger.Warning("依赖模块未安装，跳过环境注入 {Flag} 依赖={Required}", flag.Name, required);
+                continue;
+            }
+
+            var requiredEnv = EnvRenderer.Render(_envContributions.Resolve(requiredFlag), requiredEntry.ExtractDir, env);
+            // 依赖渲染只带回 PATH + 它自己的变量；本模块的私有变量必须保留，故合并而非替换。
+            foreach (var (key, value) in requiredEnv)
+                env[key] = value;
+        }
+
         // 5. 拉起进程树（SpawnTreeAsync 不等待退出，返回根 PID）。
         //    带一个 stderr 尾巴：秒退时子进程自己那几行是唯一可信的原因来源，
         //    没有它就只剩「启动后立即退出」这句无信息量的话（实测踩过：CI 上排查 nginx 全靠猜）。
@@ -344,6 +363,29 @@ public sealed partial class LifecycleCoordinator : ILifecycleCoordinator
 
     // 单飞键：service:{flag}，与 KeyedLock 约定一致（按模块串行化启停）。
     private static string ServiceKey(ModuleFlag flag) => "service:" + flag.Name;
+
+    // 查询依赖模块"装了哪个版本"（Requires 用）：取已安装条目里版本最高的一个。
+    // 依赖不是用户选定的版本，所以不存在"切版本"语义，取最新即可。
+    private async Task<PackageIndexEntry?> ResolveLatestInstalledAsync(ModuleFlag flag, CancellationToken ct)
+    {
+        var entries = await _store.ListAsync(flag, ct).ConfigureAwait(false);
+        PackageIndexEntry? latest = null;
+        var latestVersion = new Version(0, 0);
+        foreach (var e in entries)
+        {
+            if (e.State != PackageState.Installed)
+                continue;
+            // 版本串可能不是标准四段（如 28.5.0.10 之外的 "1.2.3-beta"）：解析失败按 0 处理，
+            // 保持"第一个已安装条目"也能被选中，而不是因为解析失败一个都选不到。
+            _ = Version.TryParse(e.Identity.Version, out var parsed);
+            if (latest is null || parsed > latestVersion)
+            {
+                latest = e;
+                latestVersion = parsed ?? new Version(0, 0);
+            }
+        }
+        return latest;
+    }
 
     // 查询已安装包：按 flag 过滤，再按 version 匹配（OrdinalIgnoreCase）。
     private async Task<PackageIndexEntry?> ResolveInstalledAsync(ModuleFlag flag, string version, CancellationToken ct)

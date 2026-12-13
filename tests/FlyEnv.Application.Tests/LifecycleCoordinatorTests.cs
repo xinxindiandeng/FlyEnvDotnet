@@ -288,6 +288,38 @@ public partial class LifecycleCoordinatorTests
         finally { await fx.DisposeAsync(); }
     }
 
+    /// <summary>
+    /// 档案 Requires：启动时把依赖模块的环境一并注入（RabbitMQ 的 erl/ERLANG_HOME 在 Erlang 包里）。
+    /// </summary>
+    [Fact(DisplayName = "启动 → 依赖模块环境注入（ERLANG_HOME + PATH）")]
+    public async Task Start_MergesRequiredModuleEnvironment()
+    {
+        // Given:RabbitMQ 声明 requires:[erlang]，两个模块都已安装
+        const string rabbitmqProfile =
+            """{"module":{"app":"rabbitmq","category":"CacheAndQueue","displayName":"RabbitMQ"},"versionProbe":{"command":"rabbitmqctl","arguments":["version"],"regex":"(\\d+\\.\\d+\\.\\d+)"},"platforms":{"win":{"package":{"app":"rabbitmq"},"binLayout":["{root}/sbin/rabbitmq-server.bat"],"startTemplate":"run","requires":["erlang"],"ports":[5672],"stopMode":"graceful"},"linux":{"package":{"app":"rabbitmq","libcVariants":["glibc","musl"]},"binLayout":["{root}/sbin/rabbitmq-server"],"startTemplate":"run","requires":["erlang"],"ports":[5672],"stopMode":"graceful"},"macos":{"package":{"app":"rabbitmq"},"binLayout":["{root}/sbin/rabbitmq-server"],"startTemplate":"run","requires":["erlang"],"ports":[5672],"stopMode":"graceful"}}}""";
+        const string erlangProfile =
+            """{"module":{"app":"erlang","category":"Language","displayName":"Erlang"},"versionProbe":{"command":"erl","arguments":["-version"],"regex":"(\\d+\\.\\d+\\.\\d+)"},"platforms":{"win":{"package":{"app":"erlang"},"binLayout":["{root}/bin/erl.exe"],"startTemplate":"run","stopMode":"graceful"},"linux":{"package":{"app":"erlang","libcVariants":["glibc"]},"binLayout":["{root}/bin/erl"],"startTemplate":"run","stopMode":"graceful"},"macos":{"package":{"app":"erlang"},"binLayout":["{root}/bin/erl"],"startTemplate":"run","stopMode":"graceful"}}}""";
+
+        var fx = await TestFixture.BuildAsync(
+            extraProfiles: [("RabbitMQ", rabbitmqProfile), ("Erlang", erlangProfile)]);
+        await fx.RegisterInstalledAsync("erlang", "28.5.0.10");
+        await fx.RegisterInstalledAsync("rabbitmq", "4.4.1");
+        try
+        {
+            // When:启动 RabbitMQ
+            var result = await fx.Coordinator.StartAsync(
+                new ModuleFlag("rabbitmq"), "4.4.1", OperationSource.User, CancellationToken.None);
+
+            // Then:子进程环境里既有 Erlang 的 ERLANG_HOME，也有它 bin 的 PATH 段
+            result.Succeeded.Should().BeTrue(result.Error?.Message);
+            var env = fx.Executor.LastSpawnRequest!.Environment;
+            env.Should().ContainKey("ERLANG_HOME");
+            env["ERLANG_HOME"].Should().Contain("erlang");
+            env["PATH"].Should().Contain("erlang");
+        }
+        finally { await fx.DisposeAsync(); }
+    }
+
     /// <summary>版本切换：从运行中版本切换到新版本（A4，验收清单 4）。</summary>
     [Fact(DisplayName = "版本切换 → 停旧启新，运行态为新版本")]
     public async Task SwitchVersion_StopsOldStartsNew()
@@ -476,7 +508,7 @@ public partial class LifecycleCoordinatorTests
     /// 测试夹具：装配 Coordinator 全部依赖（真实 KeyedLock/EventBus/Store/Index + Stub 执行器）。
     /// 手写 stub 避免引入 mock 框架（P12 复用优先：不新增依赖）。
     /// </summary>
-    private sealed class TestFixture : IAsyncDisposable
+    internal sealed class TestFixture : IAsyncDisposable
     {
         private readonly string _root;
         private readonly PackageComposition _composition;
@@ -514,7 +546,8 @@ public partial class LifecycleCoordinatorTests
         /// </param>
         /// <param name="portPrivileges">端口特权探针（null=不判定，等价于接入前行为）。</param>
         public static async Task<TestFixture> BuildAsync(
-            TimeSpan? stopExitWindow = null, IPortPrivilegeProbe? portPrivileges = null)
+            TimeSpan? stopExitWindow = null, IPortPrivilegeProbe? portPrivileges = null,
+            IReadOnlyList<(string Dir, string Json)>? extraProfiles = null)
         {
             var root = Path.Combine(Path.GetTempPath(), "flyenv-lc-" + System.Guid.NewGuid().ToString("N"));
             var logger = LoggingBootstrapper.Configure();
@@ -546,6 +579,14 @@ public partial class LifecycleCoordinatorTests
             await File.WriteAllTextAsync(Path.Combine(mysqlProfilesDir, "PlatformProfile.json"),
                 """{"module":{"app":"mysql","category":"DataBaseServer","displayName":"MySQL"},"versionProbe":{"command":"mysqld","arguments":["--version"],"regex":"(\\d+\\.\\d+\\.\\d+)"},"platforms":{"win":{"package":{"app":"mysql"},"binLayout":["{root}/bin/mysqld.exe"],"startTemplate":"run","stopMode":"graceful","stopCommand":"{root}/bin/mysqladmin.exe","stopArguments":["--defaults-file={root}/my.ini","shutdown"],"ports":[3306]},"linux":{"package":{"app":"mysql","libcVariants":["glibc","musl"]},"binLayout":["{root}/bin/mysqld"],"startTemplate":"run","stopMode":"graceful","stopCommand":"{root}/bin/mysqladmin","stopArguments":["--defaults-file={root}/my.ini","shutdown"],"ports":[3306]},"macos":{"package":{"app":"mysql"},"binLayout":["{root}/bin/mysqld"],"startTemplate":"run","stopMode":"graceful","stopCommand":"{root}/bin/mysqladmin","stopArguments":["--defaults-file={root}/my.ini","shutdown"],"ports":[3306]}}}""",
                 CancellationToken.None);
+
+            // 可选档案（如 RabbitMQ + Erlang）：验依赖环境注入时由用例灌入。
+            foreach (var (dir, json) in extraProfiles ?? Array.Empty<(string, string)>())
+            {
+                var extraDir = Path.Combine(root, "Profiles", dir);
+                Directory.CreateDirectory(extraDir);
+                await File.WriteAllTextAsync(Path.Combine(extraDir, "PlatformProfile.json"), json, CancellationToken.None);
+            }
 
             var profiles = new PlatformProfileIndex(Path.Combine(root, "Profiles"));
             await profiles.LoadAsync(CancellationToken.None);
@@ -607,6 +648,18 @@ public partial class LifecycleCoordinatorTests
             if (!OperatingSystem.IsWindows())
                 File.SetUnixFileMode(binPath,
                     UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+            // startCommand 指向的常驻入口也要造出来（PostgreSQL 的 binLayout 是 pg_ctl，
+            // 真正常驻的是 postgres）：否则全模块矩阵会把它误判成"启动入口不存在"。
+            var startPath = section is null ? null : ServiceBinPath.RenderSingle(extractDir, section.StartCommand);
+            if (startPath is not null && !string.Equals(startPath, binPath, StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(startPath)!);
+                File.WriteAllText(startPath, string.Empty);
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(startPath,
+                        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
         }
 
         public async ValueTask DisposeAsync()

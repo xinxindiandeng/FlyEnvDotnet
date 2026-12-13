@@ -349,6 +349,188 @@ public sealed class DownloadServiceTests : IDisposable
 
     // ---------------- 停滞 / 总时限 ----------------
 
+    // 连接提前结束（实到字节 < Content-Length）：旧实现直接进校验 → 报「SHA256 校验失败」
+    // 并删掉 .part，等于把已下好的部分白扔（实测 MariaDB 13.2.1 卡在 3.4MB、MongoDB 卡在 0 字节）。
+    // 正确行为：保留 .part，带 Range 续传重试。
+    [Fact(DisplayName = "连接提前结束 → 保留 .part 续传重试，而不是报哈希不符")]
+    public async Task TruncatedResponse_Should_Resume_And_Retry()
+    {
+        var data = AllData();
+        const int prefix = 400;
+        var calls = 0;
+        var handler = new StubHandler(req =>
+        {
+            calls++;
+            _requests.AppendLine("try" + calls + "|" + req.Headers.Range);
+            if (calls == 1)
+            {
+                // 声明 1024 却只给 400：流直接 EOF，没有任何异常。
+                var truncated = new ByteArrayContent(data[..prefix]);
+                truncated.Headers.ContentLength = data.Length;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = truncated };
+            }
+
+            var rest = new ByteArrayContent(data[prefix..]);
+            var resp = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = rest };
+            resp.Content.Headers.ContentRange = new ContentRangeHeaderValue(prefix, data.Length - 1, data.Length);
+            return resp;
+        });
+        var service = Service(handler, new StubVerifier { Result = true });
+
+        var result = await service.DownloadAsync(Request(PrimaryUrl), null, CancellationToken.None);
+
+        result.Succeeded.Should().BeTrue(result.Error);
+        calls.Should().Be(2);
+        File.ReadAllBytes(FinalPath).Should().Equal(data);
+        _requests.ToString().Should().Contain("bytes=" + prefix + "-", "重试必须续传，不能从头再下");
+    }
+
+    // 断流也可能以**异常**形式出现（连接被重置 vs 流直接 EOF）：同样保留 .part 并续传，
+    // 而不是让整条下载垮成一次失败。第二次请求必须带 Range 从断点补缺口。
+    [Fact(DisplayName = "传输中途抛异常 → 保留 .part 并续传")]
+    public async Task TransportException_Should_Resume_FromPart()
+    {
+        var data = AllData();
+        const int prefix = 400;
+        var calls = 0;
+        var handler = new StubHandler(req =>
+        {
+            calls++;
+            _requests.AppendLine("ex" + calls + "|" + req.Headers.Range);
+            if (calls == 1)
+            {
+                // 声明 1024，先给 400，再抛 IOException（读循环中途断掉）。
+                var broken = new StreamContent(new FailingStream(data[..prefix]));
+                broken.Headers.ContentLength = data.Length;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = broken };
+            }
+
+            var rest = new ByteArrayContent(data[prefix..]);
+            var resp = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = rest };
+            resp.Content.Headers.ContentRange = new ContentRangeHeaderValue(prefix, data.Length - 1, data.Length);
+            return resp;
+        });
+        var service = Service(handler, new StubVerifier { Result = true });
+
+        var result = await service.DownloadAsync(Request(PrimaryUrl), null, CancellationToken.None);
+
+        result.Succeeded.Should().BeTrue(result.Error);
+        calls.Should().Be(2);
+        File.ReadAllBytes(FinalPath).Should().Equal(data);
+        _requests.ToString().Should().Contain("bytes=" + prefix + "-", "异常重试同样要续传");
+    }
+
+    // 异常重试用尽仍是传输层失败 → 失败但 .part 必须留着。
+    // 旧实现在最后一次性异常落进通用清理分支（keepTempOnFailure=false）把进度删了，
+    // 与"已下字节留作续传种子"的约定相反。
+    [Fact(DisplayName = "异常重试用尽 → 失败但保留 .part")]
+    public async Task TransportException_ExhaustsRetries_Should_KeepPart()
+    {
+        var data = AllData();
+        const int prefix = 400;
+        var calls = 0;
+        var handler = new StubHandler(_ =>
+        {
+            calls++;
+            if (calls == 1)
+            {
+                // 首次：先给 400 字节再断流，留下真实进度。
+                var broken = new StreamContent(new FailingStream(data[..prefix]));
+                broken.Headers.ContentLength = data.Length;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = broken };
+            }
+            throw new HttpRequestException("连接被重置");
+        });
+        var service = Service(handler, new StubVerifier());
+
+        var result = await service.DownloadAsync(Request(PrimaryUrl), null, CancellationToken.None);
+
+        result.Succeeded.Should().BeFalse();
+        result.Error.Should().Be("连接被重置");
+        calls.Should().Be(3);
+        File.Exists(TempPath).Should().BeTrue("传输层失败也要留续传种子");
+        new FileInfo(TempPath).Length.Should().Be(prefix);
+        File.Exists(FinalPath).Should().BeFalse();
+    }
+
+    // 重试用尽仍不完整 → 终态失败，且 .part 必须留着（保留已下字节，下次/换镜像可续传）。
+    // 这条钉住"用尽后报下载未完成，而不是退化成 SHA256 校验失败并删掉进度"。
+    [Fact(DisplayName = "重试用尽仍不完整 → DownloadIncomplete 且保留 .part")]
+    public async Task TruncatedResponse_ExhaustsRetries_Should_FailIncomplete_KeepPart()
+    {
+        var data = AllData();
+        const int prefix = 400;
+        var calls = 0;
+        // 每次都声明 1024 只给 400（服务器不认 Range，回 200 全量）。
+        var handler = new StubHandler(_ =>
+        {
+            calls++;
+            var truncated = new ByteArrayContent(data[..prefix]);
+            truncated.Headers.ContentLength = data.Length;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = truncated };
+        });
+        var service = Service(handler, new StubVerifier { Result = true });
+
+        var result = await service.DownloadAsync(Request(PrimaryUrl), null, CancellationToken.None);
+
+        result.Succeeded.Should().BeFalse();
+        result.Error.Should().Be(string.Format(PackageFileConventions.DownloadIncomplete, prefix, data.Length));
+        calls.Should().Be(3, "传输重试上限是 3 次（含首次），不能无限重试");
+        File.Exists(TempPath).Should().BeTrue("已下字节要留作续传种子");
+        new FileInfo(TempPath).Length.Should().Be(prefix);
+        File.Exists(FinalPath).Should().BeFalse();
+    }
+
+    // 非 2xx 是确定性失败：不应消耗传输重试预算（否则 404 会被平白请求 3 次）。
+    [Fact(DisplayName = "HTTP 非 2xx → 不重试（只请求一次）")]
+    public async Task ServerError_Should_NotBeRetried()
+    {
+        var calls = 0;
+        var handler = new StubHandler(_ =>
+        {
+            calls++;
+            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+            {
+                Content = new ByteArrayContent(Array.Empty<byte>()),
+            };
+        });
+        var service = Service(handler, new StubVerifier());
+
+        var result = await service.DownloadAsync(Request(PrimaryUrl), null, CancellationToken.None);
+
+        result.Succeeded.Should().BeFalse();
+        result.Error.Should().Contain("503");
+        calls.Should().Be(1);
+        File.Exists(TempPath).Should().BeFalse();
+    }
+
+    // 续传时进度必须是累计值（起点 = 已有 .part 长度），否则进度条会从 0 跳回去。
+    [Fact(DisplayName = "续传进度按累计字节上报（不从 0 重来）")]
+    public async Task ResumeProgress_Should_ReportCumulativeBytes()
+    {
+        var data = AllData();
+        const int prefix = 400;
+        File.WriteAllBytes(TempPath, data[..prefix]);
+        var progress = new SyncProgress();
+        var service = Service(Handler(206, data[prefix..], prefix), new StubVerifier { Result = true });
+
+        var result = await service.DownloadAsync(Request(PrimaryUrl), progress, CancellationToken.None);
+
+        result.Succeeded.Should().BeTrue(result.Error);
+        progress.Items.Should().NotBeEmpty();
+        progress.Items.Should().OnlyContain(p => p.ReceivedBytes >= prefix);
+        progress.Items[^1].ReceivedBytes.Should().Be(data.Length);
+        progress.Items[^1].TotalBytes.Should().Be(data.Length);
+        progress.Items[^1].Completed.Should().BeTrue();
+    }
+
+    // 同步收集进度（Progress<T> 在无同步上下文时会异步投递，断言会跑在回调前面）。
+    private sealed class SyncProgress : IProgress<DownloadProgress>
+    {
+        public List<DownloadProgress> Items { get; } = new();
+        public void Report(DownloadProgress value) => Items.Add(value);
+    }
+
     private static DownloadService ServiceWithTimeouts(
         HttpMessageHandler handler, IDownloadVerifier verifier, TimeSpan perPackage, TimeSpan stall)
         => new(new HttpClient(handler), verifier, perPackage, stall);
@@ -407,6 +589,39 @@ public sealed class DownloadServiceTests : IDisposable
 
         await act.Should().ThrowAsync<OperationCanceledException>();
         File.Exists(FinalPath).Should().BeFalse();
+    }
+
+    // 先给一段真实字节、再抛 IOException 的内容流：模拟"传到一半连接被重置"。
+    private sealed class FailingStream(byte[] prefix) : Stream
+    {
+        private int _pos;
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            await Task.Yield(); // 让出线程：走真实的异步读路径，而不是同步完成
+            if (_pos < prefix.Length)
+            {
+                var n = Math.Min(buffer.Length, prefix.Length - _pos);
+                prefix.AsMemory(_pos, n).CopyTo(buffer);
+                _pos += n;
+                return n;
+            }
+            throw new IOException("连接被重置");
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
+            => ReadAsync(buffer.AsMemory(offset, count), ct).AsTask();
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     // 永不自然结束的慢速内容流：ReadAsync 按 ct 阻塞，模拟"连接还在但不再发数据"。

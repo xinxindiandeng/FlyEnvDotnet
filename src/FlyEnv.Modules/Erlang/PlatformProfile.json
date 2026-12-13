@@ -8,7 +8,7 @@
   "platforms": {
     "win": {
       "package": { "app": "erlang" },
-      "binLayout": ["{root}/erl.exe"],
+      "binLayout": ["{root}/bin/erl.exe"],
       "startTemplate": "run",
       "stopMode": "graceful"
     },

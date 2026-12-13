@@ -28,6 +28,9 @@ public sealed class DownloadService : IDownloadService
     private static readonly TimeSpan PerPackageTimeout = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(60);
 
+    // 传输级重试上限（含首次尝试）。`.part` 保留 + Range 续传，第 2、3 次只补缺口。
+    private const int MaxTransportAttempts = 3;
+
     // 同一目标文件的串行化。**为什么全局闸门不够**：GlobalConcurrency 限的是"同时下载几个"，
     // 不限"同一个文件"——商店遍历的流水线（测本批的同时预取下一批）里，若两批引用同一个 URL
     // （同名版本包、或两个模块共用同一个发布物），两条流会各自打开同一个 `.part`
@@ -136,7 +139,26 @@ public sealed class DownloadService : IDownloadService
     // HTTP 流式下载（含断点续传 + 校验 + 落盘），失败清理。
     // keepTempOnFailure=true 时普通失败保留 .part（供 failover 备镜像续传）。
     // 停滞/超时无论该参数如何都保留（那是可续传的进度，不是残骸）。
+    //
+    // 传输级重试：连接被中途掐断时，异常可能是 IOException/HttpRequestException，
+    // 也可能**一声不响地少给一段**（流直接 EOF，没有异常）。不重试的代价实测过：
+    // MariaDB 13.2.1 在 3.4MB 处被掐 → 只得到「SHA256 校验失败」→ 删 .part 重头再来；
+    // MongoDB 9.0.9（949MB）同样卡在 0 字节。`.part` 每次都保留，重试自动走 Range
+    // 续传，不会把已下好的部分再下一次。
     private async Task<DownloadResult> DownloadViaHttpAsync(string url, string tempPath, string finalPath, DownloadRequest request, IProgress<DownloadProgress>? progress, CancellationToken ct, bool keepTempOnFailure)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var mayRetry = attempt < MaxTransportAttempts;
+            var result = await DownloadAttemptAsync(url, tempPath, finalPath, request, progress, ct, keepTempOnFailure, mayRetry).ConfigureAwait(false);
+            if (result is not null)
+                return result;
+            TraceDebug($"[download] 传输中断，第 {attempt} 次续传重试：{StripQuery(url)}");
+        }
+    }
+
+    // 单次尝试：null = 可重试的传输失败（调用方续传重试），否则就是终态结果。
+    private async Task<DownloadResult?> DownloadAttemptAsync(string url, string tempPath, string finalPath, DownloadRequest request, IProgress<DownloadProgress>? progress, CancellationToken ct, bool keepTempOnFailure, bool mayRetry)
     {
         var existing = File.Exists(tempPath) ? new FileInfo(tempPath).Length : 0; // ResumeState 核对
 
@@ -188,6 +210,16 @@ public sealed class DownloadService : IDownloadService
                 await file.FlushAsync(body.Token).ConfigureAwait(false);
             }
             // file 已释放：此时可安全删除/移动（FileShare.None 下句柄占用会导致 Delete/Move 失败）。
+            // 连接提前结束（服务器/代理关流，读完却没有异常）：实到字节少于声明长度。
+            // 这时不能进校验——只会得到「SHA256 校验失败」并删掉 .part，把进度白扔；
+            // 保留 .part 交给上层续传重试才是对的。
+            if (total > 0 && received < total)
+            {
+                if (mayRetry)
+                    return null;
+                return Fail(url, string.Format(PackageFileConventions.DownloadIncomplete, received, total));
+            }
+
             // 先校验再落盘替换（顺序不可颠倒，验收常见坑）。
             if (!await _verifier.VerifySha256Async(tempPath, request.ExpectedSha256, ct).ConfigureAwait(false))
             {
@@ -210,6 +242,12 @@ public sealed class DownloadService : IDownloadService
                 : string.Format(PackageFileConventions.DownloadTimeout, _perPackageTimeout.TotalMinutes));
         }
         catch (OperationCanceledException) { throw; }
+        catch (Exception ex) when (ex is IOException or HttpRequestException)
+        {
+            // 传输层断流（连接重置/提前关闭）：.part 一律原样保留——额度还在就交给上层续传，
+            // 额度用尽也留着种子（下次调用/换镜像从断点补），不能把已下的几百 MB 白扔。
+            return mayRetry ? null : Fail(url, ex.Message);
+        }
         catch (Exception ex)
         {
             // 失败清理（状态机 Failed 前置）。**必须尽力而为**：清理本身也会失败——

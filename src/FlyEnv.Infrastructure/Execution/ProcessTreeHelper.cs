@@ -85,6 +85,87 @@ internal static class ProcessTreeHelper
     }
 
     /// <summary>
+    /// 找出指定父进程下**映像名匹配**的直接子进程（仅 Windows；未找到返回 0）。
+    /// 用途：入口被 cmd 包装时（日志重定向）真正对外服务的是 cmd 的子进程，
+    /// 而暂停/存活监视/收尸都必须作用在服务进程上——挂住 cmd 等于什么都没挂。
+    /// 只认名字匹配的子进程：cmd 会先拉 conhost、批处理还会跑 findstr 之类的临时工具，
+    /// 随便取第一个会把 pid 指到短命进程上（存活自检随即误判「启动后立即退出」）。
+    /// </summary>
+    /// <param name="parentPid">父进程 PID。</param>
+    /// <param name="exeName">期望的映像名（不含扩展名，忽略大小写）。</param>
+    /// <returns>子进程 PID；未找到返回 0。</returns>
+    public static int FindChildPid(int parentPid, string exeName)
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || parentPid <= 0 || string.IsNullOrEmpty(exeName))
+            return 0;
+
+        var snapshot = CreateToolhelp32Snapshot(Th32csSnapProcess, 0);
+        if (snapshot == InvalidHandleValue)
+            return 0;
+
+        try
+        {
+            var entry = new ProcessEntry32W { Size = (uint)Marshal.SizeOf<ProcessEntry32W>() };
+            if (!Process32First(snapshot, ref entry))
+                return 0;
+
+            do
+            {
+                if (entry.ParentProcessId == (uint)parentPid
+                    && entry.ProcessId != (uint)parentPid
+                    && string.Equals(Path.GetFileNameWithoutExtension(entry.ExeFile), exeName,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return (int)entry.ProcessId;
+                }
+            }
+            while (Process32Next(snapshot, ref entry));
+
+            return 0;
+        }
+        finally
+        {
+            _ = CloseHandle(snapshot);
+        }
+    }
+
+    // ---- Toolhelp32 快照（父/子关系只能从这里读，.NET 未暴露 Parent）----
+    private const uint Th32csSnapProcess = 0x00000002;
+    private static readonly nint InvalidHandleValue = -1;
+
+    // 注：PROCESSENTRY32W 含内联字符数组，只能走传统 DllImport 编组（LibraryImport 不接受非 blittable）。
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern nint CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
+
+    [DllImport("kernel32.dll", EntryPoint = "Process32FirstW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool Process32First(nint hSnapshot, ref ProcessEntry32W lppe);
+
+    [DllImport("kernel32.dll", EntryPoint = "Process32NextW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool Process32Next(nint hSnapshot, ref ProcessEntry32W lppe);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(nint hObject);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct ProcessEntry32W
+    {
+        public uint Size;
+        public uint Usage;
+        public uint ProcessId;
+        public nint DefaultHeapId;
+        public uint ModuleId;
+        public uint Threads;
+        public uint ParentProcessId;
+        public int PriorityClassBase;
+        public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string ExeFile;
+    }
+
+    /// <summary>
     /// 检索进程（按名称包含过滤）。
     /// </summary>
     /// <param name="nameFilter">名称过滤（空=全部）。</param>

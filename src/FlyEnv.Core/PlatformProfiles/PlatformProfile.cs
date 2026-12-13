@@ -73,8 +73,10 @@ public sealed record PlatformSection
     /// 是否跳过商店全量遍历的"启动冒烟"（默认 false=参与）。
     ///
     /// 少数服务无法在无人值守环境启动：RoadRunner 需要用户项目的 .rr.yaml，
-    /// Tomcat/RabbitMQ 依赖宿主机 Java/Erlang，Numa 需要用户配置。
+    /// Tomcat 依赖宿主机 Java，Numa 需要用户配置。
     /// 把它们的启动写成假参数只会制造假失败；遍历应明确记为"仅验证安装"。
+    /// 注：RabbitMQ 依赖的 Erlang 已由 Requires 注入（不需要宿主机预装），
+    /// 但它首次启动要建 mnesia 库，遍历的观察窗口仍不够稳，故保留跳过。
     /// </summary>
     /// <remarks>
     /// 用"跳过"而不是"参与"命名：源生成的 JSON 反序列化对缺失的 bool 属性
@@ -120,6 +122,17 @@ public sealed record PlatformSection
 
     /// <summary>声明的监听端口（P4 结转 A11 端口登记；可空，如 [80,443]，启动后登记运行态）。</summary>
     public IReadOnlyList<int>? Ports { get; init; }
+
+    /// <summary>
+    /// 依赖模块（如 RabbitMQ 依赖 erlang；可空）。启动时把依赖模块的环境注入
+    /// （PATH 段 + 私有变量）一并渲染进子进程环境。
+    ///
+    /// 为什么需要：RabbitMQ 自己的安装根里没有 erl.exe，rabbitmq-server.bat 靠
+    /// ERLANG_HOME / PATH 里的 erl 找运行时。没有这段注入就只能要求用户自己装 Erlang
+    /// 并配好环境变量——而 Erlang 明明是本产品自己安装的模块（实测 2026-12-12）。
+    /// 依赖未安装时不阻断启动：让子进程自己报错，措辞比我们猜的准。
+    /// </summary>
+    public IReadOnlyList<string>? Requires { get; init; }
 
     /// <summary>探活命令（P4 监控使用；可空）。</summary>
     public string? HealthProbe { get; init; }

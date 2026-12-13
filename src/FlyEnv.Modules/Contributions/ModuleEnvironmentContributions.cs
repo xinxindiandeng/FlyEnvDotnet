@@ -26,6 +26,13 @@ public static class ModuleEnvironmentContributions
         Contribution(ModuleFlags.Mongodb, "bin"),
         Contribution(ModuleFlags.ClickHouse, "bin"),
         Contribution(ModuleFlags.RabbitMQ, "sbin"),
+        // Erlang：RabbitMQ 的运行时（erl.exe）。ERLANG_HOME 指向安装根——rabbitmq-server.bat
+        // 靠它定位 erts，PATH 前置 bin 让脚本里的 erl 能被找到。缺这段时 RabbitMQ 只能
+        // 「用户自己装 Erlang 并配环境变量」才能启动（档案里因此写着 Requires: erlang）。
+        Contribution(ModuleFlags.Erlang, "bin", new Dictionary<string, string>
+        {
+            ["ERLANG_HOME"] = "{root}",
+        }),
         Contribution(ModuleFlags.Memcached, "bin"),
         Contribution(ModuleFlags.Java, "bin"),
         Contribution(ModuleFlags.GoLang, "bin"),
