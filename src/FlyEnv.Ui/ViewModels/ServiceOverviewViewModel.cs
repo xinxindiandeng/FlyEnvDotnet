@@ -57,6 +57,9 @@ public sealed partial class ServiceOverviewViewModel : ObservableObject, IDispos
     [ObservableProperty]
     private int _runningCount;
 
+    /// <summary>已安装服务数（随 Refresh 刷新；顶部指标瓦片用）。</summary>
+    public int InstalledCount => _items.Count(i => i.IsInstalled);
+
     /// <summary>摘要文本（"{0} 个服务 · {1} 运行中"）。</summary>
     public string ModuleSummary
         => string.Format(CultureInfo.CurrentCulture, UiStrings.OverviewSummary, TotalServices, RunningCount);
@@ -145,6 +148,7 @@ public sealed partial class ServiceOverviewViewModel : ObservableObject, IDispos
     {
         RunningCount = _runtime.RunningServices().Count;
         OnPropertyChanged(nameof(ModuleSummary));
+        OnPropertyChanged(nameof(InstalledCount));
     }
 
     // 一键启停：版本解析与逐服务启停统一走 ModuleRuntimeStore；本层只管忙碌闸门/文案/计数。

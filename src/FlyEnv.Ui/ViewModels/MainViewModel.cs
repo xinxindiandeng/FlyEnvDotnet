@@ -7,7 +7,11 @@ using FlyEnv.Core.PackageContracts;
 namespace FlyEnv.Ui.ViewModels;
 
 /// <summary>侧边栏模块分组（P8 界面 01 §3 数据模型）。</summary>
-public sealed record ModuleGroup(ModuleCategory Category, IReadOnlyList<ModuleItem> Items);
+public sealed record ModuleGroup(ModuleCategory Category, IReadOnlyList<ModuleItem> Items)
+{
+    /// <summary>组内模块数（XAML 绑定用；数组的 Count 是显式接口实现，反射绑定取不到）。</summary>
+    public int Count => Items.Count;
+}
 
 /// <summary>
 /// 主窗口视图模型（X4 / P8 界面 00-01）。

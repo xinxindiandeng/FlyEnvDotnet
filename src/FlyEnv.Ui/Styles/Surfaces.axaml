@@ -6,32 +6,32 @@
       ① 表面比地面亮一档（浅色 #FFF on #F4F5F7；深色 #1C1F25 on #101114）；
       ② 1px 低对比描边勾出边界（比阴影更"清透"）；
       ③ 极轻的外投影只在卡片层出现（offset 12 / blur 28 / spread -18，几乎只留一圈晕）；
-      ④ 12px 圆角统一所有前层容器。
+      ④ 14px 圆角统一前层容器，内层面板 12px，胶囊 999px。
   -->
 
   <!-- ================= 页面骨架 ================= -->
 
-  <!-- 页面外边距 22：2026-12 用户反馈"组件距离都有点近"，整体加一档呼吸感。 -->
+  <!-- 页面外边距 24：与 14px 卡片圆角、20px 卡片内边距成比例的统一呼吸感。 -->
   <Style Selector="Border.page">
-    <Setter Property="Padding" Value="22" />
+    <Setter Property="Padding" Value="24" />
   </Style>
 
   <Style Selector="Grid.page">
-    <Setter Property="Margin" Value="22" />
+    <Setter Property="Margin" Value="24" />
   </Style>
 
   <Style Selector="StackPanel.page">
-    <Setter Property="Margin" Value="22" />
+    <Setter Property="Margin" Value="24" />
   </Style>
 
   <Style Selector="DockPanel.page">
-    <Setter Property="Margin" Value="22" />
+    <Setter Property="Margin" Value="24" />
   </Style>
 
   <!-- 页面头：左标题区 + 右操作区（ColumnDefinitions 不是 AvaloniaProperty，不能进样式，
        各页在 Grid 上显式写 "*，Auto"），这里只管间距。 -->
   <Style Selector="Grid.page-header">
-    <Setter Property="Margin" Value="0,0,0,20" />
+    <Setter Property="Margin" Value="0,0,0,22" />
   </Style>
 
   <Style Selector="StackPanel.page-actions">
@@ -47,8 +47,8 @@
     <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="12" />
-    <Setter Property="Padding" Value="18" />
+    <Setter Property="CornerRadius" Value="14" />
+    <Setter Property="Padding" Value="20" />
     <Setter Property="BoxShadow" Value="0 1 2 0 #06000000, 0 12 28 -18 #12000000" />
   </Style>
 
@@ -61,8 +61,8 @@
   <Style Selector="Border.card-head">
     <Setter Property="BorderThickness" Value="0,0,0,1" />
     <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
-    <Setter Property="Padding" Value="4,0,4,10" />
-    <Setter Property="Margin" Value="0,0,0,6" />
+    <Setter Property="Padding" Value="6,2,6,12" />
+    <Setter Property="Margin" Value="0,0,0,8" />
   </Style>
 
   <!-- 无阴影面板：用于卡片内部再分层（比 card 轻，避免"卡片套卡片"的厚重感）。 -->
@@ -70,7 +70,7 @@
     <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="CornerRadius" Value="12" />
     <Setter Property="Padding" Value="16" />
   </Style>
 
@@ -79,7 +79,7 @@
     <Setter Property="Background" Value="{DynamicResource Brush.SurfaceAlt}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="10" />
-    <Setter Property="Padding" Value="14,10" />
+    <Setter Property="Padding" Value="14,12" />
   </Style>
 
   <!-- 玻璃层：半透明表面（真机叠加在窗口底上时透出下层，截图下等价于近白/近黑）。 -->
@@ -87,8 +87,8 @@
     <Setter Property="Background" Value="{DynamicResource Brush.GlassSurface}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Brush.GlassBorder}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="12" />
-    <Setter Property="Padding" Value="16" />
+    <Setter Property="CornerRadius" Value="14" />
+    <Setter Property="Padding" Value="18" />
   </Style>
 
   <!-- 统计块 -->
@@ -96,8 +96,8 @@
     <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="10" />
-    <Setter Property="Padding" Value="16,14" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="16,12" />
     <Setter Property="MinWidth" Value="132" />
   </Style>
 
@@ -165,12 +165,33 @@
     <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
   </Style>
 
+  <!-- 强调胶囊：数量/当前态提示（浅强调底 + 强调字，随主题切换） -->
+  <Style Selector="Border.pill.accent">
+    <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.AccentSoft}" />
+  </Style>
+
+  <Style Selector="Border.pill.accent TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
   <!-- ================= 行 / 分隔 ================= -->
 
   <Style Selector="Border.row">
     <Setter Property="BorderThickness" Value="0,0,0,1" />
     <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
     <Setter Property="Padding" Value="12,10" />
+  </Style>
+
+  <!-- 可交互行（服务总览/列表）：hover 浅底 + 圆角，让指针有明确落点 -->
+  <Style Selector="Border.row.row-hover">
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="Padding" Value="12,9" />
+  </Style>
+
+  <Style Selector="Border.row.row-hover:pointerover">
+    <Setter Property="Background" Value="{DynamicResource Brush.HoverBackground}" />
   </Style>
 
   <!-- 最后一行去掉分隔线：用显式类 .last，不依赖 :last-child（Avalonia 对伪类支持有限，别赌）。 -->

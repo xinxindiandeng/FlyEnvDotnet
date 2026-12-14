@@ -2,11 +2,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <!--
     核心层：字体基线、窗口、滚动条、焦点、文字排版工具类。
-    设计语言（v2 中性玻璃 / 舒适密度）：
-      · 层次靠「表面色阶」而不是重阴影：Background < Sidebar < Surface，越靠前越亮；
-      · 圆角三档：6（小控件）/ 10～12（卡片、面板）/ 999（胶囊）；
-      · 间距四档：4 / 8 / 12 / 20；页面外边距 20，卡片内边距 16；
-      · 强调色只做"指示"（选中条、焦点环、链接），不做大面积填充。
+    设计语言（v3 中性玻璃 / 现代工作台；参考 FlyEnv 的导航与状态层级）：
+      · 层次靠「表面色阶」+ 1px 描边而不是重阴影：Background < Sidebar < Surface，越靠前越亮；
+      · 圆角三档：7（小控件）/ 10～14（卡片、面板）/ 999（胶囊）；
+      · 间距四档：4 / 8 / 12 / 24；页面外边距 24，卡片内边距 20；
+      · 强调色只做"指示"（选中态、状态点、焦点环），不做大面积装饰填充；
+      · 状态一律用"点 + 文字 / 胶囊"，保持与 FlyEnv 一致的即时可读性。
     色值一律走 DynamicResource（Brush.*），深浅色由 App.ApplyThemeResources 同步。
   -->
 
@@ -26,7 +27,7 @@
 
   <!-- 页面主标题：一屏只有一处 -->
   <Style Selector="TextBlock.page-title">
-    <Setter Property="FontSize" Value="20" />
+    <Setter Property="FontSize" Value="22" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -41,7 +42,7 @@
 
   <!-- 区块标题（卡片内小标题、分组名） -->
   <Style Selector="TextBlock.section-title">
-    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontSize" Value="13.5" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
   </Style>
@@ -71,11 +72,30 @@
     <Setter Property="FontSize" Value="12" />
   </Style>
 
+  <!-- 统计块内的小标题 -->
+  <Style Selector="TextBlock.stat-label">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+
   <!-- 数值/统计的大字 -->
   <Style Selector="TextBlock.stat-value">
     <Setter Property="FontSize" Value="22" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+  </Style>
+
+  <Style Selector="TextBlock.stat-value.compact">
+    <Setter Property="FontSize" Value="15" />
+  </Style>
+
+  <Style Selector="TextBlock.stat-value.success">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
+  </Style>
+
+  <Style Selector="TextBlock.stat-value.info">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Info}" />
   </Style>
 
   <!-- 空态行（居中次级文本） -->

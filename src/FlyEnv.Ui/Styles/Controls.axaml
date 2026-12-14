@@ -3,10 +3,11 @@
   <!--
     控件层：把 Fluent 默认的"灰块 + 粗边框"改写为中性玻璃语言的控件外观。
     约定：
-      · 默认按钮 = 白面 + 1px 描边（次级动作）；
+      · 默认按钮 = 白面 + 1px 描边 + 9px 圆角（次级动作）；
       · .primary = 近黑实心（主动作，深色下自动反色为浅底深字）；
+      · .accent = 品牌蓝实心（状态动作，文字用 OnAccent 保证深色可读）；
       · .ghost = 无底色（工具条图标、行内动作）；
-      · 输入类控件统一 SurfaceAlt 底 + 1px 描边，聚焦时描边转强调色。
+      · 输入类控件统一 SurfaceAlt 底 + 1px 描边，聚焦时描边转强调色并回到 Surface 底。
     每个交互态都必须显式写 :pointerover / :pressed / :disabled —— Fluent 模板自带这些
     触发态，只设基础属性会被模板态盖掉（改完看不出来，是最常见的一次性失误）。
   -->
@@ -14,7 +15,7 @@
   <!-- ================= 按钮 ================= -->
 
   <Style Selector="Button">
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="CornerRadius" Value="9" />
     <Setter Property="Padding" Value="14,7" />
     <Setter Property="MinHeight" Value="34" />
     <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
@@ -69,12 +70,14 @@
   <Style Selector="Button.ghost">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="Padding" Value="10,6" />
     <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
   </Style>
 
   <Style Selector="Button.ghost:pointerover">
     <Setter Property="Background" Value="{DynamicResource Brush.HoverBackground}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
   </Style>
 
   <Style Selector="Button.ghost:pressed">
@@ -89,14 +92,16 @@
     <Setter Property="Padding" Value="0" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="CornerRadius" Value="9" />
     <Setter Property="FontSize" Value="14" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
   <Style Selector="Button.icon:pointerover">
     <Setter Property="Background" Value="{DynamicResource Brush.HoverBackground}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
   </Style>
 
   <!-- 危险动作（删除/清空）：默认低调，hover 才转红。 -->
@@ -132,13 +137,13 @@
     <Setter Property="MinHeight" Value="28" />
     <Setter Property="Padding" Value="10,4" />
     <Setter Property="FontSize" Value="12" />
-    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="CornerRadius" Value="7" />
   </Style>
 
   <!-- ================= 输入 ================= -->
 
   <Style Selector="TextBox">
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="CornerRadius" Value="9" />
     <Setter Property="Padding" Value="11,7" />
     <Setter Property="MinHeight" Value="34" />
     <Setter Property="Background" Value="{DynamicResource Brush.SurfaceAlt}" />
@@ -167,7 +172,7 @@
   </Style>
 
   <Style Selector="ComboBox">
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="CornerRadius" Value="9" />
     <Setter Property="MinHeight" Value="34" />
     <Setter Property="Padding" Value="11,6" />
     <Setter Property="Background" Value="{DynamicResource Brush.SurfaceAlt}" />
@@ -187,7 +192,7 @@
   </Style>
 
   <Style Selector="ComboBoxItem">
-    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="CornerRadius" Value="7" />
     <Setter Property="Padding" Value="10,6" />
     <Setter Property="Margin" Value="2,1" />
   </Style>
@@ -206,7 +211,7 @@
   <Style Selector="CheckBox /template/ Border#NormalRectangle">
     <Setter Property="Width" Value="16" />
     <Setter Property="Height" Value="16" />
-    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="CornerRadius" Value="5" />
     <Setter Property="BorderBrush" Value="{DynamicResource Brush.TextTertiary}" />
   </Style>
 
@@ -230,7 +235,7 @@
   </Style>
 
   <Style Selector="ListBoxItem">
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="CornerRadius" Value="9" />
     <Setter Property="Margin" Value="0,1" />
     <Setter Property="Padding" Value="12,8" />
     <Setter Property="MinHeight" Value="36" />
@@ -315,13 +320,20 @@
   <Style Selector="Border.icon-tile">
     <Setter Property="Width" Value="24" />
     <Setter Property="Height" Value="24" />
-    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Background" Value="{DynamicResource Brush.SurfaceAlt}" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="HorizontalAlignment" Value="Left" />
   </Style>
 
-  <!-- 小号：表格/卡片行内（服务总览的模块列表） -->
+  <!-- 中号：列表行的模块底块（服务总览 / 启动组卡片） -->
+  <Style Selector="Border.icon-tile.md">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+
+  <!-- 小号：表格/卡片行内 -->
   <Style Selector="Border.icon-tile.sm">
     <Setter Property="Width" Value="20" />
     <Setter Property="Height" Value="20" />
@@ -355,6 +367,10 @@
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="TextAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.icon-tile.md TextBlock.monogram">
+    <Setter Property="FontSize" Value="11" />
   </Style>
 
   <Style Selector="Border.icon-tile.sm TextBlock.monogram">

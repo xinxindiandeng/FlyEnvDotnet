@@ -7,6 +7,7 @@
   <TabControl Margin="20,16,20,20">
     <!-- 执行项 -->
     <TabItem Header="{x:Static ui:UiStrings.CustomerTabItems}">
+      <Border Classes="card" Margin="0,10,0,0" Padding="16">
       <Grid RowDefinitions="Auto,Auto,*,Auto">
         <StackPanel Orientation="Horizontal" Spacing="8">
           <TextBlock Text="{Binding Title}" Classes="page-title" VerticalAlignment="Center" />
@@ -83,10 +84,12 @@
                  PlaceholderText="{x:Static ui:UiStrings.CustomerEmpty}"
                  Text="{Binding ExecOutput}" />
       </Grid>
+      </Border>
     </TabItem>
 
     <!-- 配置（E-1：可编辑；保存按原编码/行尾原子写回，改动前自动留 .bak） -->
     <TabItem Header="{x:Static ui:UiStrings.TabConfig}">
+      <Border Classes="card" Margin="0,10,0,0" Padding="16">
       <Grid RowDefinitions="Auto,Auto,Auto,*">
         <StackPanel Orientation="Horizontal" Spacing="8">
           <TextBlock Text="{x:Static ui:UiStrings.TabConfig}" VerticalAlignment="Center" />
@@ -114,7 +117,7 @@
                    FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" />
 
         <Border Grid.Row="3" Margin="0,8,0,0" BorderThickness="1"
-                BorderBrush="{DynamicResource Brush.Border}" CornerRadius="6">
+                BorderBrush="{DynamicResource Brush.Border}" CornerRadius="10">
           <arc:CodeEditor MinHeight="260"
                           FontFamily="{DynamicResource CodeFontFamily}"
                           FontSize="{DynamicResource CodeFontSize}"
@@ -125,10 +128,12 @@
                           ShowMinimap="False" />
         </Border>
       </Grid>
+      </Border>
     </TabItem>
 
     <!-- 日志（E-1：只读编辑器，带行号与选中复制，替代原只读 TextBox） -->
     <TabItem Header="{x:Static ui:UiStrings.TabLog}">
+      <Border Classes="card" Margin="0,10,0,0" Padding="16">
       <Grid RowDefinitions="Auto,*">
         <StackPanel Orientation="Horizontal" Spacing="8">
           <TextBlock Text="{x:Static ui:UiStrings.TabLog}" VerticalAlignment="Center" />
@@ -139,7 +144,7 @@
         </StackPanel>
 
         <Border Grid.Row="1" Margin="0,8,0,0" BorderThickness="1"
-                BorderBrush="{DynamicResource Brush.Border}" CornerRadius="6">
+                BorderBrush="{DynamicResource Brush.Border}" CornerRadius="10">
           <arc:CodeEditor MinHeight="260" IsReadOnly="True"
                           FontFamily="{DynamicResource CodeFontFamily}"
                           FontSize="{DynamicResource CodeFontSize}"
@@ -149,6 +154,7 @@
                           ShowMinimap="False" />
         </Border>
       </Grid>
+      </Border>
     </TabItem>
   </TabControl>
 </UserControl>

@@ -2,34 +2,46 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="using:FlyEnv.Ui"
              xmlns:vm="using:FlyEnv.Ui.ViewModels"
+             xmlns:primitives="using:Avalonia.Controls.Primitives"
              x:Class="FlyEnv.Ui.Views.StartupGroupView"
              x:DataType="vm:StartupGroupViewModel">
   <!--
-    启动组管理页（页面骨架示范）：
-      页面头（标题 + 说明 + 右侧主/次操作）→ 卡片列表（整行可点，勾选框即状态）→ 底部状态行。
-    相对 v1：裸 CheckBox 直接排在页面左边缘、按钮沉在列表下方、没有视觉容器。
-    v2 把"选择"这件事收进一张卡片里：行高 44、hover 有底、勾选框统一 16px，
-    操作按钮上移到页面头右侧（符合"动作靠近标题"的阅读习惯）。
+    启动组管理页（v3 现代选择卡片）：
+      页面头（标题 + 说明 + 已选计数胶囊 + 主/次操作）→ 双列选择卡片网格 → 底部状态行。
+    卡片整块可点（CheckBox 撑满），显示模块双字母底块 + 显示名 + 分类副标题；
+    选中态 = 强调浅底 + 强调描边 + 强调色图标底块，状态一眼可辨。
   -->
+  <UserControl.Resources>
+    <ui:CategoryHeaderConverter x:Key="CatName" />
+  </UserControl.Resources>
+
   <UserControl.Styles>
-    <Style Selector="Border.pick-row">
-      <Setter Property="Padding" Value="12,0" />
-      <Setter Property="MinHeight" Value="44" />
-      <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Style Selector="Border.pick-card">
+      <Setter Property="Background" Value="{DynamicResource Brush.SurfaceAlt}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Margin" Value="4" />
+      <Setter Property="MinHeight" Value="60" />
     </Style>
 
-    <Style Selector="Border.pick-row:pointerover">
+    <Style Selector="Border.pick-card:pointerover">
       <Setter Property="Background" Value="{DynamicResource Brush.HoverBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.BorderStrong}" />
     </Style>
 
-    <!-- 整行可点：CheckBox 撑满行宽，点名字与点方框等价。
+    <Style Selector="Border.pick-card.selected">
+      <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+    </Style>
+
+    <!-- 整行可点：CheckBox 撑满卡片，点名字与点方框等价。
          必须显式压掉 ToggleButton 自带的 BorderThickness/Background：
          否则 Fluent 模板会在行内画出一条额外边线和一块底色（截图里表现为"每行双线 + 左上白块"）。 -->
-    <Style Selector="Border.pick-row CheckBox">
+    <Style Selector="Border.pick-card CheckBox">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="MinHeight" Value="60" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Background" Value="Transparent" />
@@ -46,6 +58,12 @@
       </StackPanel>
 
       <StackPanel Grid.Column="1" Classes="page-actions">
+        <Border Classes="pill accent" VerticalAlignment="Center" Margin="0,0,4,0">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <TextBlock Text="{Binding SelectedCount}" />
+            <TextBlock Text="{x:Static ui:UiStrings.TabModules}" FontWeight="Normal" />
+          </StackPanel>
+        </Border>
         <Button Classes="primary" Content="{x:Static ui:UiStrings.SiteGroupBtnStart}"
                 Command="{Binding StartGroupCommand}" />
         <Button Content="{x:Static ui:UiStrings.SiteGroupBtnSave}"
@@ -53,17 +71,30 @@
       </StackPanel>
     </Grid>
 
-    <!-- 模块选择卡片 -->
+    <!-- 模块选择卡片网格（自动两列，窄窗口仍保持两列可读） -->
     <Border Grid.Row="1" Classes="card list" ClipToBounds="True">
       <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <ItemsControl ItemsSource="{Binding Modules}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <primitives:UniformGrid Columns="2" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:StartupGroupViewModel+ModuleChoice">
-              <Border Classes="pick-row">
+              <Border Classes="pick-card" Classes.selected="{Binding Selected}">
                 <CheckBox IsChecked="{Binding Selected, Mode=TwoWay}">
-                  <!-- 10px 间距：CheckBox 的 Padding 已被压成 0（否则 Fluent 会补一条边线和底色），
-                       内容与方框之间就只能靠这里给，否则文字会贴着方框（截图里像"方框压住第一个字"）。 -->
-                  <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                  <Grid ColumnDefinitions="Auto,10,*" VerticalAlignment="Center" Margin="10,0,0,0">
+                    <Border Classes="icon-tile md" Classes.active="{Binding Selected}">
+                      <TextBlock Classes="monogram" Text="{Binding Monogram}" />
+                    </Border>
+                    <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding DisplayName}" FontSize="12.5" FontWeight="SemiBold"
+                                 TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="caption" Text="{Binding Category, Converter={StaticResource CatName}}"
+                                 TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </Grid>
                 </CheckBox>
               </Border>
             </DataTemplate>

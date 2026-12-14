@@ -41,6 +41,12 @@ public sealed partial class ModuleItem : ObservableObject
     [ObservableProperty]
     private ServiceRuntimeEntry? _runtime;
 
+    /// <summary>是否有运行态登记（供列表行"运行中显示停止"的显隐判据）。</summary>
+    public bool IsRunning => Runtime is not null;
+
+    /// <summary>是否显示启动按钮（已安装且当前未运行；运行中只显示停止）。</summary>
+    public bool ShowStart => IsInstalled && Runtime is null;
+
     /// <summary>是否已安装（存在 Installed 版本；false=开关禁用）。</summary>
     [ObservableProperty]
     private bool _isInstalled;
@@ -92,6 +98,10 @@ public sealed partial class ModuleItem : ObservableObject
     {
         if (e.PropertyName is nameof(IsInstalled) or nameof(IsBusy))
             OnPropertyChanged(nameof(CanToggle));
+        if (e.PropertyName == nameof(Runtime))
+            OnPropertyChanged(nameof(IsRunning));
+        if (e.PropertyName is nameof(IsInstalled) or nameof(Runtime))
+            OnPropertyChanged(nameof(ShowStart));
     }
 
     /// <summary>服务状态变更回调（View 层订阅 EventBus 后 marshal 到 UI 线程调用）。</summary>

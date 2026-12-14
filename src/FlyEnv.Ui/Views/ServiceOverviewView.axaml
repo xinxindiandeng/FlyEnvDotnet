@@ -4,23 +4,22 @@
              xmlns:controls="using:FlyEnv.Ui.Controls"
              x:Class="FlyEnv.Ui.Views.ServiceOverviewView">
   <!--
-    服务总览页：跨模块服务一览（运行态/版本/PID/端口 + 启停 + 一键启停）。
+    服务总览页：顶部指标瓦片 + 分类卡片（运行态/版本/PID/端口 + 启停 + 一键启停）。
     行数据上下文为 ModuleItem（IsInstalled/Runtime/启停命令）。
 
-    布局要点（v2）：
-      · 版本/PID/端口 从三列硬宽度合并成一段「1.2.3 · PID 4242 · :8080」——
-        三列各自 90~120px 是窄窗口横向溢出的主因，合并后列数减 2，760px 宽仍可读；
-      · 状态点表达颜色，状态文本只做辅助（用语义色作**文字色**，不再拿它当徽章底压白字）。
+    布局要点（v3 现代工作台）：
+      · 顶部三块指标瓦片（已注册/运行中/已安装）先给全局结论，颜色用语义色区分；
+      · 分类卡片头带数量胶囊，行加 hover 底与中号图标底块，操作按钮语义化（启动=强调色、停止=危险色）；
+      · 版本/PID/端口 合并成一段「1.2.3 · PID 4242 · :8080」，760px 宽仍可读。
   -->
   <UserControl.Resources>
     <ui:OverviewStateBrushConverter x:Key="StateBrush" />
     <ui:OverviewStateTextConverter x:Key="StateText" />
     <ui:CategoryHeaderConverter x:Key="CatName" />
     <ui:RuntimeConverters x:Key="Runtime" />
-    <ui:IsNotNullConverter x:Key="NotNull" />
   </UserControl.Resources>
 
-  <Grid Classes="page" RowDefinitions="Auto,Auto,*">
+  <Grid Classes="page" RowDefinitions="Auto,Auto,Auto,*">
 
     <!-- 页面头 -->
     <Grid Grid.Row="0" Classes="page-header" ColumnDefinitions="*,Auto">
@@ -39,12 +38,35 @@
       </StackPanel>
     </Grid>
 
+    <!-- 指标瓦片：总览先给结论（数量 + 语义色），再往下看分类明细 -->
+    <Grid Grid.Row="1" ColumnDefinitions="*,*,*" Margin="0,0,0,12"
+          IsVisible="{Binding HasServices}">
+      <Border Grid.Column="0" Classes="stat" Margin="0,0,10,0">
+        <StackPanel Spacing="3">
+          <TextBlock Classes="stat-label" Text="{x:Static ui:UiStrings.AboutModules}" />
+          <TextBlock Classes="stat-value" Text="{Binding TotalServices}" />
+        </StackPanel>
+      </Border>
+      <Border Grid.Column="1" Classes="stat" Margin="0,0,10,0">
+        <StackPanel Spacing="3">
+          <TextBlock Classes="stat-label" Text="{x:Static ui:UiStrings.OverviewRunStateRunning}" />
+          <TextBlock Classes="stat-value success" Text="{Binding RunningCount}" />
+        </StackPanel>
+      </Border>
+      <Border Grid.Column="2" Classes="stat">
+        <StackPanel Spacing="3">
+          <TextBlock Classes="stat-label" Text="{x:Static ui:UiStrings.ModuleInstalled}" />
+          <TextBlock Classes="stat-value info" Text="{Binding InstalledCount}" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
     <!-- 最近一次批量操作结果（只有计数，没有诊断正文）。 -->
-    <TextBlock Grid.Row="1" Text="{Binding StatusText}" Classes="caption" Margin="0,-8,0,10"
+    <TextBlock Grid.Row="2" Text="{Binding StatusText}" Classes="caption" Margin="0,0,0,12"
                TextWrapping="Wrap" />
 
     <!-- 分组总览（分类 → 服务行） -->
-    <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto"
+    <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Auto"
                   IsVisible="{Binding HasServices}">
       <ItemsControl ItemsSource="{Binding Groups}">
         <ItemsControl.ItemTemplate>
@@ -52,15 +74,20 @@
             <Border Classes="card list" Margin="0,0,0,12">
               <StackPanel>
                 <Border Classes="card-head">
-                  <TextBlock Classes="section-title"
-                             Text="{Binding Category, Converter={StaticResource CatName}}" />
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="section-title" VerticalAlignment="Center"
+                               Text="{Binding Category, Converter={StaticResource CatName}}" />
+                    <Border Grid.Column="1" Classes="pill">
+                      <TextBlock Text="{Binding Count}" />
+                    </Border>
+                  </Grid>
                 </Border>
 
                 <ItemsControl ItemsSource="{Binding Items}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                      <Border Classes="row" Padding="10,7">
-                        <Grid ColumnDefinitions="Auto,10,Auto,10,*,Auto,Auto,Auto">
+                      <Border Classes="row row-hover">
+                        <Grid ColumnDefinitions="Auto,10,Auto,12,*,Auto,Auto,Auto">
 
                           <!-- 状态点 -->
                           <Border Grid.Column="0" Width="8" Height="8" CornerRadius="4"
@@ -68,7 +95,7 @@
                                   Background="{Binding ., Converter={StaticResource StateBrush}}" />
 
                           <!-- 图标：显示名派生的双字母标记（与侧边栏同一套底块，模块重命名自动跟随） -->
-                          <Border Grid.Column="2" Classes="icon-tile sm">
+                          <Border Grid.Column="2" Classes="icon-tile md">
                             <TextBlock Classes="monogram" Text="{Binding Monogram}" />
                           </Border>
 
@@ -95,19 +122,19 @@
 
                           <!-- 状态文本：语义色只作文字色（安全对比），不做徽章底 -->
                           <TextBlock Grid.Column="6" VerticalAlignment="Center" MinWidth="54"
-                                     FontSize="12"
+                                     FontSize="12" FontWeight="Medium"
                                      Text="{Binding ., Converter={StaticResource StateText}}"
                                      Foreground="{Binding ., Converter={StaticResource StateBrush}}" />
 
-                          <!-- 操作：运行中→停止；停止且已装→启动 -->
+                          <!-- 操作：运行中→停止；未运行且已装→启动 -->
                           <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="4"
                                       VerticalAlignment="Center" Margin="10,0,0,0">
-                            <Button Classes="sm" Content="{x:Static ui:UiStrings.BtnStop}"
+                            <Button Classes="sm danger" Content="{x:Static ui:UiStrings.BtnStop}"
                                     Command="{Binding StopCommand}"
-                                    IsVisible="{Binding Runtime, Converter={StaticResource NotNull}}" />
-                            <Button Classes="sm" Content="{x:Static ui:UiStrings.BtnStart}"
+                                    IsVisible="{Binding IsRunning}" />
+                            <Button Classes="sm accent" Content="{x:Static ui:UiStrings.BtnStart}"
                                     Command="{Binding StartCommand}" IsEnabled="{Binding CanToggle}"
-                                    IsVisible="{Binding IsInstalled}" />
+                                    IsVisible="{Binding ShowStart}" />
                           </StackPanel>
                         </Grid>
                       </Border>
@@ -122,7 +149,7 @@
     </ScrollViewer>
 
     <!-- 空态：无服务模块 -->
-    <controls:PlaceholderControl Grid.Row="2" Text="{x:Static ui:UiStrings.OverviewEmpty}"
+    <controls:PlaceholderControl Grid.Row="3" Text="{x:Static ui:UiStrings.OverviewEmpty}"
                                  Hint="{x:Static ui:UiStrings.OverviewEmptyHint}"
                                  IsVisible="{Binding !HasServices}" />
   </Grid>

@@ -15,7 +15,7 @@
                Foreground="{DynamicResource Brush.TextSecondary}" />
 
     <Border Grid.Row="2" Margin="0,8,0,8" BorderThickness="1"
-            BorderBrush="{DynamicResource Brush.Border}" CornerRadius="6">
+            BorderBrush="{DynamicResource Brush.Border}" CornerRadius="10">
       <TextBox x:Name="OutputBox" Classes="code" IsReadOnly="True" AcceptsReturn="True"
                TextWrapping="NoWrap"
                Text="{Binding Output, Mode=OneWay}" />

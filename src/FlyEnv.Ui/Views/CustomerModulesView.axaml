@@ -2,9 +2,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="using:FlyEnv.Ui"
              x:Class="FlyEnv.Ui.Views.CustomerModulesView">
-  <!-- 自定义模块管理页：左列表 + 右编辑器（对齐 demo CustomerModule 的增删改；保存即时生效）。 -->
+  <!-- 自定义模块管理页：左列表卡 + 右编辑器卡（对齐 demo CustomerModule 的增删改；保存即时生效）。 -->
   <Grid RowDefinitions="Auto,*" Classes="page">
-    <StackPanel Spacing="2">
+    <StackPanel Spacing="3">
       <TextBlock Text="{x:Static ui:UiStrings.CustomerManage}" Classes="page-title" />
       <TextBlock Text="{Binding DefinitionPath}" Classes="code" FontSize="11"
                  Foreground="{DynamicResource Brush.TextSecondary}" />
@@ -12,35 +12,36 @@
                  Foreground="{DynamicResource Brush.TextSecondary}" />
     </StackPanel>
 
-    <Grid Grid.Row="1" ColumnDefinitions="260,*" Margin="0,10,0,0">
-      <!-- 左：模块列表 + 操作 -->
-      <Grid RowDefinitions="Auto,*,Auto">
-        <TextBlock Text="{x:Static ui:UiStrings.CustomerManageHint}" TextWrapping="Wrap" FontSize="11"
-                   Foreground="{DynamicResource Brush.TextSecondary}" />
-        <Grid Grid.Row="1" Margin="0,8,0,0">
-          <ListBox ItemsSource="{Binding Modules}"
-                   SelectedItem="{Binding SelectedModule, Mode=TwoWay}">
-            <ListBox.ItemTemplate>
-              <DataTemplate>
-                <TextBlock Text="{Binding Display}" TextWrapping="Wrap" />
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-          <TextBlock Text="{x:Static ui:UiStrings.CustomerManagerEmpty}" FontSize="11"
-                     TextWrapping="Wrap" Margin="8,8,8,0" VerticalAlignment="Top"
-                     IsVisible="{Binding !HasModules}"
+    <Grid Grid.Row="1" ColumnDefinitions="276,*" Margin="0,14,0,0">
+      <!-- 左：模块列表卡 -->
+      <Border Classes="card" Padding="14" Margin="0,0,12,0">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <TextBlock Text="{x:Static ui:UiStrings.CustomerManageHint}" TextWrapping="Wrap" FontSize="11.5"
                      Foreground="{DynamicResource Brush.TextSecondary}" />
+          <Grid Grid.Row="1" Margin="0,10,0,0">
+            <ListBox ItemsSource="{Binding Modules}"
+                     SelectedItem="{Binding SelectedModule, Mode=TwoWay}">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding Display}" TextWrapping="Wrap" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Text="{x:Static ui:UiStrings.CustomerManagerEmpty}" FontSize="11.5"
+                       TextWrapping="Wrap" Margin="8,8,8,0" VerticalAlignment="Top"
+                       IsVisible="{Binding !HasModules}"
+                       Foreground="{DynamicResource Brush.TextSecondary}" />
+          </Grid>
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Margin="0,10,0,0">
+            <Button Classes="primary" Content="{x:Static ui:UiStrings.CustomerBtnNew}" Command="{Binding NewCommand}" />
+            <Button Content="{x:Static ui:UiStrings.CustomerBtnEdit}" Command="{Binding EditCommand}" />
+            <Button Content="{x:Static ui:UiStrings.CustomerBtnDelete}" Command="{Binding DeleteCommand}" />
+          </StackPanel>
         </Grid>
-        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
-          <Button Content="{x:Static ui:UiStrings.CustomerBtnNew}" Command="{Binding NewCommand}" />
-          <Button Content="{x:Static ui:UiStrings.CustomerBtnEdit}" Command="{Binding EditCommand}" />
-          <Button Content="{x:Static ui:UiStrings.CustomerBtnDelete}" Command="{Binding DeleteCommand}" />
-        </StackPanel>
-      </Grid>
+      </Border>
 
-      <!-- 右：编辑器 -->
-      <Border Grid.Column="1" Margin="12,0,0,0" Padding="12" CornerRadius="6"
-              BorderThickness="1" BorderBrush="{DynamicResource Brush.Border}"
+      <!-- 右：编辑器卡 -->
+      <Border Grid.Column="1" Classes="card" Padding="16"
               IsVisible="{Binding IsEditorOpen}">
         <Grid RowDefinitions="Auto,*,Auto">
           <Grid ColumnDefinitions="*,Auto">
@@ -54,7 +55,7 @@
                     ToolTip.Tip="{x:Static ui:UiStrings.CustomerSudoRestartTip}" />
           </Grid>
 
-          <ScrollViewer Grid.Row="1" Margin="0,8,0,0">
+          <ScrollViewer Grid.Row="1" Margin="0,10,0,0">
             <StackPanel Spacing="8">
               <Grid ColumnDefinitions="*,*">
                 <StackPanel Spacing="2">
@@ -98,7 +99,7 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
                     <Border BorderThickness="1" BorderBrush="{DynamicResource Brush.Border}"
-                            CornerRadius="4" Padding="8" Margin="0,0,0,6">
+                            CornerRadius="9" Padding="10" Margin="0,0,0,8">
                       <StackPanel Spacing="6">
                         <Grid ColumnDefinitions="*,*,Auto">
                           <TextBox Text="{Binding Id}" Classes="code"
@@ -159,10 +160,10 @@
             </StackPanel>
           </ScrollViewer>
 
-          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0"
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0"
                       HorizontalAlignment="Right">
             <Button Content="{x:Static ui:UiStrings.CustomerBtnCancel}" Command="{Binding CancelCommand}" />
-            <Button Content="{x:Static ui:UiStrings.CustomerBtnSave}" Command="{Binding SaveCommand}" />
+            <Button Classes="primary" Content="{x:Static ui:UiStrings.CustomerBtnSave}" Command="{Binding SaveCommand}" />
           </StackPanel>
         </Grid>
       </Border>
@@ -171,11 +172,12 @@
            不要显式写 HorizontalAlignment="Center"：headless+Skia 下有 bounds 却不绘制
            （诊断页"暂无告警"踩过同一个坑）。居中交给 .empty-line 样式里的
            Stretch + TextAlignment=Center。 -->
-      <TextBlock Grid.Column="1" Margin="12,0,0,0"
-                 Text="{x:Static ui:UiStrings.CustomerNoSelection}"
-                 Classes="empty-line" TextWrapping="Wrap"
-                 VerticalAlignment="Center"
-                 IsVisible="{Binding !IsEditorOpen}" />
+      <Border Grid.Column="1" Classes="card" IsVisible="{Binding !IsEditorOpen}">
+        <TextBlock Margin="12"
+                   Text="{x:Static ui:UiStrings.CustomerNoSelection}"
+                   Classes="empty-line" TextWrapping="Wrap"
+                   VerticalAlignment="Center" />
+      </Border>
     </Grid>
   </Grid>
 </UserControl>
