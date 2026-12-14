@@ -29,6 +29,8 @@
 > - 模块数文档写 **68**，实测 **70**（新增了 AI 编码 CLI 一类，见 §2.1）。
 > - i18n key 数文档里 **435 / 436 / 467** 三个数字并存，实测 **467**（435 是第九批前、436 是 N-1 后）。
 > - 截图基线文档速览表仍写 **24 张**，实测 **38 张**（本轮新增提权管理页浅/深 2 张后为 **40 张**）。
+>
+> **2026-12-14 追加（当前事实，`python tools/facts.py` 实测）**：语言包仍 31 个，key 已增至 **469**（全包一致）；`ApplicationStrings` 注册 **63** 条 `app.*`，进语言包 **11** 条、未本地化 **52** 条；源码 **422** 个 `.cs` / **45,617** 行，测试 **268** 个 `.cs` / **38,830** 行（比例 0.85:1）；模块 70（41 服务 + 29 工具）、档案 69、注册页 15、截图基线 40、规范红线 0。Release 构建 0 警告 0 错误；全量测试 0 失败（Core 91 / Application 667 / Infrastructure 309 / Ui 649 / Flow 26 / Contract 302 = **2044** 通过；E2E 21 通过 / 48 跳过）。失败文案策略②已落地 `FailureText` + 守卫测试（见 §5 P2-2）。
 
 ---
 
@@ -46,7 +48,7 @@
 | UI 壳 i18n | **100%（31×467）** | ✅ | 契约测试锁死 key 集合与占位符 |
 | 应用层 i18n（报错/诊断） | **~18%（11/60）** | ⚠️ 已知缺口 | 49 条长诊断仍为中文（§5 P2-2） |
 | 后端纵深（.NET 独有） | **超集** | ⭐ | 看门狗/探活/审计/快照/更新编排/站点/隧道/shim/IPC 全部在位 |
-| 工程质量 | **良好** | ✅ | 1633 测试、CI 双绿、0 警告、0 TODO、锁文件 |
+| 工程质量 | **良好** | ✅ | 2044 测试全绿（另 E2E 21 通过 / 48 跳过）、CI 双绿、0 警告、0 TODO、锁文件 |
 | 发布工程 | **~75%** | ✅ 可交付 | RID 自包含发布 + 体积门禁 + 安装器 + 签名链路；未验项=签名证书与安装器真机安装（§5 P2-4） |
 | **综合（对 demo 的产品面）** | **≈ 85%** | — | 缺的是管理面面板 + 人工验收，不是核心能力 |
 | **综合（工程可交付度）** | **≈ 90%** | — | 缺发布工程与人工验收两项 |
@@ -195,11 +197,11 @@
 - **影响**：71 项对照、剩余 12 项清单，换人换机都无法复核；"83%"这个数字只能信文档。
 - **建议**：把对照结论落成 `docs/demo-模块对照清单.md`（模块名 + 三件套路径 + 判定 + 日期），demo 本身不入库（它自带 `.git`）。
 
-### P2-2　49 条应用层文案未本地化
+### P2-2　应用层长诊断文案（策略②已落地，剩余页面逐步收口）—— 2026-12-14 更新
 
-- **证据**：`ApplicationStrings` 注册 60 个 `app.*`，语言包只覆盖 11 个，差集 49 条（`app.ipc.*`、`app.orchestration.*`、站点/隧道/更新失败详情）。
+- **原证据**：`ApplicationStrings` 注册 60 个 `app.*`，语言包只覆盖 11 个，差集 49 条（`app.ipc.*`、`app.orchestration.*`、站点/隧道/更新失败详情）。
 - **影响**：非中文用户"界面是母语、报错是中文"。
-- **建议**：按既定策略②落地——**界面只显示本地化通用语 + 错误码，详情进日志**；比 49×30 条机翻更可控。
+- **现状（2026-12-14）**：策略②已按 `docs/失败文案口径-2026-12-07.md` 落地——`src/FlyEnv.Ui/ViewModels/FailureText.cs` 统一把 `OperationResult` 的 `code` 映射为本地化前缀（状态栏只显示通用语 + 代码），原始详情进悬停/日志；守卫测试 `tests/FlyEnv.Ui.Tests/FailureTextTests.cs` 禁止 ViewModel 再直接读取 `Error?.Message`。已覆盖模块卡片、包管理、服务管理、phpMyAdmin、站点管理/创建/删除/更新。`ApplicationStrings` 现注册 **63** 条，未进语言包 **52** 条——按策略②它们只作为日志/悬停详情，不再要求逐条翻译；但 AI 助手、终端、Cron、审计、设置、全局日志、PHP 扩展、更新、自定义模块等页面仍有少量 `ex.Message` 直接进状态栏/报告，属后续收口项。
 
 ### P2-3　商店遍历有未复测项 —— 2026-12-07 已重跑收口
 
@@ -207,9 +209,9 @@
 - **2026-12-07 重跑**（证据入库：`docs/evidence/2026-12-07-store-sweep/`，含 JSONL 与失败归类）：56 个有版本目标中 **21 通过**、5 InstallFailed、26 NoVersion、4 SkippedManual，退出码 1（门禁语义正确）。
 - **历史缺陷复测**：`apache`/`nginx` **PASS**（启动链修复生效）；`bun`/`zincsearch`/`memcached` **PASS**（binLayout 已正确）；`ruby` **PASS**（工具型安装解压，非崩溃）。`neo4j` 档案修复无法验证——本网络 `dist.neo4j.org` 返回 CloudFront **403**（区域封锁），包拿不到。
 - **5 个 InstallFailed 全部是网络，不是模块缺陷**：`golang`(go.dev 超时)、`gradle`(307 跳 GitHub 且镜像不覆盖跳转)、`neo4j`(CDN 403)、`python`(python.org ~4 KB/s)、`tomcat`(dlcdn ~330 B/s)。单条探测与测速记录见证据 README §3；同轮 GitHub 托管的包经 `ghfast.top` 均通过可作对照。
-- **遍历顺带发现的两个工具缺口**（已在代码里处置/记录）：① JSONL 带 UTF-8 BOM（`json.loads` 报错），`WriteJsonl` 已改无 BOM，并已重建后实测（`bom=False`）；② 镜像只改写原始 GitHub 地址，**无法覆盖"官方地址 307/302 跳到 GitHub"**（`gradle` 即此类），修法（失败后解析重定向再镜像重试）本次未做。
+- **遍历顺带发现的两个工具缺口**（已在代码里处置/记录）：① JSONL 带 UTF-8 BOM（`json.loads` 报错），`WriteJsonl` 已改无 BOM，并已重建后实测（`bom=False`）；② 镜像只改写原始 GitHub 地址，**无法覆盖"官方地址 307/302 跳到 GitHub"**（`gradle` 即此类）——**2026-12-14 已实现**：直连失败后逐跳解析重定向（禁用自动跳转、到达 GitHub 即停），对最终 GitHub 地址追加镜像候选，单测 `DownloadMirrorTests` 覆盖；未做真网复测。
 - **大体积补测**：`temporal` 1.32.2 **PASS**（生成配置→启动→7233/7243 探活→优雅停止，186 s；12-06 StartFailed 的 binLayout 修复确认）；`elasticsearch`（643 MB）第 671 s 被 `artifacts.elastic.co` 强制断连（~30–95 KB/s），包未拿到 → `startupGraceSeconds` 修复**仍无法验证**。
-- **遍历顺带发现的第三个工具缺口**：`--only-large` 会静默排除体积探测失败（`?`）的模块（`temporal` 首跑得到"1 个目标 → 0 批"、退出 0）；本次未改分类策略（未知体积按小服务跑，保住 `--only-small` 覆盖率），只在证据 README 记录。
+- **遍历顺带发现的第三个工具缺口**：`--only-large` 会静默排除体积探测失败（`?`）的模块（`temporal` 首跑得到"1 个目标 → 0 批"、退出 0）——**2026-12-14 已修**：`--only-large` 下体积未知目标按保守策略进入串行批次（普通遍历仍按小包并发，保住 `--only-small` 覆盖率），计划输出同步标为“大(串行)”，单测 `SweepPlannerTests.Plan_OnlyLarge_IncludesUnknownSizeSerially` 覆盖。
 
 ### P2-4　发布工程：RID 发布已落地，签名/安装器同日补齐
 
@@ -276,7 +278,7 @@ CI 的 Linux 腿是 `continue-on-error`（探索性），hosts 写入、shim 生
 | **UAC「勾选即重启」（P3-1 的可执行部分）** | 管理页编辑器勾选 isSudo 即显示「以管理员身份重启」；修复固定互斥名导致的"重启后应用直接消失"；截图 `customer-manager-sudo` 浅/深进基线 |
 | **Linux 两条时间敏感 flaky** | 配置自动加载改为"后发起者胜出"+可等待落定；流程测试把"暂停后立即断言"改为有上限的条件等待（30s） |
 | **商店遍历重跑（P2-3 收口）** | 56 个目标 **21 通过 / 5 InstallFailed / 26 NoVersion / 4 SkippedManual**；5 个失败经独立探测确认全是网络（go.dev、GitHub、python.org、dlcdn.apache.org、neo4j CDN），非模块缺陷；`apache`/`nginx`/`bun`/`zincsearch`/`memcached`/`ruby` 复测 PASS；`temporal` 大体积单独复测 **PASS**（StartFailed 修复确认）；`elasticsearch` 被上游 CDN 断连，未能验证；JSONL 与归类入库 `docs/evidence/2026-12-07-store-sweep/`；顺带修 `WriteJsonl` 的 UTF-8 BOM |
-| 仍待做 | 49 条长诊断裁决、签名证书/安装器真机安装、UAC 与 Linux 人工验收、`elasticsearch` 在可达网络下复测、其余大体积模块（java/mongodb/ollama 等）遍历 |
+| 仍待做 | 失败文案策略②剩余页面收口（AI/终端/Cron/审计/设置/全局日志/PHP 扩展/更新/自定义模块仍有 `ex.Message` 直出）、签名证书/安装器真机安装、UAC 与 Linux 人工验收、`elasticsearch` 在可达网络下复测、其余大体积模块（java/mongodb/ollama 等）遍历、重定向镜像/`--only-large` 真网复测 |
 
 > 顺带澄清 P2-3 的现状：12-05 那次 sweep 报出的 `apache`/`bun`/`golang`/`zincsearch`/`cliproxyapi`/`memcached`
 > 「可执行文件不存在」，其 `binLayout` 现在都已改成包内真实布局（如 `{root}/Apache24/bin/httpd.exe`、

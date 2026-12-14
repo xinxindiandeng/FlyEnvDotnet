@@ -74,4 +74,15 @@ public class QdrantModuleContractTests : ModuleContractTestBase
         conn.Port.Should().Be(6333);
         conn.ConnectionString.Should().Contain("6334");
     }
+
+    [Fact(DisplayName = "Qdrant 日志定位：统一约定 logs/qdrant.log，无版本=模板相对路径")]
+    public void GetLogFiles_ReturnsQdrantLog()
+    {
+        var module = new QdrantModule(null!, new StubPlatformInfo(PlatformId.Windows));
+
+        module.GetLogFiles(new SoftInstalled { InstallPath = "/opt/flyenv/install" })
+            .Should().ContainSingle(f => f.Kind == "log" && f.Path == Path.Combine("/opt/flyenv/install", "logs", "qdrant.log"));
+
+        module.GetLogFiles(null).Should().ContainSingle(f => f.Path == "logs/qdrant.log");
+    }
 }

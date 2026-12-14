@@ -51,12 +51,12 @@
 | `neo4j` StartFailed | 未能复测（InstallFailed=403） | 档案修复仍在，但本网络拿不到包 |
 | `elasticsearch` ProbeFailed（观察窗超时） | **待本日大批复测** | 643 MB，见 §6 |
 
-## 5. 遍历暴露的已知缺口（非本次修复范围）
+## 5. 遍历暴露的已知缺口（后续修复状态）
 
-1. **镜像只覆盖 GitHub 原始地址**。`gradle` 这类“官方地址 307 跳到 GitHub”的包（以及 `go.dev`→`dl.google.com` 等）会绕过镜像。可行修法：失败时解析重定向链，若落点是 GitHub 则用镜像改写后的地址重试。本次未实现。
-2. **JSONL 曾带 UTF-8 BOM**（`File.WriteAllText(..., Encoding.UTF8)`），朴素解析器（`json.loads`）会报 `Unexpected UTF-8 BOM`。已在 `SweepCommands.WriteJsonl` 改为无 BOM 的 `UTF8Encoding(false)`，**下次构建生效**；本目录的数据是拷贝时去 BOM 的等价产物。
+1. **镜像只覆盖 GitHub 原始地址**。`gradle` 这类“官方地址 307 跳到 GitHub”的包（以及 `go.dev`→`dl.google.com` 等）会绕过镜像。**2026-12-14 已实现**：直连全部失败且配置了镜像时，`DownloadService` 逐跳探测重定向（禁用自动跳转、最多 5 跳、到达 GitHub 即停），对最终 GitHub 地址追加镜像候选重试；只对非 GitHub 原始地址且未显式给 `FailoverUrl` 生效。单测见 `DownloadMirrorTests`（相对 Location 逐跳解析、重定向后走镜像、无重定向不走镜像）。**未做真网复测**（gradle 原始站点本网络仍不可达）。
+2. **JSONL 曾带 UTF-8 BOM**（`File.WriteAllText(..., Encoding.UTF8)`），朴素解析器（`json.loads`）会报 `Unexpected UTF-8 BOM`。已在 `SweepCommands.WriteJsonl` 改为无 BOM 的 `UTF8Encoding(false)`，并已重建后用 `mkcert` 单模块遍历验证 `bom=False`；本目录的数据是拷贝时去 BOM 的等价产物。
 3. 控制台日志为 GBK（Windows 重定向），查看需 `iconv -f GBK -t UTF-8`；JSONL 本身是 UTF-8，内容无乱码。
-4. **`--only-large` 会静默排除体积未知（`?`）的模块**：`temporal` 就因此跑出"1 个目标 → 0 批"，退出码 0。体积探测失败（如 GitHub 直连超时）时应按保守策略归入大批，或至少让 0 批非零退出。
+4. **`--only-large` 会静默排除体积未知（`?`）的模块**：`temporal` 就因此跑出"1 个目标 → 0 批"，退出码 0。**2026-12-14 已修**：`SweepPlanner` 在 `--only-large` 下把 `Bytes == null` 的目标按保守策略纳入串行批次（普通遍历仍按小包并发），计划输出同步显示“大(串行)”；单测见 `SweepPlannerTests.Plan_OnlyLarge_IncludesUnknownSizeSerially`。
 
 ## 6. 大体积补测
 

@@ -6,6 +6,7 @@ using FlyEnv.Core.Lifecycle;
 using FlyEnv.Core.ModuleContracts;
 using FlyEnv.Infrastructure.Execution;
 using FlyEnv.Modules.Contributions;
+using FlyEnv.Modules.Generated;
 
 namespace FlyEnv.Application.Tests;
 
@@ -33,8 +34,11 @@ namespace FlyEnv.Application.Tests;
 /// </remarks>
 public sealed class AllModuleLifecycleTests
 {
-    /// <summary>非服务分类：CLI 工具（Git/Composer/Mkcert）与 AI 编码助手没有常驻进程。</summary>
-    private static readonly string[] NonServiceCategories = ["Console", "AiCoding"];
+    /// <summary>服务型模块标识：以生成注册表的 IsService 为唯一事实源，不再按分类猜测。</summary>
+    private static readonly HashSet<string> ServiceFlags = ModuleCatalogGenerated.GeneratedModules()
+        .Where(d => d.IsService)
+        .Select(d => d.Flag.Name)
+        .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>矩阵统一使用的版本号（Stub 执行器不解析版本，只要求与登记一致）。</summary>
     private const string Version = "1.0.0";
@@ -48,7 +52,7 @@ public sealed class AllModuleLifecycleTests
     /// <returns>xunit 数据行。</returns>
     public static IEnumerable<object[]> ServiceModules()
         => Profiles()
-            .Where(p => !NonServiceCategories.Contains(p.Category, StringComparer.Ordinal))
+            .Where(p => ServiceFlags.Contains(p.App))
             .Select(p => new object[] { p.Dir, p.App });
 
     /// <summary>
@@ -189,7 +193,7 @@ public sealed class AllModuleLifecycleTests
     /// </summary>
     /// <remarks>
     /// 数据驱动的最大退化是「一条都不跑」——xunit 对空 MemberData 不报错，整轮依然绿。
-    /// 所以这里从两侧对账：档案侧有哪些服务模块，矩阵侧就应有同名行。
+    /// 所以这里从两侧对账：生成注册表里 IsService=true 的模块，档案侧与矩阵侧都应有同名行。
     /// </remarks>
     [Fact(DisplayName = "启动矩阵覆盖每个服务模块（空数据不算绿）")]
     public void Matrix_CoversEveryServiceProfile()
@@ -197,15 +201,16 @@ public sealed class AllModuleLifecycleTests
         var all = Profiles();
         all.Should().NotBeEmpty("一个档案都没读到说明仓库根找错了——那时 Theory 一条都不跑，却仍显示绿色");
 
-        var expected = all
-            .Where(p => !NonServiceCategories.Contains(p.Category, StringComparer.Ordinal))
-            .Select(p => p.App)
-            .ToHashSet(StringComparer.Ordinal);
-        var actual = ServiceModules().Select(row => (string)row[1]).ToHashSet(StringComparer.Ordinal);
+        ServiceFlags.Should().NotBeEmpty("生成注册表里没有服务模块说明源码生成异常——矩阵必须是有效集合");
+        var profiled = all.Select(p => p.App).ToHashSet(StringComparer.Ordinal);
+        ServiceFlags.Should().BeSubsetOf(profiled, "每个服务模块都必须有 PlatformProfile.json，否则档案驱动矩阵扫不到它");
+        var rows = ServiceModules().ToList();
+        var actual = rows.Select(row => (string)row[1]).ToHashSet(StringComparer.Ordinal);
 
-        actual.Should().BeEquivalentTo(expected, "每个服务模块都必须进全链路矩阵，少一条不许静默");
+        rows.Should().HaveCount(ServiceFlags.Count, "矩阵数据行不得重复或遗漏（重复会让 xUnit 静默跳过重复用例）");
+        actual.Should().BeEquivalentTo(ServiceFlags, "每个 IsService=true 模块都必须进全链路矩阵，少一条不许静默");
         actual.Should().NotContain("git", "Console 工具没有常驻进程，不该进服务启动矩阵");
-        expected.Count.Should().BeGreaterThan(50, "服务模块数量级不对——档案扫描可能漏了目录");
+        actual.Should().NotContain("node", "工具型运行时没有常驻服务生命周期，不该进服务启动矩阵");
     }
 
     /// <summary>读某个模块的档案原文（供同族测试复用档案驱动矩阵）。</summary>
@@ -238,8 +243,12 @@ public sealed class AllModuleLifecycleTests
         var modulesRoot = Path.Combine(RepoRoot(), "src", "FlyEnv.Modules");
         var list = new List<ProfileEntry>();
 
-        foreach (var file in Directory.EnumerateFiles(modulesRoot, "PlatformProfile.json", SearchOption.AllDirectories))
+        // 只看模块源码目录，避免把 bin/obj 下随构建复制的档案也算进来（会产生重复数据行）。
+        foreach (var dir in Directory.EnumerateDirectories(modulesRoot))
         {
+            var file = Path.Combine(dir, "PlatformProfile.json");
+            if (!File.Exists(file))
+                continue;
             using var doc = JsonDocument.Parse(File.ReadAllText(file));
             if (!doc.RootElement.TryGetProperty("module", out var module))
                 continue;
@@ -248,7 +257,7 @@ public sealed class AllModuleLifecycleTests
             if (string.IsNullOrEmpty(app) || string.IsNullOrEmpty(category))
                 continue;
 
-            list.Add(new ProfileEntry(Path.GetFileName(Path.GetDirectoryName(file)!)!, app, category));
+            list.Add(new ProfileEntry(Path.GetFileName(dir), app, category));
         }
 
         list.Sort((a, b) => string.CompareOrdinal(a.App, b.App));

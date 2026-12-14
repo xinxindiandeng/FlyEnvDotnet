@@ -1,5 +1,6 @@
 using FlyEnv.Application.Packages;
 using FlyEnv.Core.ModuleContracts;
+using FlyEnv.Core.Platform;
 using FlyEnv.Core.ValueObjects;
 using FlyEnv.Modules.ClickHouse;
 
@@ -49,5 +50,41 @@ public class ClickHouseModuleContractTests : ModuleContractTestBase
             fixture.Composition.Dispose();
             TestFixtures.OfflinePackageFixture.Cleanup(fixture.Root);
         }
+    }
+
+    [Fact(DisplayName = "ClickHouse 配置定位：主配置 config.xml，无版本=模板相对路径")]
+    public void GetConfigFiles_ReturnsConfigXml()
+    {
+        var module = new ClickHouseModule(null!, new StubPlatformInfo(PlatformId.Windows));
+
+        module.GetConfigFiles(new SoftInstalled { InstallPath = "/opt/flyenv/install" })
+            .Should().ContainSingle(f => f.Kind == "config" && f.Path == Path.Combine("/opt/flyenv/install", "config.xml"));
+
+        module.GetConfigFiles(null).Should().ContainSingle(f => f.Path == "config.xml");
+    }
+
+    [Fact(DisplayName = "ClickHouse 日志定位：logs/clickhouse-server.log")]
+    public void GetLogFiles_ReturnsServerLog()
+    {
+        var module = new ClickHouseModule(null!, new StubPlatformInfo(PlatformId.Windows));
+
+        module.GetLogFiles(new SoftInstalled { InstallPath = "/opt/flyenv/install" })
+            .Should().ContainSingle(f => f.Kind == "log" && f.Path == Path.Combine("/opt/flyenv/install", "logs", "clickhouse-server.log"));
+
+        module.GetLogFiles(null).Should().ContainSingle(f => f.Path == "logs/clickhouse-server.log");
+    }
+
+    [Fact(DisplayName = "ClickHouse 连接信息：原生 9000 / default 用户")]
+    public void GetConnectionInfo_ReturnsNativePort()
+    {
+        var module = new ClickHouseModule(null!, new StubPlatformInfo(PlatformId.Windows));
+
+        var conn = module.GetConnectionInfo(new SoftInstalled { InstallPath = "/opt/flyenv/install" });
+
+        conn.Host.Should().Be("127.0.0.1");
+        conn.Port.Should().Be(9000);
+        conn.Username.Should().Be("default");
+        conn.Database.Should().Be("default");
+        conn.ConnectionString.Should().Contain("port=9000").And.Contain("user=default");
     }
 }

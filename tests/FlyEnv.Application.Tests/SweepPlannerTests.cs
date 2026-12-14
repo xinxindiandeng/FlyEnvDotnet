@@ -74,13 +74,32 @@ public class SweepPlannerTests
     {
         var targets = new[]
         {
-            Target("s1"), Target("s2"), Target("big", SweepSizeClass.Large),
+            Target("s1", SweepSizeClass.Small, 10L * 1024 * 1024),
+            Target("s2", SweepSizeClass.Small, 10L * 1024 * 1024),
+            Target("big", SweepSizeClass.Large, 100L * 1024 * 1024),
         };
 
         SweepPlanner.Plan(targets, new SweepOptions { OnlySmall = true })
             .SelectMany(b => b).Select(t => t.Flag).Should().Equal("s1", "s2");
         SweepPlanner.Plan(targets, new SweepOptions { OnlyLarge = true })
             .SelectMany(b => b).Select(t => t.Flag).Should().Equal("big");
+    }
+
+    [Fact(DisplayName = "--only-large：体积未知的目标也要串行跑，不得静默漏掉")]
+    public void Plan_OnlyLarge_IncludesUnknownSizeSerially()
+    {
+        var targets = new[]
+        {
+            Target("knownSmall", SweepSizeClass.Small, 10L * 1024 * 1024),
+            Target("unknown", SweepSizeClass.Small, bytes: null),
+            Target("big", SweepSizeClass.Large, 100L * 1024 * 1024),
+        };
+
+        var batches = SweepPlanner.Plan(targets, new SweepOptions { OnlyLarge = true });
+
+        batches.Should().HaveCount(2);
+        batches.Should().OnlyContain(b => b.Count == 1);
+        batches.SelectMany(b => b).Select(t => t.Flag).Should().Equal("unknown", "big");
     }
 
     [Fact(DisplayName = "空输入 → 空计划（不产生空批）")]

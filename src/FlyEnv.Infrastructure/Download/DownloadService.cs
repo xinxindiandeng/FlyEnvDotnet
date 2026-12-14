@@ -46,6 +46,17 @@ public sealed class DownloadService : IDownloadService
     private readonly TimeSpan _perPackageTimeout;
     private readonly TimeSpan _stallTimeout;
     private readonly IReadOnlyList<string> _githubMirrors;
+    private readonly Func<string, CancellationToken, Task<string?>> _redirectResolver;
+
+    // 重定向探测：必须禁用自动跳转，才能逐跳看到 Location 并在到达 GitHub 时停下。
+    // 不能在既为主下载又带自动跳转的 HttpClient 上做：那样会一路跟到不可达的 GitHub 才报错。
+    private static readonly HttpClient RedirectProbeClient = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        ConnectTimeout = TimeSpan.FromSeconds(8),
+    });
+    private const int MaxRedirectHops = 5;
+    private static readonly TimeSpan RedirectProbeTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>构造下载服务。</summary>
     /// <param name="http">注入 HttpClient。</param>
@@ -57,15 +68,19 @@ public sealed class DownloadService : IDownloadService
 
     // 测试用缝：超时按真实值跑一条用例要 30 分钟，不可行；注入短时限才能把
     // "停滞→失败而不是挂死"这条契约钉进门禁。镜像列表同样注入（默认为空=纯直连）。
+    // redirectResolver 用于探测"非 GitHub 原始地址重定向到 GitHub"（如 services.gradle.org
+    // → github.com），返回链上的 GitHub 地址或 null；测试注入桩避免真实联网。
     internal DownloadService(
         HttpClient http, IDownloadVerifier verifier, TimeSpan perPackageTimeout, TimeSpan stallTimeout,
-        IReadOnlyList<string>? githubMirrors = null)
+        IReadOnlyList<string>? githubMirrors = null,
+        Func<string, CancellationToken, Task<string?>>? redirectResolver = null)
     {
         _http = http;
         _verifier = verifier;
         _perPackageTimeout = perPackageTimeout;
         _stallTimeout = stallTimeout;
         _githubMirrors = githubMirrors ?? Array.Empty<string>();
+        _redirectResolver = redirectResolver ?? ((url, ct) => FollowRedirectsToGitHubAsync(RedirectProbeClient, url, ct));
     }
 
     /// <inheritdoc />
@@ -98,9 +113,12 @@ public sealed class DownloadService : IDownloadService
             // 候选地址链：原始地址 → 显式备镜像（request.FailoverUrl）→ GitHub 镜像前缀。
             // 显式 FailoverUrl 优先于通用镜像（调用方更清楚该包的正确备用地址）。
             var candidates = BuildCandidates(url, request.FailoverUrl);
+            var mayRedirectToGitHub = _githubMirrors.Count > 0
+                && string.IsNullOrWhiteSpace(request.FailoverUrl)
+                && !DownloadMirrorConfig.IsGitHubUrl(url);
             var result = await DownloadViaHttpAsync(
                     candidates[0], tempPath, finalPath, request, progress, ct,
-                    keepTempOnFailure: candidates.Count > 1)
+                    keepTempOnFailure: candidates.Count > 1 || mayRedirectToGitHub)
                 .ConfigureAwait(false);
             for (var i = 1; i < candidates.Count && !result.Succeeded && !ct.IsCancellationRequested; i++)
             {
@@ -109,6 +127,29 @@ public sealed class DownloadService : IDownloadService
                         candidates[i], tempPath, finalPath, request, progress, ct,
                         keepTempOnFailure: i < candidates.Count - 1)
                     .ConfigureAwait(false);
+            }
+
+            // 原始地址不是 GitHub 但重定向到 GitHub（例如 services.gradle.org → github.com）：
+            // 镜像只能在知道最终 GitHub 地址后才生效，否则 BuildCandidates 不会生成镜像候选。
+            // 仅在直连失败且显式配置了镜像时探测——"能直连就绝不走镜像"的顺序不变。
+            if (!result.Succeeded && !ct.IsCancellationRequested && mayRedirectToGitHub)
+            {
+                var redirected = await _redirectResolver(url, ct).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(redirected) && DownloadMirrorConfig.IsGitHubUrl(redirected))
+                {
+                    var mirrorCandidates = DownloadMirrorConfig.Candidates(redirected, _githubMirrors)
+                        .Where(c => !candidates.Contains(c, StringComparer.OrdinalIgnoreCase))
+                        .ToArray();
+                    TraceDebug($"[download] 直连重定向到 GitHub，追加镜像候选 {mirrorCandidates.Length} 个: {StripQuery(redirected)}");
+                    for (var i = 0; i < mirrorCandidates.Length && !result.Succeeded && !ct.IsCancellationRequested; i++)
+                    {
+                        TraceDebug($"[download] 重定向后尝试镜像 {i}: {StripQuery(mirrorCandidates[i])}");
+                        result = await DownloadViaHttpAsync(
+                                mirrorCandidates[i], tempPath, finalPath, request, progress, ct,
+                                keepTempOnFailure: i < mirrorCandidates.Length - 1)
+                            .ConfigureAwait(false);
+                    }
+                }
             }
 
             return result;
@@ -291,6 +332,46 @@ public sealed class DownloadService : IDownloadService
         {
             TryDelete(tempPath); // 同理：清理失败不能盖掉原始错误
             return Fail(url, ex.Message);
+        }
+    }
+
+    // 逐跳跟随重定向，直到到达 GitHub 托管地址（返回该地址）或链结束/出错（返回 null）。
+    // 为什么到 GitHub 就停下：后续跳（如 GitHub → objects.githubusercontent.com）需要访问
+    // 直连不通的主机，探下去只会超时；镜像只需要 github.com 上的发布物地址即可改写。
+    // 传入的 client 必须禁用自动跳转（AllowAutoRedirect=false），否则 Location 不可见。
+    internal static async Task<string?> FollowRedirectsToGitHubAsync(HttpClient client, string url, CancellationToken ct)
+    {
+        var current = url;
+        try
+        {
+            for (var hop = 0; hop < MaxRedirectHops; hop++)
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(RedirectProbeTimeout);
+                using var request = new HttpRequestMessage(HttpMethod.Get, current);
+                using var response = await client
+                    .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
+                    .ConfigureAwait(false);
+
+                var location = response.Headers.Location;
+                if (location is null || (int)response.StatusCode is < 300 or >= 400)
+                    return null;
+
+                var next = location.IsAbsoluteUri ? location : new Uri(new Uri(current), location);
+                current = next.AbsoluteUri;
+                if (DownloadMirrorConfig.IsGitHubUrl(current))
+                    return current;
+            }
+
+            return null;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or UriFormatException)
+        {
+            return null;
         }
     }
 

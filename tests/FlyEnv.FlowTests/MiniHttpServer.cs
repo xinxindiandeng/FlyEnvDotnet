@@ -56,6 +56,7 @@ public sealed class MiniHttpServer : IAsyncDisposable
             try { client = await _listener.AcceptTcpClientAsync(_cts.Token).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
             catch (SocketException) { return; }
+            catch (ObjectDisposedException) { return; }
 
             // 每连接独立处理：一个客户端出错不能拖垮服务（否则后续用例莫名超时）。
             _ = Task.Run(() => ServeAsync(client));

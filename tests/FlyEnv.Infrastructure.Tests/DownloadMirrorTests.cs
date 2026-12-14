@@ -80,6 +80,7 @@ public sealed class DownloadMirrorTests : IDisposable
     [Fact(DisplayName = "非 GitHub 地址：直连失败也不得交给第三方镜像")]
     public async Task NonGitHubUrl_NeverUsesMirror()
     {
+        var resolverCalled = 0;
         var service = new DownloadService(
             new HttpClient(new AsyncStubHandler(req =>
             {
@@ -89,7 +90,12 @@ public sealed class DownloadMirrorTests : IDisposable
             new StubVerifier(),
             perPackageTimeout: TimeSpan.FromMinutes(1),
             stallTimeout: TimeSpan.FromSeconds(10),
-            githubMirrors: ["https://ghfast.top"]);
+            githubMirrors: ["https://ghfast.top"],
+            redirectResolver: (_, _) =>
+            {
+                resolverCalled++;
+                return Task.FromResult<string?>(null);
+            });
 
         var request = new DownloadRequest
         {
@@ -101,6 +107,72 @@ public sealed class DownloadMirrorTests : IDisposable
 
         result.Succeeded.Should().BeFalse();
         _visited.Should().ContainSingle("非 GitHub 包没有镜像候选");
+        resolverCalled.Should().Be(1, "直连失败且配置了镜像时允许探测一次重定向，但无重定向则不得走镜像");
+    }
+
+    [Fact(DisplayName = "非 GitHub 地址重定向到 GitHub：直连失败后对最终 GitHub 地址走镜像")]
+    public async Task NonGitHubRedirectsToGitHub_UsesMirrorAfterDirectFailure()
+    {
+        const string origin = "https://services.gradle.org/distributions/gradle-8.0.zip";
+        const string redirected = "https://github.com/gradle/gradle-distributions/releases/download/v8.0.0/gradle-8.0.zip";
+        var data = new byte[] { 9, 8, 7 };
+        var service = new DownloadService(
+            new HttpClient(new AsyncStubHandler(req =>
+            {
+                _visited.Add(req.RequestUri!.AbsoluteUri);
+                return Task.FromResult(req.RequestUri.Host == "services.gradle.org"
+                    ? new HttpResponseMessage(HttpStatusCode.InternalServerError)
+                    : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(data) });
+            })),
+            new StubVerifier(),
+            perPackageTimeout: TimeSpan.FromMinutes(1),
+            stallTimeout: TimeSpan.FromSeconds(10),
+            githubMirrors: ["https://ghfast.top"],
+            redirectResolver: (url, _) => Task.FromResult(url == origin ? redirected : null));
+
+        var request = new DownloadRequest
+        {
+            Item = new OnlineVersionItem { Url = origin, Version = "8.0", SourceId = "test" },
+            DestinationDir = _dir,
+        };
+
+        var result = await service.DownloadAsync(request, null, CancellationToken.None);
+
+        result.Succeeded.Should().BeTrue(result.Error);
+        _visited.Should().Equal(new[] { origin, "https://ghfast.top/" + redirected },
+            "先直连原始地址，失败后只镜像重定向到的 GitHub 地址");
+        var name = DownloadService.DeriveFileName(origin);
+        File.ReadAllBytes(Path.Combine(_dir, name)).Should().Equal(data);
+    }
+
+    [Fact(DisplayName = "重定向探测：相对 Location 逐跳解析，到 GitHub 即停（不再访问不可达的后续跳）")]
+    public async Task FollowRedirects_ResolvesRelativeHopsAndStopsAtGitHub()
+    {
+        const string github = "https://github.com/o/r/releases/download/v1/tool.zip";
+        var hops = new List<string>();
+        using var client = new HttpClient(new AsyncStubHandler(req =>
+        {
+            hops.Add(req.RequestUri!.AbsoluteUri);
+            if (req.RequestUri.Host == "services.gradle.org" && req.RequestUri.AbsolutePath == "/distributions/x.zip")
+            {
+                var r = new HttpResponseMessage(HttpStatusCode.Redirect);
+                r.Headers.Location = new Uri("/redirect/second", UriKind.Relative);
+                return Task.FromResult(r);
+            }
+            if (req.RequestUri.AbsolutePath == "/redirect/second")
+            {
+                var r = new HttpResponseMessage(HttpStatusCode.TemporaryRedirect);
+                r.Headers.Location = new Uri(github);
+                return Task.FromResult(r);
+            }
+            throw new InvalidOperationException("到 GitHub 就应停止，不应访问：" + req.RequestUri);
+        }));
+
+        var resolved = await DownloadService.FollowRedirectsToGitHubAsync(
+            client, "https://services.gradle.org/distributions/x.zip", CancellationToken.None);
+
+        resolved.Should().Be(github);
+        hops.Should().HaveCount(2);
     }
 
     // 与 DownloadServiceTests 同款桩：校验恒通过，异步 handler 便于并发语义。

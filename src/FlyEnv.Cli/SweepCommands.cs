@@ -204,7 +204,7 @@ internal static class SweepCommands
                 target.Flag,
                 target.Version ?? "-",
                 target.Bytes is { } b ? (b / (1024 * 1024)).ToString(CultureInfo.InvariantCulture) + " MB" : "?",
-                target.Size == SweepSizeClass.Large ? "大(串行)" : "小(并发)"));
+                SweepPlanner.IsSerialTarget(target, options) ? "大(串行)" : "小(并发)"));
         }
     }
 

@@ -48,12 +48,23 @@ public static class SweepPlanner
 
         if (!options.OnlySmall)
         {
-            foreach (var large in all.Where(t => t.Size == SweepSizeClass.Large))
+            foreach (var large in all.Where(t => IsSerialTarget(t, options)))
                 batches.Add([large]);
         }
 
         return batches;
     }
+
+    /// <summary>
+    /// 该目标是否会进入串行批次（大服务，或 --only-large 下的体积未知目标）。
+    /// 供规划与 CLI 计划展示共用，避免"计划打印小(并发)却按大包串行跑"的口径不一致。
+    /// </summary>
+    /// <param name="target">目标。</param>
+    /// <param name="options">遍历参数。</param>
+    /// <returns>进入串行批次返回 true。</returns>
+    public static bool IsSerialTarget(SweepTarget target, SweepOptions options)
+        => target.Size == SweepSizeClass.Large
+           || (options.OnlyLarge && target.Bytes is null);
 
     /// <summary>
     /// 按体积给目标分档。
