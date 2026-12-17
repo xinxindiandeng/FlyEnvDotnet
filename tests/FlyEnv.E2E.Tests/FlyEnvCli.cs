@@ -189,21 +189,29 @@ internal static class FlyEnvCli
     /// <returns>版本号列表（至少一个）。</returns>
     public static async Task<IReadOnlyList<string>> FetchVersionsAsync(string runPath, string module)
     {
-        var result = await RunAsync(runPath, TimeSpan.FromMinutes(5), "pkg", "fetch", module).ConfigureAwait(false);
-        result.EnsureSuccess($"查询 {module} 在线版本");
-
-        var versions = VersionLine
-            .Matches(result.StdOut)
-            .Select(m => m.Groups[1].Value)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        if (versions.Count == 0)
+        // 空列表要重试：商店接口偶发直接回"在线版本（0）"（exit=0，与"这个模块真没有版本"
+        // 长得一模一样），实测 CI 上 ollama 因此整组用例红在版本号解析上。
+        // 单次查询 5 秒级，重试 3 次足以穿过副本抖动；真不可达时下面的异常仍会带原始输出。
+        CliResult? last = null;
+        for (var attempt = 1; attempt <= 3; attempt++)
         {
-            throw new InvalidOperationException(
-                $"pkg fetch {module} 没解析出任何版本（源不可达？包名写错？）。原始输出：{Environment.NewLine}{CliResult.Clip(result.All)}");
+            last = await RunAsync(runPath, TimeSpan.FromMinutes(5), "pkg", "fetch", module).ConfigureAwait(false);
+            last.EnsureSuccess($"查询 {module} 在线版本");
+
+            var found = VersionLine
+                .Matches(last.StdOut)
+                .Select(m => m.Groups[1].Value)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (found.Count > 0)
+                return found;
+
+            if (attempt < 3)
+                await Task.Delay(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         }
-        return versions;
+
+        throw new InvalidOperationException(
+            $"pkg fetch {module} 没解析出任何版本（源不可达？包名写错？）。原始输出：{Environment.NewLine}{CliResult.Clip(last!.All)}");
     }
 
     /// <summary>
