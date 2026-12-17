@@ -72,8 +72,9 @@ public sealed class SiteStore : ISiteStore
         return JsonSerializer.Deserialize<SiteSpec[]>(fs, JsonOptions) ?? Array.Empty<SiteSpec>();
     }
 
-    // 替换旧文件的重试次数与退避基数（与 RuntimeStore 同款：目标文件被读句柄短暂占用时 Move 会失败）。
-    private const int ReplaceAttempts = 6;
+    // 替换旧文件的重试预算与退避基数（与 RuntimeStore 同款：目标文件被读句柄占用时 Move 会失败，
+    // 按时间给预算，读侧一让开就立刻成功）。
+    private static readonly TimeSpan ReplaceBudget = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan ReplaceBackoff = TimeSpan.FromMilliseconds(40);
 
     private async Task PersistAsync(SiteSpec[] sites, CancellationToken ct)
@@ -82,6 +83,7 @@ public sealed class SiteStore : ISiteStore
         var tmp = _filePath + ".tmp";
         var json = JsonSerializer.Serialize(sites, JsonOptions);
         await File.WriteAllTextAsync(tmp, json, ct).ConfigureAwait(false);
+        var started = Environment.TickCount64;
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -89,10 +91,12 @@ public sealed class SiteStore : ISiteStore
                 File.Move(tmp, _filePath, overwrite: true);
                 return;
             }
-            catch (Exception ex) when (attempt < ReplaceAttempts && ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException)
+                                       && Environment.TickCount64 - started < ReplaceBudget.TotalMilliseconds)
             {
                 // 另一进程（GUI 与 CLI 并存）正开着站点库：退避后重试，别让一次读把保存打红。
-                await Task.Delay(ReplaceBackoff * attempt, ct).ConfigureAwait(false);
+                await Task.Delay(
+                    Math.Min(ReplaceBackoff.Milliseconds * attempt, 200), ct).ConfigureAwait(false);
             }
         }
     }

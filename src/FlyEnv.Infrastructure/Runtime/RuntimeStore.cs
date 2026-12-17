@@ -36,8 +36,14 @@ public sealed class RuntimeStore : IRuntimeStore
         _runtimeDir = paths.RuntimeDir;
     }
 
-    // 替换旧文件的重试次数与退避基数（Windows 上目标文件被读句柄占用时 Move 会失败）。
-    private const int ReplaceAttempts = 6;
+    // 替换旧文件的重试预算（按时间而不是次数）。
+    // 为什么不是"6 次 × 递增退避"：Windows 上 Move 被拒有两种常态——目标文件正被另一方读，
+    // 或刚写出的临时文件正被杀软扫描。次数式总窗口只有 ≈600ms，实测 CI 上会被连续的读句柄
+    // 窗口全部撞满，于是"并发读"退化成"保存失败"（RuntimeStoreTests 边写边读用例就红在这里）。
+    // 按时间给预算：读侧一让开就立刻成功，最坏也只是多等这么久。
+    private static readonly TimeSpan ReplaceBudget = TimeSpan.FromSeconds(3);
+
+    // 退避基数（每次重试线性加大，封顶 200ms：持续占用的读侧不该让保存退成"等 1 秒再试"）。
     private static readonly TimeSpan ReplaceBackoff = TimeSpan.FromMilliseconds(40);
 
     /// <inheritdoc />
@@ -54,6 +60,7 @@ public sealed class RuntimeStore : IRuntimeStore
         // 凭空消失（进程还在跑，产品却当成没启动，用户再点启动就是第二个实例）。
         var tempPath = path + ".tmp";
         await SecureFile.WriteAllTextAsync(tempPath, json, ct).ConfigureAwait(false);
+        var started = Environment.TickCount64;
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -61,10 +68,12 @@ public sealed class RuntimeStore : IRuntimeStore
                 File.Move(tempPath, path, overwrite: true);
                 return;
             }
-            catch (Exception ex) when (attempt < ReplaceAttempts && ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException)
+                                       && Environment.TickCount64 - started < ReplaceBudget.TotalMilliseconds)
             {
-                // 另一进程（GUI 与 CLI 并存）正在读这个文件：退避后重试。
-                await Task.Delay(ReplaceBackoff * attempt, ct).ConfigureAwait(false);
+                // 另一进程（GUI 与 CLI 并存）正在读这个文件：退避后重试，别让一次读把保存打红。
+                await Task.Delay(
+                    Math.Min(ReplaceBackoff.Milliseconds * attempt, 200), ct).ConfigureAwait(false);
             }
         }
     }
