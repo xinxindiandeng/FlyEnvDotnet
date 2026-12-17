@@ -105,7 +105,9 @@ public sealed class RuntimeReconciler
             // 对 pid=0（未初始化）或负数视为不存活。
             if (pid <= 0)
                 return false;
-            var p = Process.GetProcessById(pid);
+            // using：Process 持有进程句柄，不释放会在每次对账时泄漏一个（句柄耗尽后
+            // 连正常的进程枚举都会失败）。
+            using var p = Process.GetProcessById(pid);
             return !p.HasExited;
         }
         catch (ArgumentException) { return false; }

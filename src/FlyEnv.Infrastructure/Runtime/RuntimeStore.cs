@@ -36,6 +36,10 @@ public sealed class RuntimeStore : IRuntimeStore
         _runtimeDir = paths.RuntimeDir;
     }
 
+    // 替换旧文件的重试次数与退避基数（Windows 上目标文件被读句柄占用时 Move 会失败）。
+    private const int ReplaceAttempts = 6;
+    private static readonly TimeSpan ReplaceBackoff = TimeSpan.FromMilliseconds(40);
+
     /// <inheritdoc />
     public async Task SaveAsync(ServiceRuntimeEntry entry, CancellationToken ct)
     {
@@ -44,7 +48,25 @@ public sealed class RuntimeStore : IRuntimeStore
         var json = JsonSerializer.Serialize(entry, JsonOptions);
         // 0600：运行态文件含安装绝对路径，且它是"服务是否在跑"的事实源——
         // 同机可写会让人能伪造运行态，同机可读会泄露目录结构。两者都不必付出代价。
-        await SecureFile.WriteAllTextAsync(path, json, ct).ConfigureAwait(false);
+        //
+        // 原子写（.tmp + rename）而不是直接截断覆盖：截断写时若进程崩在写一半，
+        // 主文件会变成半截 JSON，LoadAllAsync 只能当"损坏"跳过 → 重启后这条运行态
+        // 凭空消失（进程还在跑，产品却当成没启动，用户再点启动就是第二个实例）。
+        var tempPath = path + ".tmp";
+        await SecureFile.WriteAllTextAsync(tempPath, json, ct).ConfigureAwait(false);
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(tempPath, path, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < ReplaceAttempts && ex is IOException or UnauthorizedAccessException)
+            {
+                // 另一进程（GUI 与 CLI 并存）正在读这个文件：退避后重试。
+                await Task.Delay(ReplaceBackoff * attempt, ct).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <inheritdoc />
@@ -67,10 +89,19 @@ public sealed class RuntimeStore : IRuntimeStore
         // 扫描 runtime 目录下所有 .json 文件（每文件一个服务运行态）。
         foreach (var file in Directory.EnumerateFiles(_runtimeDir, "*.json"))
         {
+            // Windows 的 FindFirstFile 通配是老式语义：`*.json` 也会命中 `x.json.tmp`
+            // （8.3 短名兼容）。原子写的临时文件必须在这里挡掉，否则同一条运行态会被读两次。
+            if (!file.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                continue;
             try
             {
-                var json = await File.ReadAllTextAsync(file, ct).ConfigureAwait(false);
-                var entry = JsonSerializer.Deserialize<ServiceRuntimeEntry>(json, JsonOptions);
+                // 共享读（允许写/删）：原子替换期间别的进程改名不该被读句柄挡在门外，
+                // 读句柄也不该让 SaveAsync 的 rename 失败。
+                await using var fs = new FileStream(
+                    file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096,
+                    FileOptions.Asynchronous);
+                var entry = await JsonSerializer.DeserializeAsync<ServiceRuntimeEntry>(fs, JsonOptions, ct)
+                    .ConfigureAwait(false);
                 if (entry is not null)
                     results.Add(entry);
             }
