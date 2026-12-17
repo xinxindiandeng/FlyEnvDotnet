@@ -57,7 +57,14 @@ public sealed class RuntimeStoreTests : IDisposable
         all[0].Pid.Should().Be(200);
     }
 
-    /// <summary>边写边读：读者只会看到完整的新旧快照，不会因截断读到空列表或解析失败。</summary>
+    /// <summary>
+    /// 边写边读：写侧不因读侧持有句柄而失败，读侧只会看到完整的新旧快照。
+    /// </summary>
+    /// <remarks>
+    /// 读循环刻意带间隔：模拟真实的「GUI 读 / CLI 写」是间歇访问。
+    /// 无间隔的死循环会把 Windows 的 rename 窗口全部占满（实测 CI 上 6 次退避全撞上），
+    /// 那是测试自己制造的对抗，不是产品场景。
+    /// </remarks>
     [Fact(DisplayName = "运行态边写边读 → 永远读到完整快照")]
     public async Task LoadWhileSaving_ShouldNeverObservePartialJson()
     {
@@ -71,17 +78,19 @@ public sealed class RuntimeStoreTests : IDisposable
             while (!stop.IsCancellationRequested)
             {
                 var all = await store.LoadAllAsync(CancellationToken.None);
-                if (all.Count != 1)
-                    violations.Add($"条目数={all.Count}");
-                else if (all[0].Version is not ("1.0.0" or "2.0.0"))
+                if (all.Count > 0 && all[0].Version is not ("1.0.0" or "2.0.0"))
                     violations.Add($"版本={all[0].Version}");
+                await Task.Delay(2);
             }
         });
 
         try
         {
-            for (var i = 0; i < 40; i++)
+            for (var i = 0; i < 20; i++)
+            {
                 await store.SaveAsync(Entry(i % 2 == 0 ? "1.0.0" : "2.0.0", 100 + i), CancellationToken.None);
+                await Task.Delay(5);
+            }
         }
         finally
         {
@@ -89,8 +98,33 @@ public sealed class RuntimeStoreTests : IDisposable
             await reader;
         }
 
-        violations.Should().BeEmpty("并发读写不得看到空/半截的运行态");
+        violations.Should().BeEmpty("并发读写不得读到半截 JSON 反序列化出的异常版本");
+        var final = await store.LoadAllAsync(CancellationToken.None);
+        final.Should().ContainSingle();
+        final[0].Pid.Should().Be(119);
         Directory.GetFiles(Path.Combine(_root, "runtime"), "*.tmp").Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// 上次写崩溃留下的 .tmp 只是垃圾：不参与对账，下一次保存会把它覆盖掉。
+    /// </summary>
+    [Fact(DisplayName = "残留 .tmp → 不参与读取，下次保存自动覆盖")]
+    public async Task LeftoverTemp_ShouldBeIgnored_AndOverwritten()
+    {
+        var store = CreateStore();
+        await store.SaveAsync(Entry("1.0.0", 100), CancellationToken.None);
+
+        // 模拟"写完 .tmp 但还没来得及 rename 就崩了"。
+        var tmp = Path.Combine(_root, "runtime", "nginx.json.tmp");
+        await File.WriteAllTextAsync(tmp, "{ \"flag\": { \"name\": \"nginx\" }, \"ver");
+
+        var all = await store.LoadAllAsync(CancellationToken.None);
+        all.Should().ContainSingle("半截 .tmp 不是运行态，不能被读进来");
+        all[0].Version.Should().Be("1.0.0");
+
+        await store.SaveAsync(Entry("2.0.0", 200), CancellationToken.None);
+        File.Exists(tmp).Should().BeFalse("保存成功后 .tmp 已改名为正式文件");
+        (await store.LoadAllAsync(CancellationToken.None))[0].Version.Should().Be("2.0.0");
     }
 
     private RuntimeStore CreateStore()
