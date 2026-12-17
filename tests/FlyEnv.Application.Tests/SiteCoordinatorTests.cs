@@ -555,6 +555,34 @@ public class SiteCoordinatorTests
         finally { await fx.DisposeAsync(); }
     }
 
+    /// <summary>
+    /// 改名撞上已有站点 → 拒绝，另一个站点与本次改动的站点都不受影响。
+    /// 站点库按域名 upsert、conf 按域名命名：放过这一步会把两个站点合成一个
+    /// （对方的记录/conf/证书被覆盖，旧站点从列表消失且无提示）。
+    /// </summary>
+    [Fact(DisplayName = "改名撞上已存在的站点 → 拒绝 app.site.exists，两站点都不动")]
+    public async Task UpdateSite_RenameToExisting_Rejected()
+    {
+        var fx = await SiteFixture.BuildAsync();
+        await fx.Sites.CreateSiteAsync(fx.MakeSite("a.test") with { Port = 8080 }, CancellationToken.None);
+        await fx.Sites.CreateSiteAsync(fx.MakeSite("b.test"), CancellationToken.None);
+        var bConfBefore = await File.ReadAllTextAsync(fx.ConfPath("b.test"));
+        try
+        {
+            var result = await fx.Sites.UpdateSiteAsync(
+                "a.test", s => s with { Name = "b.test" }, CancellationToken.None);
+
+            result.Succeeded.Should().BeFalse();
+            result.Error!.Code.Code.Should().Be("app.site.exists");
+            fx.Sites.FindSite("a.test").Should().NotBeNull("拒绝改名的前提是原站点原样保留");
+            fx.Sites.FindSite("b.test")!.Port.Should().Be(80, "被撞上的站点不得被对手方的字段覆盖");
+            (await File.ReadAllTextAsync(fx.ConfPath("b.test"))).Should().Be(bConfBefore,
+                "对方的 conf 不得被本次改名重渲染");
+            fx.Sites.ListSites().Should().HaveCount(2);
+        }
+        finally { await fx.DisposeAsync(); }
+    }
+
     /// <summary>改端口到另一个站点也在用的端口 → 允许（server_name 区分），新端口落盘。</summary>
     [Fact(DisplayName = "改端口与别的站点相同 → 允许")]
     public async Task UpdateSite_SamePortAsOtherSite_Allowed()

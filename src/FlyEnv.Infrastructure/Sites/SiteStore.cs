@@ -1,3 +1,4 @@
+using System.IO;
 using System.Text.Json;
 using FlyEnv.Core.Sites;
 
@@ -6,6 +7,8 @@ namespace FlyEnv.Infrastructure.Sites;
 /// <summary>
 /// 站点存储实现（开发文档 A15 / A6）：单 JSON 文件持久化全部站点。
 /// ponytail: 单文件够用（P3 站点量级小）；站点多到单文件锁竞争时升级为分文件 + 目录扫描。
+/// 并发上限：<c>_gate</c> 只在进程内生效，跨进程（GUI 与 CLI 同时改站点）仍是"最后写入者赢"；
+/// 升级路径 = 保存时对 sites.json 加独占锁文件。
 /// </summary>
 public sealed class SiteStore : ISiteStore
 {
@@ -62,9 +65,16 @@ public sealed class SiteStore : ISiteStore
     {
         if (!File.Exists(_filePath))
             return Array.Empty<SiteSpec>();
-        var json = File.ReadAllText(_filePath);
-        return JsonSerializer.Deserialize<SiteSpec[]>(json, JsonOptions) ?? Array.Empty<SiteSpec>();
+        // 共享读（允许写/删）：GUI 与 CLI 并存时，一边 List() 一边另一个进程做原子替换，
+        // 谁独占句柄都会让另一方失败（Windows 上表现为 sharing violation）。
+        using var fs = new FileStream(
+            _filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096);
+        return JsonSerializer.Deserialize<SiteSpec[]>(fs, JsonOptions) ?? Array.Empty<SiteSpec>();
     }
+
+    // 替换旧文件的重试次数与退避基数（与 RuntimeStore 同款：目标文件被读句柄短暂占用时 Move 会失败）。
+    private const int ReplaceAttempts = 6;
+    private static readonly TimeSpan ReplaceBackoff = TimeSpan.FromMilliseconds(40);
 
     private async Task PersistAsync(SiteSpec[] sites, CancellationToken ct)
     {
@@ -72,6 +82,18 @@ public sealed class SiteStore : ISiteStore
         var tmp = _filePath + ".tmp";
         var json = JsonSerializer.Serialize(sites, JsonOptions);
         await File.WriteAllTextAsync(tmp, json, ct).ConfigureAwait(false);
-        File.Move(tmp, _filePath, overwrite: true);
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(tmp, _filePath, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < ReplaceAttempts && ex is IOException or UnauthorizedAccessException)
+            {
+                // 另一进程（GUI 与 CLI 并存）正开着站点库：退避后重试，别让一次读把保存打红。
+                await Task.Delay(ReplaceBackoff * attempt, ct).ConfigureAwait(false);
+            }
+        }
     }
 }

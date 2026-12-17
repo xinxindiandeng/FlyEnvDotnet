@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using FlyEnv.Infrastructure.Security;
 
 namespace FlyEnv.Infrastructure.Sites;
 
@@ -42,11 +43,13 @@ public sealed class CertificateService
             DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10));
 
         // 落盘 PEM（目录不存在则建）。
+        // 私钥用 SecureFile 写：这是整条站点链路里最敏感的一份内容（拿到它就能冒充该域名），
+        // 默认 umask 022 会在 Unix 上留下"同机其他用户可读"的 0644。证书本身是公开物，照常写。
         var dir = Path.GetDirectoryName(certPath);
         if (!string.IsNullOrEmpty(dir))
-            Directory.CreateDirectory(dir);
+            SecureFile.EnsurePrivateDirectory(dir);
         File.WriteAllText(certPath, cert.ExportCertificatePem());
-        File.WriteAllText(keyPath, rsa.ExportPkcs8PrivateKeyPem());
+        SecureFile.WriteAllText(keyPath, rsa.ExportPkcs8PrivateKeyPem());
         return Task.CompletedTask;
     }
 }

@@ -183,6 +183,13 @@ public sealed class SiteCoordinator : ISiteAdmin
 
         var renamed = !string.Equals(originalName, updated.Name, StringComparison.OrdinalIgnoreCase);
 
+        // 改名不能改成已存在的站点：存储按域名做主键且 SaveAsync 是 upsert，
+        // 允许的话会连 conf/证书/记录一起覆盖掉别人——用户看到的是"两个站点合成一个"，
+        // 旧站点的根目录被换掉、从列表消失，且没有任何提示（与创建时的同名拒绝同一判据）。
+        // renamed 已排除仅大小写差异，因此这里 Find 命中就一定是另一个站点。
+        if (renamed && _store.Find(updated.Name) is not null)
+            return Fail("app.site.exists", ApplicationStrings.SiteExists, updated.Name);
+
         // ② hosts：先写新域名行（幂等）。旧行留到 conf 校验通过后再删。
         if (!skipHosts && await AddHostsAsync(updated, ct).ConfigureAwait(false) is { } hostsFailure)
             return hostsFailure;
