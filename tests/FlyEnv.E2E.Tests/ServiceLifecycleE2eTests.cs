@@ -50,8 +50,7 @@ public sealed class ServiceLifecycleE2eTests : IAsyncLifetime
 
         _runPath = E2eEnvironment.CreateRunPath("svc-life");
         var versions = await FlyEnvCli.FetchVersionsAsync(_runPath, Module).ConfigureAwait(false);
-        _version = FlyEnvCli.PickLatest(versions);
-        await FlyEnvCli.InstallAsync(_runPath, Module, _version).ConfigureAwait(false);
+        _version = await FlyEnvCli.InstallLatestAsync(_runPath, Module).ConfigureAwait(false);
 
         // 随机标记：证明最后那个 200 是我们这份文件，而不是 nginx 的默认页。
         _token = "flyenv-svc-" + Guid.NewGuid().ToString("N");

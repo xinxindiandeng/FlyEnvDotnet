@@ -62,8 +62,7 @@ public abstract class ServiceSceneFixture : IAsyncLifetime
             $"{Module} 在真实源里必须有 Windows 构建；一个版本都没有说明源数据缺失或接口不可用，" +
             "此时这条用例既证明不了产品也证明不了服务");
 
-        Version = FlyEnvCli.PickLatest(versions);
-        await FlyEnvCli.InstallAsync(RunPath, Module, Version).ConfigureAwait(false);
+        Version = await FlyEnvCli.InstallLatestAsync(RunPath, Module).ConfigureAwait(false);
 
         // 安装产物的存在性是"装成功"的唯一硬证据：索引里写着已安装、磁盘上却是空的，
         // 后面所有断言都会以难以理解的方式失败。

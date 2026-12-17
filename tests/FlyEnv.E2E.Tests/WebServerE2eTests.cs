@@ -38,9 +38,7 @@ public sealed class WebSiteFixture : IAsyncLifetime
             return;
 
         RunPath = E2eEnvironment.CreateRunPath("web");
-        var versions = await FlyEnvCli.FetchVersionsAsync(RunPath, "nginx").ConfigureAwait(false);
-        Version = FlyEnvCli.PickLatest(versions);
-        await FlyEnvCli.InstallAsync(RunPath, "nginx", Version).ConfigureAwait(false);
+        Version = await FlyEnvCli.InstallLatestAsync(RunPath, "nginx").ConfigureAwait(false);
 
         Token = "flyenv-e2e-" + Guid.NewGuid().ToString("N");
         SiteRoot = Path.Combine(RunPath, "www", "web");
@@ -184,9 +182,7 @@ public sealed class WebServerLifecycleE2eTests : IAsyncLifetime
             return;
 
         _runPath = E2eEnvironment.CreateRunPath("web-life");
-        var versions = await FlyEnvCli.FetchVersionsAsync(_runPath, "nginx").ConfigureAwait(false);
-        _version = FlyEnvCli.PickLatest(versions);
-        await FlyEnvCli.InstallAsync(_runPath, "nginx", _version).ConfigureAwait(false);
+        _version = await FlyEnvCli.InstallLatestAsync(_runPath, "nginx").ConfigureAwait(false);
 
         _siteRoot = Path.Combine(_runPath, "www", "life");
         Directory.CreateDirectory(_siteRoot);

@@ -37,13 +37,9 @@ public sealed class PhpSiteFixture : IAsyncLifetime
 
         RunPath = E2eEnvironment.CreateRunPath("php");
 
-        var phpVersions = await FlyEnvCli.FetchVersionsAsync(RunPath, "php").ConfigureAwait(false);
-        PhpVersion = FlyEnvCli.PickLatest(phpVersions);
-        await FlyEnvCli.InstallAsync(RunPath, "php", PhpVersion).ConfigureAwait(false);
+        PhpVersion = await FlyEnvCli.InstallLatestAsync(RunPath, "php").ConfigureAwait(false);
 
-        var nginxVersions = await FlyEnvCli.FetchVersionsAsync(RunPath, "nginx").ConfigureAwait(false);
-        var nginxVersion = FlyEnvCli.PickLatest(nginxVersions);
-        await FlyEnvCli.InstallAsync(RunPath, "nginx", nginxVersion).ConfigureAwait(false);
+        var nginxVersion = await FlyEnvCli.InstallLatestAsync(RunPath, "nginx").ConfigureAwait(false);
 
         SiteRoot = Path.Combine(RunPath, "www", "php");
         Directory.CreateDirectory(SiteRoot);

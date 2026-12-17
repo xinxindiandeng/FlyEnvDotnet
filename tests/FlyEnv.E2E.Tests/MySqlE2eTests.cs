@@ -37,9 +37,7 @@ public sealed class MySqlFixture : IAsyncLifetime
             return;
 
         RunPath = E2eEnvironment.CreateRunPath("mysql");
-        var versions = await FlyEnvCli.FetchVersionsAsync(RunPath, "mysql").ConfigureAwait(false);
-        Version = FlyEnvCli.PickLatest(versions);
-        await FlyEnvCli.InstallAsync(RunPath, "mysql", Version).ConfigureAwait(false);
+        Version = await FlyEnvCli.InstallLatestAsync(RunPath, "mysql").ConfigureAwait(false);
 
         ClientExe = E2eEnvironment.FindModuleExecutable(RunPath, "mysql", "mysql.exe");
 

@@ -59,21 +59,10 @@ public sealed class PhpMyAdminFixture : IAsyncLifetime
 
         RunPath = E2eEnvironment.CreateRunPath("pma");
 
-        var phpVersions = await FlyEnvCli.FetchVersionsAsync(RunPath, "php").ConfigureAwait(false);
-        PhpVersion = FlyEnvCli.PickLatest(phpVersions);
-        await FlyEnvCli.InstallAsync(RunPath, "php", PhpVersion).ConfigureAwait(false);
-
-        var nginxVersions = await FlyEnvCli.FetchVersionsAsync(RunPath, "nginx").ConfigureAwait(false);
-        var nginxVersion = FlyEnvCli.PickLatest(nginxVersions);
-        await FlyEnvCli.InstallAsync(RunPath, "nginx", nginxVersion).ConfigureAwait(false);
-
-        var mysqlVersions = await FlyEnvCli.FetchVersionsAsync(RunPath, "mysql").ConfigureAwait(false);
-        MysqlVersion = FlyEnvCli.PickLatest(mysqlVersions);
-        await FlyEnvCli.InstallAsync(RunPath, "mysql", MysqlVersion).ConfigureAwait(false);
-
-        var pmaVersions = await FlyEnvCli.FetchVersionsAsync(RunPath, "phpmyadmin").ConfigureAwait(false);
-        var pmaVersion = FlyEnvCli.PickLatest(pmaVersions);
-        await FlyEnvCli.InstallAsync(RunPath, "phpmyadmin", pmaVersion).ConfigureAwait(false);
+        PhpVersion = await FlyEnvCli.InstallLatestAsync(RunPath, "php").ConfigureAwait(false);
+        var nginxVersion = await FlyEnvCli.InstallLatestAsync(RunPath, "nginx").ConfigureAwait(false);
+        MysqlVersion = await FlyEnvCli.InstallLatestAsync(RunPath, "mysql").ConfigureAwait(false);
+        await FlyEnvCli.InstallLatestAsync(RunPath, "phpmyadmin").ConfigureAwait(false);
 
         PmaRoot = E2eEnvironment.FindModuleDirectoryWith(RunPath, "phpmyadmin", "config.sample.inc.php");
 

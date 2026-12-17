@@ -307,6 +307,30 @@ internal static class FlyEnvCli
         return result.EnsureSuccess($"安装 {module} {version}");
     }
 
+    /// <summary>取该模块的最新版本并安装，返回实际装上的版本。</summary>
+    /// <remarks>
+    /// 为什么不写成「FetchVersions → PickLatest → Install」三句：那是两次独立的商店查询，
+    /// 实测 one-env 后端各副本的版本表并不一致——fetch 里列着的最新 mysql（26.10.0.1）到
+    /// install 时回「远端可能无该版本」，整条 phpMyAdmin 用例就红在一句与产品无关的版本号上。
+    /// 命中这种目录漂移就重新取列表再试（最多 3 次）；其它失败原样抛出，不掩盖真故障。
+    /// </remarks>
+    /// <param name="runPath">运行目录。</param>
+    /// <param name="module">模块名。</param>
+    /// <returns>实际安装的版本号。</returns>
+    public static async Task<string> InstallLatestAsync(string runPath, string module)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var version = PickLatest(await FetchVersionsAsync(runPath, module).ConfigureAwait(false));
+            var result = await RunAsync(
+                runPath, TimeSpan.FromMinutes(20), "pkg", "install", module, version).ConfigureAwait(false);
+            if (result.ExitCode == 0)
+                return version;
+            if (attempt >= 3 || !result.All.Contains("未找到模块", StringComparison.Ordinal))
+                result.EnsureSuccess($"安装 {module} {version}");
+        }
+    }
+
     // 定位顺序：显式环境变量 → 从测试输出目录向上找仓库根下的 bin（Debug/Release 都认）。
     private static string ResolveExe()
     {
