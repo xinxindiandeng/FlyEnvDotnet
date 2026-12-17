@@ -28,7 +28,7 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           # 目标框架为 net10.0（见 Directory.Build.props）
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.101'
 
       - name: Restore
         run: dotnet restore FlyEnv.slnx --locked-mode
@@ -138,7 +138,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.101'
 
       # Avalonia 无头渲染依赖 fontconfig，否则默认字体族为空会直接抛异常。
       - name: Install font dependencies
@@ -202,7 +202,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.101'
 
       # AOT 宿主需要 MSVC 链接器；runner 镜像自带 VS Build Tools，但环境变量未必就位。
       - name: Setup MSVC environment

@@ -55,7 +55,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.101'
 
       # 磁盘清理：runner 预装了 Android SDK / Java / CodeQL 等大件，
       # 与本项目无关却占掉数 GB。清掉它们，遍历才有余量装 mysql/mongodb 这类大包。
@@ -154,7 +154,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.101'
 
       - name: Free disk (linux)
         if: runner.os == 'Linux'
