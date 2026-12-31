@@ -1,0 +1,135 @@
+name: release
+
+# 多系统发布构建：Windows / Linux / macOS 各自编译自包含发布包，打 tag 时创建 GitHub Release。
+#
+# 与 ci.yml / nonfunctional.yml 的分工：测试只在 Windows（阻塞）+ Linux（探索）跑；
+# macOS 测试按项目要求先跳过（runner 资源受限、排队久），这里只做 macOS 的**编译产出**。
+# 发布脚本复用 tools/publish.py（自包含 + 原生 AOT 宿主 + 体积/完整性门禁）与
+# tools/installer.py（Windows 安装包）；任何产物缺失或超预算都会让 job 直接失败。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（不带 v 前缀；留空则用 tag 或 1.0.0）'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: build (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: macos-latest
+            rid: osx-arm64
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.101'
+
+      # AOT 宿主需要 C 工具链：Windows 用 MSVC（runner 自带 VS Build Tools，需注入环境变量）；
+      # Linux 需要 clang + zlib 头文件；macOS runner 自带 Xcode CLT。
+      - name: Setup MSVC environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Linux AOT prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      - name: Resolve version
+        id: ver
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then
+            V="${{ inputs.version }}"
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            V="1.0.0"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "version=$V"
+
+      - name: Publish (${{ matrix.rid }})
+        shell: bash
+        run: |
+          set -o pipefail
+          PY=$(command -v python3 || command -v python)
+          $PY tools/publish.py --rid "${{ matrix.rid }}" --out "out/publish/${{ matrix.rid }}" 2>&1 | tee publish.log
+
+      - name: Install Inno Setup
+        if: runner.os == 'Windows'
+        run: choco install innosetup --no-progress -y
+
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -o pipefail
+          PY=$(command -v python3 || command -v python)
+          $PY tools/installer.py --rid win-x64 --version "${{ steps.ver.outputs.version }}" --out out/installer 2>&1 | tee installer.log
+
+      - name: Package Windows artifacts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path out/publish/win-x64/* -DestinationPath "dist/FlyEnv-${{ steps.ver.outputs.version }}-win-x64.zip" -Force
+          Get-ChildItem out/installer/*-setup.exe | ForEach-Object { Copy-Item $_.FullName -Destination dist/ }
+
+      - name: Package Unix artifacts
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p dist
+          tar -C "out/publish/${{ matrix.rid }}" -czf "dist/FlyEnv-${{ steps.ver.outputs.version }}-${{ matrix.rid }}.tar.gz" .
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.rid }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-release:
+    name: publish github release
+    needs: build
+    # 只有打 tag（v*）才建 Release；手动触发（workflow_dispatch）只产出 artifact 供下载。
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: release-*
+          merge-multiple: true
+
+      - name: List release files
+        run: ls -lh dist
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true

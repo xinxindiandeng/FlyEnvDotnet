@@ -28,6 +28,10 @@
     <Project Path="tests/FlyEnv.EchoFixture/FlyEnv.EchoFixture.csproj" />
     <!-- 测试夹具（非测试工程）：暂停/恢复与多服务联调用的心跳子进程 -->
     <Project Path="tests/FlyEnv.HeartbeatFixture/FlyEnv.HeartbeatFixture.csproj" />
+    <!-- 非功能全链路审计（性能/线程调度/安全/效率/并发/GC/本地多实例并发）；每条用例输出可量化指标 -->
+    <Project Path="tests/FlyEnv.NonFunctional.Tests/FlyEnv.NonFunctional.Tests.csproj" />
+    <!-- 测试夹具（非测试工程）：跨进程并发（锁/运行态/站点库）用的多进程夹具 -->
+    <Project Path="tests/FlyEnv.ConcurrencyFixture/FlyEnv.ConcurrencyFixture.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <!-- 页面截图工具（headless + Skia）：用法见 tools/FlyEnv.Ui.Shots/Program.cs 头部注释 -->

@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FlyEnv.NonFunctional.Tests：非功能全链路审计（不是"成功/失败"二值断言）。
+    每个用例都给出可量化指标并写入 metrics.jsonl（p95 延迟、吞吐、分配字节、GC 暂停、并发重叠数…），
+    CI 汇总成审计报告；预算（budget）只是兜底红线，真正的产出是"测到了多少"。
+
+    覆盖：性能与延迟 / 线程调度 / 安全边界 / 运行效率 / 并发隔离 / GC 占用与延迟 / 本地多实例并发。
+    本地多实例并发需要真实的多 OS 进程，故引用 FlyEnv.ConcurrencyFixture（ReferenceOutputAssembly=false，
+    仅把其产物复制到输出目录，由用例按需拉起）。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- 测试工程不发布 AOT；关掉可避免对 JSON 反射序列化等测试便利写法报裁剪告警。 -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>FlyEnv.NonFunctional.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FlyEnv.Core\FlyEnv.Core.csproj" />
+    <ProjectReference Include="..\..\src\FlyEnv.Infrastructure\FlyEnv.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\FlyEnv.Application\FlyEnv.Application.csproj" />
+    <!-- 跨进程并发夹具：只复制产物，不引用其程序集（与 EchoFixture / HeartbeatFixture 同一手法）。 -->
+    <ProjectReference Include="..\FlyEnv.ConcurrencyFixture\FlyEnv.ConcurrencyFixture.csproj"
+                      ReferenceOutputAssembly="false"
+                      OutputItemType="Content"
+                      CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="Serilog" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="FluentAssertions" />
+  </ItemGroup>
+</Project>

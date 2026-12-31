@@ -1,14 +1,18 @@
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using FlyEnv.Core.Sites;
+using FlyEnv.Infrastructure.Concurrency;
 
 namespace FlyEnv.Infrastructure.Sites;
 
 /// <summary>
 /// 站点存储实现（开发文档 A15 / A6）：单 JSON 文件持久化全部站点。
 /// ponytail: 单文件够用（P3 站点量级小）；站点多到单文件锁竞争时升级为分文件 + 目录扫描。
-/// 并发上限：<c>_gate</c> 只在进程内生效，跨进程（GUI 与 CLI 同时改站点）仍是"最后写入者赢"；
-/// 升级路径 = 保存时对 sites.json 加独占锁文件。
+/// 并发：进程内用 <see cref="_gate"/> 串行；跨进程（GUI 与 CLI 同时改站点）用
+/// <see cref="GlobalFileLock"/> 包住整个「读-改-写」，否则两个进程各读到旧表、
+/// 后写者会把前者新增的站点覆盖掉（最后写入者赢 = 丢更新）。
 /// </summary>
 public sealed class SiteStore : ISiteStore
 {
@@ -23,9 +27,18 @@ public sealed class SiteStore : ISiteStore
     private readonly string _filePath;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    // 跨进程互斥：锁名取站点库绝对路径的 SHA-256，同一文件同一把锁、不同 runpath 互不影响。
+    private readonly GlobalFileLock _processLock = new();
+    private readonly string _lockName;
+
     /// <summary>构造站点存储。</summary>
     /// <param name="filePath">持久化文件路径（如 {data}/sites.json）。</param>
-    public SiteStore(string filePath) => _filePath = filePath;
+    public SiteStore(string filePath)
+    {
+        _filePath = filePath;
+        var normalized = Path.GetFullPath(filePath);
+        _lockName = "site-store-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
+    }
 
     /// <inheritdoc />
     public async Task SaveAsync(SiteSpec site, CancellationToken ct)
@@ -33,6 +46,8 @@ public sealed class SiteStore : ISiteStore
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            // 先进程内信号量、再跨进程文件锁：顺序固定，不会与其它路径形成环路等待。
+            using var processLease = await _processLock.AcquireAsync(_lockName, ct).ConfigureAwait(false);
             var sites = LoadCore().ToDictionary(s => s.Name, StringComparer.OrdinalIgnoreCase);
             sites[site.Name] = site; // upsert
             await PersistAsync(sites.Values.ToArray(), ct).ConfigureAwait(false);
@@ -46,6 +61,7 @@ public sealed class SiteStore : ISiteStore
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            using var processLease = await _processLock.AcquireAsync(_lockName, ct).ConfigureAwait(false);
             var sites = LoadCore().Where(s => !string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)).ToArray();
             await PersistAsync(sites, ct).ConfigureAwait(false);
         }

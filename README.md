@@ -89,7 +89,10 @@ dotnet run --project src/FlyEnv.Cli -- --runpath <运行目录> service start ng
   dotnet run --project tools/FlyEnv.Ui.Shots -- out/screenshots --check
   ```
 
-- **CI**：`.github/workflows/ci.yml`（Windows 阻塞 + Linux 探索）。
+- **CI**：`.github/workflows/ci.yml`（Windows 阻塞 + Linux 探索）；
+  `.github/workflows/nonfunctional.yml`（非功能审计：性能/线程调度/安全/效率/并发/GC/本地多实例并发，
+  输出量化指标见 [`docs/非功能审计.md`](docs/非功能审计.md)）；
+  `.github/workflows/release.yml`（tag 触发：Windows / Linux / macOS 发布包 + GitHub Release）。
 
 ## 端到端验证工具
 

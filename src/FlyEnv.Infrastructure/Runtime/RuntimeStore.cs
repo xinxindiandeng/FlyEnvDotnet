@@ -58,23 +58,57 @@ public sealed class RuntimeStore : IRuntimeStore
         // 原子写（.tmp + rename）而不是直接截断覆盖：截断写时若进程崩在写一半，
         // 主文件会变成半截 JSON，LoadAllAsync 只能当"损坏"跳过 → 重启后这条运行态
         // 凭空消失（进程还在跑，产品却当成没启动，用户再点启动就是第二个实例）。
-        var tempPath = path + ".tmp";
+        // 临时文件名必须唯一：GUI 与 CLI 是两个进程，可能同时保存同一个 flag；
+        // 固定名 .tmp 会让两个写者互相截断、抢着改名（一个改走另一个的 Move 抛 FileNotFound，
+        // 另一个还可能把前者的内容当成自己的写进去）。唯一名保证各写各的，最后 Move 原子替换。
+        var tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         await SecureFile.WriteAllTextAsync(tempPath, json, ct).ConfigureAwait(false);
         var started = Environment.TickCount64;
-        for (var attempt = 1; ; attempt++)
+        var moved = false;
+        try
         {
-            try
+            for (var attempt = 1; ; attempt++)
             {
-                File.Move(tempPath, path, overwrite: true);
-                return;
+                try
+                {
+                    File.Move(tempPath, path, overwrite: true);
+                    moved = true;
+                    // 旧版本留下的固定名临时文件（升级前写崩留下的半截文件）：顺手清掉，
+                    // 否则它会一直躺在 runtime 目录里。只删这一个已知名，不扫目录。
+                    TryDeleteTemp(path + ".tmp");
+                    return;
+                }
+                catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException)
+                                           && Environment.TickCount64 - started < ReplaceBudget.TotalMilliseconds)
+                {
+                    // 另一进程（GUI 与 CLI 并存）正在读这个文件：退避后重试，别让一次读把保存打红。
+                    await Task.Delay(
+                        Math.Min(ReplaceBackoff.Milliseconds * attempt, 200), ct).ConfigureAwait(false);
+                }
             }
-            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException)
-                                       && Environment.TickCount64 - started < ReplaceBudget.TotalMilliseconds)
-            {
-                // 另一进程（GUI 与 CLI 并存）正在读这个文件：退避后重试，别让一次读把保存打红。
-                await Task.Delay(
-                    Math.Min(ReplaceBackoff.Milliseconds * attempt, 200), ct).ConfigureAwait(false);
-            }
+        }
+        finally
+        {
+            // 预算耗尽/取消时清掉自己的临时文件，别让失败路径留下垃圾。
+            if (!moved)
+                TryDeleteTemp(tempPath);
+        }
+    }
+
+    private static void TryDeleteTemp(string tempPath)
+    {
+        try
+        {
+            if (File.Exists(tempPath))
+                File.Delete(tempPath);
+        }
+        catch (IOException)
+        {
+            // 另一个进程正拿着它（或它已被别人清掉）：残留无害，LoadAllAsync 只认 *.json。
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // 同上。
         }
     }
 

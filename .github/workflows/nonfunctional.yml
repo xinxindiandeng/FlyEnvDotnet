@@ -1,0 +1,118 @@
+name: nonfunctional
+
+# 非功能全链路审计：性能与延迟 / 线程调度 / 安全边界 / 运行效率 / 并发隔离 / GC 占用与延迟 / 本地多用户并发。
+#
+# 与 ci.yml 的分工：ci 管「功能是否正确」（通过/失败）；这里把「测到了多少」落成指标
+# （p95 延迟、吞吐、每次调用分配字节、GC 暂停时长、并发重叠数…），由 tools/audit_summary.py
+# 汇总进 step summary，并作为 artifact 上传。断言里的预算只是红线，真正的产出是那些数字。
+#
+# 平台矩阵：Windows 阻塞（权威腿）+ Linux 探索（continue-on-error，与 ci.yml 口径一致）。
+# **macOS 测试腿故意不启用**：GitHub 的 macOS runner 资源受限、排队久，按项目要求先跳过；
+# macOS 的产物由 release.yml 在 macOS runner 上编译，只是不在 macOS 上跑测试。
+on:
+  push:
+    branches: [ci, main, master]
+    paths:
+      - 'src/FlyEnv.Core/**'
+      - 'src/FlyEnv.Infrastructure/**'
+      - 'src/FlyEnv.Application/**'
+      - 'tests/FlyEnv.NonFunctional.Tests/**'
+      - 'tests/FlyEnv.ConcurrencyFixture/**'
+      - 'tools/audit_summary.py'
+      - '.github/workflows/nonfunctional.yml'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: nonfunctional audit (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    continue-on-error: ${{ matrix.os == 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    env:
+      DOTNET_CLI_UI_LANGUAGE: en
+      FLYENV_AUDIT_METRICS_DIR: ${{ github.workspace }}/out/audit-metrics
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.101'
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            dotnet restore FlyEnv.slnx --locked-mode
+          else
+            # 与 ci.yml 同口径：AOT 工程的锁文件按平台 RID 记录，Linux 上 locked-mode 必 NU1004，
+            # 探索腿用普通还原（Windows 权威腿仍锁死锁文件）。
+            dotnet restore FlyEnv.slnx
+          fi
+
+      # 只构建被测工程（及其 ProjectReference 的 Core/Infrastructure/Application/夹具），
+      # 不必为一次审计把整个解决方案（含 Avalonia UI）都编一遍。
+      - name: Build (warnings are errors)
+        run: dotnet build tests/FlyEnv.NonFunctional.Tests/FlyEnv.NonFunctional.Tests.csproj -c Release --no-restore -warnaserror
+
+      # 用例失败时把「哪几条挂了 + 断言原文」写进 check-run annotation：
+      # job 日志匿名不可读，而注解可读——红了以后别人也能看到原因。
+      - name: Run nonfunctional audit
+        shell: bash
+        run: |
+          set +e
+          dotnet test tests/FlyEnv.NonFunctional.Tests/FlyEnv.NonFunctional.Tests.csproj \
+            -c Release --no-build \
+            --logger "trx;LogFileName=nonfunctional.trx" \
+            --results-directory TestResults \
+            --logger "console;verbosity=normal" 2>&1 | tee audit.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 0 ]; then
+            fails=$(grep -E '^[[:space:]]*(失败|Failed)[[:space:]]' audit.log | head -30 | sed 's/^[[:space:]]*//' | paste -sd ' | ' -)
+            why=$(grep -E 'Expected |but found|but did not|Assert\.|Should\(\)' audit.log | head -12 | sed 's/^[[:space:]]*//' | paste -sd ' | ' -)
+            fails=$(printf '%s' "$fails" | tr -d '\r' | sed 's/%/%25/g')
+            why=$(printf '%s' "$why" | tr -d '\r' | sed 's/%/%25/g')
+            echo "::error title=非功能审计失败（${{ matrix.os }}）::用例：${fails:0:1500}；断言：${why:0:1500}"
+          fi
+          exit "$code"
+
+      # 计数门禁：job 成功区分不了「全部通过」与「一条都没跑」。指标文件必须非空，
+      # 否则说明用例根本没执行（例如发现失败），拒绝判绿。
+      - name: Audit summary
+        if: always()
+        shell: bash
+        run: |
+          PY=$(command -v python3 || command -v python)
+          $PY tools/audit_summary.py out/audit-metrics/metrics.jsonl | tee audit-summary.md
+          if [ -f audit-summary.md ]; then
+            cat audit-summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ ! -s out/audit-metrics/metrics.jsonl ]; then
+            echo "::error title=非功能审计无指标::metrics.jsonl 缺失或为空：没有任何用例产出度量，拒绝判绿"
+            exit 1
+          fi
+          lines=$(wc -l < out/audit-metrics/metrics.jsonl | tr -d ' ')
+          echo "::notice title=非功能审计指标::共 ${lines} 条指标（${{ matrix.os }}）"
+
+      - name: Upload audit artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nonfunctional-audit-${{ matrix.os }}
+          path: |
+            audit.log
+            audit-summary.md
+            out/audit-metrics/**
+            TestResults/**
+          if-no-files-found: ignore
+          retention-days: 14
