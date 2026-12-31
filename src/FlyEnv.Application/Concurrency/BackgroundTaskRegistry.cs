@@ -40,6 +40,11 @@ public sealed class BackgroundTaskRegistry : IBackgroundTaskRegistry
         _tasks[id] = (gate.Task, cts);
 
         // 仅此处使用 Task.Run（登记器内部），符合 P10/FLY1003。
+        // ⚠ 不要把 cts.Token 传给 Task.Run：令牌在委托开始执行前就被取消时，Task.Run 会直接
+        // 返回 Canceled 任务而**不执行委托**，于是 finally 里的 TryRemove 永远不跑 ——
+        // 记录泄漏、ActiveCount 长期不归零（实测：200 个任务并发 CancelAll 后残留 199 条）。
+        // 改为让委托一定进入，由 work(cts.Token) 观察取消并抛 OperationCanceledException，
+        // 外部看到的仍是取消任务，且清理必然执行。
         var task = Task.Run(async () =>
         {
             try
@@ -52,7 +57,7 @@ public sealed class BackgroundTaskRegistry : IBackgroundTaskRegistry
                 cts.Dispose();
                 gate.TrySetResult();
             }
-        }, cts.Token);
+        });
 
         return task;
     }

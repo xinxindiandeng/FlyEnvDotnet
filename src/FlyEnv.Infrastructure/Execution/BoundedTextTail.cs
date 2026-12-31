@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace FlyEnv.Infrastructure.Execution;
 
 /// <summary>
@@ -17,12 +15,20 @@ namespace FlyEnv.Infrastructure.Execution;
 /// 为什么不是回调：排空任务在后台线程按 4 KiB 块读，回调会让调用方被迫处理分片与线程问题；
 /// 给一个「随时读、读到的就是最近一段」的对象，调用方在需要时取一次即可。
 /// </para>
+/// <para>
+/// <b>实现是固定容量的环形缓冲区</b>（构造时一次分配 <c>capacity</c> 个 char，之后 Append 零分配）：
+/// 早先版本用 <see cref="System.Text.StringBuilder"/> 攒到两倍再 <c>Remove(0, …)</c>，
+/// 非功能审计实测追加 4MB 文本会产生 8.4MB 托管分配（Remove 搬移触发内部块重建）——
+/// 日志尾巴是高频路径，改成环形缓冲后追加阶段不再分配，Read 只在取结果时分配一个字符串。
+/// </para>
 /// </remarks>
 public sealed class BoundedTextTail
 {
     private readonly int _capacity;
-    private readonly StringBuilder _buffer;
+    private readonly char[] _buffer;
     private readonly Lock _gate = new();
+    private int _start;   // 最旧字符在环形缓冲区中的下标
+    private int _length;  // 当前保留的字符数（<= _capacity）
 
     /// <summary>构造一个有界尾巴。</summary>
     /// <param name="capacity">保留的字符数上限（&gt; 0）。</param>
@@ -30,7 +36,7 @@ public sealed class BoundedTextTail
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
         _capacity = capacity;
-        _buffer = new StringBuilder(capacity);
+        _buffer = new char[capacity];
     }
 
     /// <summary>容量（保留的字符数上限）。</summary>
@@ -45,20 +51,48 @@ public sealed class BoundedTextTail
 
         lock (_gate)
         {
-            _buffer.Append(chunk);
+            // 单次写入就超过容量：只留这段文本的最后 capacity 个字符。
+            if (chunk.Length >= _capacity)
+            {
+                chunk = chunk[^_capacity..];
+                _start = 0;
+                _length = 0;
+            }
+            else if (_length + chunk.Length > _capacity)
+            {
+                // 丢掉最旧的 drop 个字符：窗口起点前移（环形取模）。
+                var drop = _length + chunk.Length - _capacity;
+                _start = (_start + drop) % _capacity;
+                _length -= drop;
+            }
 
-            // 攒到容量的两倍再一次性裁剪：每块都 Remove(0, …) 会退化成 O(n²) 的搬移。
-            if (_buffer.Length > _capacity * 2)
-                _buffer.Remove(0, _buffer.Length - _capacity);
+            // 写到当前尾部；跨过缓冲区末端时回绕到开头继续写。
+            var tail = (_start + _length) % _capacity;
+            var first = Math.Min(chunk.Length, _capacity - tail);
+            chunk[..first].CopyTo(_buffer.AsSpan(tail, first));
+            if (first < chunk.Length)
+                chunk[first..].CopyTo(_buffer);
+            _length += chunk.Length;
         }
     }
 
-    /// <summary>读取当前内容（可能略多于容量，但不超过两倍；调用方按需截断）。</summary>
-    /// <returns>尾巴文本（未写入过则为空串）。</returns>
+    /// <summary>读取当前内容（最多 capacity 个字符；未写入过则为空串）。</summary>
+    /// <returns>尾巴文本。</returns>
     public string Read()
     {
         lock (_gate)
-            return _buffer.ToString();
+        {
+            if (_length == 0)
+                return string.Empty;
+            if (_start + _length <= _capacity)
+                return new string(_buffer, _start, _length);
+
+            // 回绕：结果由 [start..capacity) + [0..剩余) 两段拼成。
+            var first = _capacity - _start;
+            return string.Concat(
+                _buffer.AsSpan(_start, first),
+                _buffer.AsSpan(0, _length - first));
+        }
     }
 
     /// <inheritdoc />

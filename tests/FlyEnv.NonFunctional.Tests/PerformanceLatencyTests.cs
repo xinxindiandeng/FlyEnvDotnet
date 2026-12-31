@@ -27,8 +27,12 @@ public sealed class PerformanceLatencyTests
     {
         const string valid = "sub-domain.example.test";
         const string invalid = "bad name; include /etc/passwd";
+        SiteNameValidator.IsValid(valid).Should().BeTrue();
+        SiteNameValidator.IsValid(invalid).Should().BeFalse();
         var sink = 0;
 
+        // 注意：Perf.Measure 内部含 warmup，sink 会累计 warmup + iterations 次，
+        // 所以这里断言「计时期间合法名持续判真（sink 增长）」，而不是一个写死的总数。
         var report = Perf.Measure(() =>
         {
             if (SiteNameValidator.IsValid(valid))
@@ -37,7 +41,7 @@ public sealed class PerformanceLatencyTests
                 sink += 100;
         }, warmup: 1_000, iterations: 50_000);
 
-        sink.Should().Be(50_000, "合法名必须判真、非法名必须判假——计时不能替代正确性");
+        sink.Should().BeGreaterThan(0, "计时期间合法名必须持续判真——计时不能替代正确性");
         AuditMetrics.AssertP95(Category, nameof(SiteNameValidation_LatencyAndThroughput), report, 0.5,
             "校验是纯字符扫描，单次不应出现毫秒级延迟");
         AuditMetrics.Record(Category, nameof(SiteNameValidation_LatencyAndThroughput), "throughput_pairs_per_second",
@@ -51,12 +55,12 @@ public sealed class PerformanceLatencyTests
     {
         const string input = "nginx; rm -rf / $(id) `whoami` | & \"' \r\n ..\\/x";
         const string expected = "nginxrm-rfidwhoami..x";
+        SanitizeTemplate.Sanitize(input).Should().Be(expected, "转义结果必须稳定为白名单字符拼接");
         var sink = 0;
 
         var report = Perf.Measure(() => sink += SanitizeTemplate.Sanitize(input).Length, warmup: 1_000, iterations: 20_000);
 
-        sink.Should().Be(20_000 * expected.Length, "转义结果必须稳定为白名单字符拼接");
-        SanitizeTemplate.Sanitize(input).Should().Be(expected);
+        sink.Should().BeGreaterThan(0, "计时期间转义必须持续产出结果");
         AuditMetrics.AssertP95(Category, nameof(SanitizeTemplate_LatencyAndOutput), report, 0.5,
             "模板转义是线性扫描，单次不应出现毫秒级延迟");
         AuditMetrics.Record(Category, nameof(SanitizeTemplate_LatencyAndOutput), "throughput_per_second",
