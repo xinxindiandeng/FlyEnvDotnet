@@ -14,10 +14,10 @@ public interface IDownloadVerifier
     string ComputeSha256(Stream stream);
 
     /// <summary>
-    /// 校验文件 SHA256 是否与期望一致（expected=null 视为通过）。
+    /// 校验文件 SHA256 是否与期望一致（expected 为空 → **false**，fail-closed）。
     /// </summary>
     /// <param name="filePath">文件路径。</param>
-    /// <param name="expected">期望哈希（null=跳过）。</param>
+    /// <param name="expected">期望哈希（空=无哈希可比 → 返回 false）。</param>
     /// <param name="ct">取消令牌。</param>
     /// <returns>一致返回 true。</returns>
     Task<bool> VerifySha256Async(string filePath, string? expected, CancellationToken ct);

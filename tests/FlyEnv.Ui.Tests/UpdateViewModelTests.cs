@@ -46,7 +46,9 @@ public sealed class UpdateViewModelTests
         var act = () => vm.CheckCommand.ExecuteAsync(null);
 
         await act.Should().NotThrowAsync();
-        vm.StatusText.Should().Contain("dns down");
+        // 策略②：状态栏只放本地化前缀 + 异常类型，正文（dns down）进日志与详情。
+        vm.StatusText.Should().Contain(nameof(HttpRequestException));
+        vm.StatusText.Should().NotContain("dns down");
         vm.IsBusy.Should().BeFalse();
     }
 
@@ -114,7 +116,8 @@ public sealed class UpdateViewModelTests
         var act = () => vm.InstallCommand.ExecuteAsync(null);
 
         await act.Should().NotThrowAsync();
-        vm.StatusText.Should().Contain("disk full");
+        vm.StatusText.Should().Contain(nameof(IOException));
+        vm.StatusText.Should().NotContain("disk full");
         vm.IsBusy.Should().BeFalse();
     }
 

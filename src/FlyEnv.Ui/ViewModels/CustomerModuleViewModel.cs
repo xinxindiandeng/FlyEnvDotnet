@@ -269,7 +269,7 @@ public sealed partial class CustomerModuleViewModel : ObservableObject, IDisposa
             _configSnapshot = null;
             IsConfigEditable = false;
             ConfigWarning = string.Empty;
-            Status = string.Format(CultureInfo.CurrentCulture, UiStrings.CustomerLoadFailed, ex.Message);
+            Status = FailureText.FromException(UiStrings.CustomerLoadFailed, ex).Text;
             // 快照没了 → 保存命令的可用性判据变了，必须显式通知：
             // 之前这里漏了，只是碰巧被"每次按键都通知"掩盖（见 OnConfigTextChanged 的注释）。
             SaveConfigCommand.NotifyCanExecuteChanged();
@@ -308,7 +308,7 @@ public sealed partial class CustomerModuleViewModel : ObservableObject, IDisposa
         }
         catch (Exception ex)
         {
-            Status = string.Format(CultureInfo.CurrentCulture, UiStrings.CustomerSaveFailed, ex.Message);
+            Status = FailureText.FromException(UiStrings.CustomerSaveFailed, ex).Text;
         }
     }
 
@@ -374,7 +374,7 @@ public sealed partial class CustomerModuleViewModel : ObservableObject, IDisposa
         }
         catch (Exception ex)
         {
-            Status = string.Format(CultureInfo.CurrentCulture, UiStrings.CustomerLoadFailed, ex.Message);
+            Status = FailureText.FromException(UiStrings.CustomerLoadFailed, ex).Text;
         }
         return Task.CompletedTask;
     }

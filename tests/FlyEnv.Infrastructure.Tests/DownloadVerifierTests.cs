@@ -51,15 +51,17 @@ public class DownloadVerifierTests
         }
     }
 
-    [Fact(DisplayName = "VerifySha256Async：expected=null 视为跳过校验，返回 true")]
-    public async Task Verify_NullExpected_Skips()
+    [Fact(DisplayName = "VerifySha256Async：expected 为空 → false（fail-closed，不得视为通过）")]
+    public async Task Verify_EmptyExpected_FailsClosed()
     {
         var file = Path.Combine(Path.GetTempPath(), "flyenv-vf-" + Guid.NewGuid().ToString("N") + ".bin");
         await File.WriteAllTextAsync(file, "abc");
         try
         {
-            var ok = await Verifier.VerifySha256Async(file, null, CancellationToken.None);
-            ok.Should().BeTrue();
+            // null 与空串/空白都是"没有期望值"：没有可比对的哈希就不是校验通过。
+            (await Verifier.VerifySha256Async(file, null, CancellationToken.None)).Should().BeFalse();
+            (await Verifier.VerifySha256Async(file, "", CancellationToken.None)).Should().BeFalse();
+            (await Verifier.VerifySha256Async(file, "  ", CancellationToken.None)).Should().BeFalse();
         }
         finally
         {

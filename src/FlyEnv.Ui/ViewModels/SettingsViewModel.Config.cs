@@ -22,7 +22,7 @@ public sealed partial class SettingsViewModel
         catch (Exception ex)
         {
             ConfigText = "{}";
-            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.SettingsInvalidConfig, ex.Message);
+            StatusText = FailureText.FromException(UiStrings.SettingsInvalidConfig, ex).Text;
         }
     }
 
@@ -38,7 +38,7 @@ public sealed partial class SettingsViewModel
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.SettingsInvalidConfig, ex.Message);
+            StatusText = FailureText.FromException(UiStrings.SettingsInvalidConfig, ex).Text;
         }
     }
 
@@ -62,7 +62,7 @@ public sealed partial class SettingsViewModel
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.SettingsInvalidConfig, ex.Message);
+            StatusText = FailureText.FromException(UiStrings.SettingsInvalidConfig, ex).Text;
         }
     }
 }

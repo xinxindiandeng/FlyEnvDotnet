@@ -124,7 +124,7 @@ public sealed partial class CustomerExecItemViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _report(string.Format(CultureInfo.CurrentCulture, UiStrings.CustomerLoadFailed, ex.Message));
+            _report(FailureText.FromException(UiStrings.CustomerLoadFailed, ex).Text);
         }
         finally
         {
@@ -148,7 +148,7 @@ public sealed partial class CustomerExecItemViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _report(string.Format(CultureInfo.CurrentCulture, UiStrings.CustomerLoadFailed, ex.Message));
+            _report(FailureText.FromException(UiStrings.CustomerLoadFailed, ex).Text);
         }
         finally
         {
@@ -171,7 +171,7 @@ public sealed partial class CustomerExecItemViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _report(string.Format(CultureInfo.CurrentCulture, UiStrings.CustomerLoadFailed, ex.Message));
+            _report(FailureText.FromException(UiStrings.CustomerLoadFailed, ex).Text);
         }
         finally
         {

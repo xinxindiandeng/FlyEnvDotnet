@@ -19,11 +19,15 @@ public sealed class DownloadVerifier : IDownloadVerifier
     }
 
     /// <inheritdoc />
-    /// <remarks>expected=null 视为跳过校验（源未提供哈希）。</remarks>
+    /// <remarks>
+    /// 期望哈希为空 → **返回 false（fail-closed）**，不再"视为通过"。
+    /// 以前返回 true，"没有哈希"与"校验通过"在结果上完全一样（等于没校验）；
+    /// 需要放行无哈希源的调用方应在 DownloadRequest 上显式声明，而不是让校验器假装通过。
+    /// </remarks>
     public Task<bool> VerifySha256Async(string filePath, string? expected, CancellationToken ct)
     {
-        if (expected is null)
-            return Task.FromResult(true);
+        if (string.IsNullOrWhiteSpace(expected))
+            return Task.FromResult(false);
         if (!File.Exists(filePath))
             return Task.FromResult(false);
 

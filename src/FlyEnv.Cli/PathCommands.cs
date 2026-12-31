@@ -1,4 +1,5 @@
 using System.Globalization;
+using FlyEnv.Application.Logging;
 using FlyEnv.Infrastructure.Platform;
 
 namespace FlyEnv.Cli;
@@ -17,7 +18,7 @@ internal static class PathCommands
     // 目录清单：名字 / 用途 / 可否清理的建议（这三个字决定用户敢不敢动）。
     private static readonly (string Name, string Purpose, string Cleanup)[] Entries =
     [
-        ("logs", "日志与审计（audit.jsonl）", "可清（建议留最新 .log）"),
+        ("logs", "日志与审计（" + AuditStore.DefaultFileName + "）", "可清（建议留最新 .log）"),
         ("downloads", "下载的 zip（安装后保留，供重装/离线导入）", "可清（重装会重新下载）"),
         ("modules", "已安装模块（<module>/<version>）", "不可清（服务运行依赖）"),
         ("runtime", "PID 与运行态文件", "停服后可清"),

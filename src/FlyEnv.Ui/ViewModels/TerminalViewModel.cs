@@ -137,7 +137,9 @@ public sealed partial class TerminalViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            AppendLine(ex.Message);
+            // 终端是原始 I/O 面板（等价于 SSH 输出），正文一律直出，不做本地化包装；
+            // 这一处是状态文案策略的唯一例外，`ui-raw` 标记让闸门放行（见 FailureTextTests）。
+            AppendLine(ex.Message); // ui-raw
         }
         finally
         {

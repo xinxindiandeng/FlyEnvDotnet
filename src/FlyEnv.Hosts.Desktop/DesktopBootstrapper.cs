@@ -148,7 +148,7 @@ public sealed partial class DesktopBootstrapper : IAsyncDisposable
         _events = new EventBus(logger, _registry);
         // 决策：审计实例同时实现 IAuditSink（写）与 IAuditQuery（读，P4 步骤 5），
         // 按接口分别持有（ISP）：写消费方不感知查询能力。
-        var auditStore = new AuditStore(Path.Combine(_paths.LogsDir, "audit.log"));
+        var auditStore = new AuditStore(Path.Combine(_paths.LogsDir, AuditStore.DefaultFileName));
         _audit = auditStore;
         _auditQuery = auditStore;
 
@@ -257,7 +257,7 @@ public sealed partial class DesktopBootstrapper : IAsyncDisposable
         _watchdog = new WatchdogOrchestrator(_events, _audit, _lifecycle, ring, logger);
 
         // 日志激增监控（P4 结转 #6 / P5 步骤 0）：tail 聚合 → logSurge 告警 + 审计。
-        // 日志文件约定：{logs}/{module}/*.log 取最新（无目录=该模块不监控；audit.log 平铺不误配）。
+        // 日志文件约定：{logs}/{module}/*.log 取最新（无目录=该模块不监控；审计文件平铺不误配）。
         // ponytail: 目录约定先行；A3 落实按模块写日志时自然对齐。
         _logSurge = new LogSurgeMonitor(_events, _audit, logger, ResolveModuleLogFile);
 

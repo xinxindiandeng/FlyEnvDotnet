@@ -134,7 +134,7 @@ public sealed partial class StartupGroupViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.SiteGroupSaveFailed, ex.Message);
+            StatusText = FailureText.FromException(UiStrings.SiteGroupSaveFailed, ex).Text;
         }
     }
 

@@ -75,7 +75,7 @@ public sealed partial class GlobalLogViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(System.Globalization.CultureInfo.CurrentCulture, UiStrings.StatusFetchFailed, ex.Message);
+            StatusText = FailureText.FromException(UiStrings.StatusFetchFailed, ex).Text;
         }
     }
 
@@ -93,7 +93,7 @@ public sealed partial class GlobalLogViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(System.Globalization.CultureInfo.CurrentCulture, UiStrings.StatusOpenFailed, ex.Message);
+            StatusText = FailureText.FromException(UiStrings.StatusOpenFailed, ex).Text;
         }
     }
 

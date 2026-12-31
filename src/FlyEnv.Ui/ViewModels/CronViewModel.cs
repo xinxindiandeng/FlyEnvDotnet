@@ -276,7 +276,9 @@ public sealed partial class CronViewModel : ObservableObject, IDisposable
         }
         catch (ArgumentException ex)
         {
-            Status = ex.Message;
+            // 表达式非法：状态栏给「保存成功/失败」通用语 + 异常类型，正文进日志（FailureText）。
+            // 表达式非法：状态栏给本地化前缀 + 异常类型，正文进日志（FailureText）。
+            Status = FailureText.FromException(UiStrings.CronInvalidSchedule, ex).Text;
         }
     }
 

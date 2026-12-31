@@ -286,7 +286,7 @@ public sealed partial class ServiceManagementViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusOpenFailed, ex.Message);
+            StatusText = FailureText.FromException(UiStrings.StatusOpenFailed, ex).Text;
         }
     }
 }

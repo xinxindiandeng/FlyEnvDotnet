@@ -37,6 +37,13 @@ public interface IAuditQuery
 /// </summary>
 public sealed class AuditStore : IAuditSink, IAuditQuery
 {
+    /// <summary>
+    /// 审计文件名（单一事实源）。桌面宿主与 CLI 都从这里取：
+    /// 以前两边各写一份字面量（<c>audit.log</c> / <c>audit.jsonl</c>），
+    /// 结果同一台机器上出现两个审计文件，而 <c>flyenv paths</c> 的说明只提其中一个。
+    /// </summary>
+    public const string DefaultFileName = "audit.jsonl";
+
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly string _filePath;
 

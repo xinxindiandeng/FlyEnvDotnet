@@ -67,6 +67,7 @@ public sealed class DownloadMirrorTests : IDisposable
         {
             Item = new OnlineVersionItem { Url = GitHubUrl, Version = "1.0", SourceId = "test" },
             DestinationDir = _dir,
+            AllowUnverified = true, // 本用例测镜像切换，哈希策略另有用例
         };
 
         var result = await service.DownloadAsync(request, null, CancellationToken.None);
@@ -101,6 +102,7 @@ public sealed class DownloadMirrorTests : IDisposable
         {
             Item = new OnlineVersionItem { Url = "https://nginx.org/download/nginx-1.28.3.zip", Version = "1.28.3", SourceId = "test" },
             DestinationDir = _dir,
+            AllowUnverified = true, // 本用例测镜像切换，哈希策略另有用例
         };
 
         var result = await service.DownloadAsync(request, null, CancellationToken.None);
@@ -134,6 +136,7 @@ public sealed class DownloadMirrorTests : IDisposable
         {
             Item = new OnlineVersionItem { Url = origin, Version = "8.0", SourceId = "test" },
             DestinationDir = _dir,
+            AllowUnverified = true, // 本用例测镜像切换，哈希策略另有用例
         };
 
         var result = await service.DownloadAsync(request, null, CancellationToken.None);

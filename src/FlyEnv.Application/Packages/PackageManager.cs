@@ -111,7 +111,10 @@ public sealed class PackageManager
     /// </remarks>
     public async Task<PackagePrefetchResult> PrefetchAsync(OnlineVersionItem item, CancellationToken ct)
     {
-        var request = new DownloadRequest { Item = item, DestinationDir = _paths.DownloadsDir };
+        // AllowUnverified：在线源（OneEnv 接口 / 自定义模板）只给 url+version，没有哈希可比，
+        // 这里**显式放行**（下载层会记一条 Warning）。以前靠 Verifier 把 null 当成"通过"，
+        // 那等于所有商店安装都在"未校验"状态却看不出来；现在默认 fail-closed，放行必须写在调用点。
+        var request = new DownloadRequest { Item = item, DestinationDir = _paths.DownloadsDir, AllowUnverified = true };
         var dl = await _download.DownloadAsync(request, null, ct).ConfigureAwait(false);
         return dl.Succeeded
             ? new PackagePrefetchResult { Succeeded = true, LocalPath = dl.LocalPath }
@@ -151,7 +154,8 @@ public sealed class PackageManager
         }
         else
         {
-            var request = new DownloadRequest { Item = item, DestinationDir = _paths.DownloadsDir };
+            // 同 PrefetchAsync：源不提供哈希 → 显式放行，而不是让校验器假装通过。
+            var request = new DownloadRequest { Item = item, DestinationDir = _paths.DownloadsDir, AllowUnverified = true };
             dl = await _download.DownloadAsync(request, progress, ct).ConfigureAwait(false);
         }
 

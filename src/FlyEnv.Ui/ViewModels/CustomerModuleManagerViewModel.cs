@@ -461,7 +461,7 @@ public sealed partial class CustomerModuleManagerViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            error = string.Format(CultureInfo.CurrentCulture, UiStrings.CustomerSaveFailed, ex.Message);
+            error = FailureText.FromException(UiStrings.CustomerSaveFailed, ex).Text;
             return false;
         }
     }

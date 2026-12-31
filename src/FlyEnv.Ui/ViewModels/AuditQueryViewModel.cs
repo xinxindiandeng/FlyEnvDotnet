@@ -106,7 +106,7 @@ public sealed partial class AuditQueryViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(System.Globalization.CultureInfo.CurrentCulture, UiStrings.AuditQueryFailed, ex.Message);
+            StatusText = FailureText.FromException(UiStrings.AuditQueryFailed, ex).Text;
         }
     }
 

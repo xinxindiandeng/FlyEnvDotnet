@@ -153,7 +153,7 @@ public sealed partial class SiteManagementViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.StatusOpenFailed, ex.Message);
+            StatusText = FailureText.FromException(UiStrings.StatusOpenFailed, ex).Text;
         }
     }
 

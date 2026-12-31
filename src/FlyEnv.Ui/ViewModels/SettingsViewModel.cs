@@ -197,7 +197,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.SettingsInvalidConfig, ex.Message);
+            StatusText = FailureText.FromException(UiStrings.SettingsInvalidConfig, ex).Text;
         }
     }
 

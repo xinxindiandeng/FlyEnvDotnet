@@ -50,7 +50,8 @@ public sealed class SettingsConfigTests
         await vm.OpenConfigCommand.ExecuteAsync(null);
 
         vm.ConfigText.Should().Be("{}", "读失败时保留旧内容会让人误以为那就是磁盘上的配置");
-        vm.StatusText.Should().Contain("gone");
+        vm.StatusText.Should().Contain(nameof(IOException));
+        vm.StatusText.Should().NotContain("gone");
     }
 
     [Fact(DisplayName = "保存配置：合法 JSON 写入文件")]

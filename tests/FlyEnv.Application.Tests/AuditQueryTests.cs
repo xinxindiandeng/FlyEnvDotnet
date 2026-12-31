@@ -92,4 +92,38 @@ public sealed class AuditQueryTests : IDisposable
 
         rows.Should().BeEmpty(); // 首启无审计文件不是错误
     }
+
+    /// <summary>
+    /// 回归闸：审计文件名只能来自 <see cref="AuditStore.DefaultFileName"/>。
+    /// 以前桌面宿主写 <c>audit.log</c>、CLI 写 <c>audit.jsonl</c>，同一台机器上真的出现两个审计文件，
+    /// 而 <c>flyenv paths</c> 只提其中一个——这种分歧在界面上完全看不出来，只能靠源码扫描钉住。
+    /// </summary>
+    [Fact]
+    public void Audit_file_name_has_single_source_of_truth()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "FlyEnv.slnx")))
+            dir = dir.Parent;
+        dir.Should().NotBeNull("找不到仓库根（FlyEnv.slnx）");
+
+        var offenders = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(
+            Path.Combine(dir!.FullName, "src"), "*.cs", SearchOption.AllDirectories))
+        {
+            if (string.Equals(Path.GetFileName(file), "AuditStore.cs", StringComparison.Ordinal))
+                continue; // 常量定义处就是唯一允许出现字面量的地方
+
+            var lines = File.ReadAllLines(file);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Contains("\"audit.log\"", StringComparison.Ordinal)
+                    || lines[i].Contains("\"audit.jsonl\"", StringComparison.Ordinal))
+                {
+                    offenders.Add($"{Path.GetFileName(file)}:{i + 1}: {lines[i].Trim()}");
+                }
+            }
+        }
+
+        offenders.Should().BeEmpty("审计文件名请用 AuditStore.DefaultFileName，不要在宿主/CLI 各写一份字面量");
+    }
 }

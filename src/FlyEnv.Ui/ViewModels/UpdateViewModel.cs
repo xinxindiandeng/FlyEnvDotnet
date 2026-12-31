@@ -81,7 +81,7 @@ public sealed partial class UpdateViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.UpdateCheckFailed, ex.Message);
+            StatusText = FailureText.FromException(UiStrings.UpdateCheckFailed, ex).Text;
         }
         finally { IsBusy = false; }
     }
@@ -110,7 +110,7 @@ public sealed partial class UpdateViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(CultureInfo.CurrentCulture, UiStrings.UpdateFailed, ex.Message);
+            StatusText = FailureText.FromException(UiStrings.UpdateFailed, ex).Text;
         }
         finally { IsBusy = false; }
     }

@@ -201,7 +201,7 @@ public sealed partial class AiChatViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            Status = string.Format(CultureInfo.CurrentCulture, UiStrings.AiLoadFailed, ex.Message);
+            Status = FailureText.FromException(UiStrings.AiLoadFailed, ex).Text;
         }
         finally
         {
@@ -221,7 +221,7 @@ public sealed partial class AiChatViewModel : ObservableObject, IDisposable
         }
         catch (JsonException ex)
         {
-            return new AiChatLoadResult { FileExists = true, Error = "invalid json: " + ex.Message };
+            return new AiChatLoadResult { FileExists = true, Error = FailureText.FromException("invalid json: {0}", ex).Text };
         }
     }
 
@@ -405,7 +405,7 @@ public sealed partial class AiChatViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            Status = string.Format(CultureInfo.CurrentCulture, UiStrings.AiConnectFailed, ex.Message);
+            Status = FailureText.FromException(UiStrings.AiConnectFailed, ex).Text;
         }
     }
 
@@ -474,8 +474,11 @@ public sealed partial class AiChatViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            assistantVm.Error = ex.Message;
-            Status = string.Format(CultureInfo.CurrentCulture, UiStrings.AiSendFailed, ex.Message);
+            // 状态栏：前缀 + 异常类型（不裸奔正文）。气泡是对话面板（原始 I/O 面），
+            // 用户问的那句话失败在哪必须说出来——正文直出，`ui-raw` 让闸门放行。
+            var (failText, reason) = FailureText.FromException(UiStrings.AiSendFailed, ex);
+            assistantVm.Error = reason; // ui-raw
+            Status = failText;
         }
         finally
         {
@@ -541,7 +544,7 @@ public sealed partial class AiChatViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            Status = string.Format(CultureInfo.CurrentCulture, UiStrings.AiSaveFailed, ex.Message);
+            Status = FailureText.FromException(UiStrings.AiSaveFailed, ex).Text;
         }
     }
 

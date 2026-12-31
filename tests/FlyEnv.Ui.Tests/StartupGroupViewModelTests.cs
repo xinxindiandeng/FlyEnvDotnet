@@ -126,7 +126,8 @@ public sealed class StartupGroupViewModelTests
         var act = () => vm.SaveGroupCommand.ExecuteAsync(null);
 
         await act.Should().NotThrowAsync();
-        vm.StatusText.Should().Contain("read-only fs");
+        vm.StatusText.Should().Contain(nameof(IOException));
+        vm.StatusText.Should().NotContain("read-only fs");
     }
 
     [Fact(DisplayName = "一键启动组：未安装的跳过、已装的启动，全部成功 → 成功文案")]

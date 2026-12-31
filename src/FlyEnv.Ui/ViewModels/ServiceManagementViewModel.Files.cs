@@ -46,7 +46,8 @@ public sealed partial class ServiceManagementViewModel
         catch (Exception ex)
         {
             // 读失败别留空白（构造里是 fire-and-forget，异常否则无人观察）。
-            return ex.Message;
+            // 返回值直接进日志查看器（原始 I/O 面板），正文直出；`ui-raw` 让闸门放行。
+            return ex.Message; // ui-raw
         }
     }
 
@@ -120,7 +121,7 @@ public sealed partial class ServiceManagementViewModel
             IsConfigEditable = false;
             IsConfigDirty = false;
             SaveConfigCommand.NotifyCanExecuteChanged();
-            StatusText = ex.Message;
+            StatusText = FailureText.FromException(UiStrings.StatusFetchFailed, ex).Text;
         }
     }
 
@@ -167,7 +168,7 @@ public sealed partial class ServiceManagementViewModel
         }
         catch (Exception ex)
         {
-            StatusText = ex.Message;
+            StatusText = FailureText.FromException(UiStrings.StatusSaveFailed, ex).Text;
         }
     }
 

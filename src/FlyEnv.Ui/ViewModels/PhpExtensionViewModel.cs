@@ -214,7 +214,7 @@ public sealed partial class PhpExtensionViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = string.Format(UiStrings.StatusSaveFailed, ex.Message);
+            StatusText = FailureText.FromException(UiStrings.StatusSaveFailed, ex).Text;
         }
     }
 }

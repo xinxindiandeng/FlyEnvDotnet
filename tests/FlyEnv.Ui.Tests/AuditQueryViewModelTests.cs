@@ -91,7 +91,10 @@ public sealed class AuditQueryViewModelTests
 
         await vm.QueryAsync(CancellationToken.None);
 
-        vm.StatusText.Should().Be(string.Format(CultureInfo.CurrentCulture, UiStrings.AuditQueryFailed, "boom"));
+        // 策略②：状态栏 = 本地化前缀 + 异常类型；正文（boom）只进日志与详情。
+        vm.StatusText.Should().Be(string.Format(
+            CultureInfo.CurrentCulture, UiStrings.AuditQueryFailed, nameof(InvalidOperationException)));
+        vm.StatusText.Should().NotContain("boom");
         vm.Rows.Should().BeEmpty();
     }
 }

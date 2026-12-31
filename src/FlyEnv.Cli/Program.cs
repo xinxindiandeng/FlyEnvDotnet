@@ -125,7 +125,7 @@ public static partial class Program
         var sites = new SiteCoordinator(
             keyedLock, events, siteStore,
             new HostsFileService(), new CertificateService(), gateway,
-            new AuditStore(Path.Combine(paths.LogsDir, "audit.jsonl")), paths.Resolve("vhost"), logger);
+            new AuditStore(Path.Combine(paths.LogsDir, AuditStore.DefaultFileName)), paths.Resolve("vhost"), logger);
         // 隧道协调器（A15 / P4 结转）：cloudflared 托管（tunnel:{site} 单飞）。
         var tunnels = new TunnelCoordinator(keyedLock, executor, siteStore, logger);
 

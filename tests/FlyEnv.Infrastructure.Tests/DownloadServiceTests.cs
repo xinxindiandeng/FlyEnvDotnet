@@ -46,13 +46,15 @@ public sealed class DownloadServiceTests : IDisposable
     private string TempPath => Path.Combine(_dir, Name + PackageFileConventions.PartTempSuffix);
     private string FinalPath => Path.Combine(_dir, Name);
 
-    private DownloadRequest Request(string url, string? sha = null, string? failover = null)
+    // allowUnverified 默认 true：这些用例测的是传输（Range/续传/清理），哈希路径另有专门用例。
+    private DownloadRequest Request(string url, string? sha = null, string? failover = null, bool allowUnverified = true)
         => new()
         {
             Item = new OnlineVersionItem { Url = url, Version = "1.0", SourceId = "test" },
             DestinationDir = _dir,
             ExpectedSha256 = sha,
             FailoverUrl = failover,
+            AllowUnverified = allowUnverified,
         };
 
     // 异步可控 handler：支持并发闸测试（SendAsync 真实异步 + 活动计数）。
@@ -141,6 +143,35 @@ public sealed class DownloadServiceTests : IDisposable
         result.Error.Should().Be(PackageFileConventions.Sha256Mismatch);
         File.Exists(TempPath).Should().BeFalse(); // 校验失败清理 temp
         File.Exists(FinalPath).Should().BeFalse(); // 不落 final
+    }
+
+    // ---------------- 无哈希策略（安全编码 §9：不得静默跳过校验） ----------------
+
+    [Fact]
+    public async Task NoExpectedSha_WithoutOptIn_Should_Fail_Before_AnyRequest()
+    {
+        var called = 0;
+        var service = Service(new StubHandler(_ => { called++; return new HttpResponseMessage(HttpStatusCode.OK); }),
+            new StubVerifier { Result = true });
+
+        var result = await service.DownloadAsync(Request(PrimaryUrl, allowUnverified: false), null, CancellationToken.None);
+
+        result.Succeeded.Should().BeFalse();
+        result.Error.Should().Be(PackageFileConventions.Sha256Missing);
+        called.Should().Be(0, "没有哈希应当在发请求前就失败，而不是下完几百 MB 才报错");
+        File.Exists(FinalPath).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task NoExpectedSha_WithExplicitOptIn_Should_Still_Download()
+    {
+        var data = AllData();
+        var service = Service(Handler(200, data, null), new StubVerifier { Result = true });
+
+        var result = await service.DownloadAsync(Request(PrimaryUrl, allowUnverified: true), null, CancellationToken.None);
+
+        result.Succeeded.Should().BeTrue("源确实没有哈希时由调用点显式放行，不能把商店安装一起打死");
+        File.ReadAllBytes(FinalPath).Should().Equal(data);
     }
 
     // ---------------- 非 2xx 失败 ----------------

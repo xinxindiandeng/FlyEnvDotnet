@@ -88,6 +88,13 @@ public sealed class DownloadService : IDownloadService
     {
         var url = request.Item.Url;
         var destDir = request.DestinationDir;
+
+        // 无哈希又没显式放行：**先失败，不要先下几百 MB**（校验是 MUST，见安全编码 §9）。
+        // 以前的语义是 VerifySha256Async(null)=true，也就是"没哈希"与"校验通过"在结果上
+        // 完全一样——等于没有校验，只是没人看得出来。
+        if (string.IsNullOrWhiteSpace(request.ExpectedSha256) && !request.AllowUnverified)
+            return Fail(url, PackageFileConventions.Sha256Missing);
+
         Directory.CreateDirectory(destDir);
         var name = DeriveFileName(url);
         var tempPath = Path.Combine(destDir, name + PackageFileConventions.PartTempSuffix);
@@ -177,6 +184,26 @@ public sealed class DownloadService : IDownloadService
         return new DownloadResult { LocalPath = finalPath, Succeeded = true };
     }
 
+    // 已下好文件的校验：通过返回 null，不通过返回失败结果（临时文件已按语义清理）。
+    // 两个下载分支（HTTP / file://）共用这一处，避免"改了一边漏了另一边"。
+    private async Task<DownloadResult?> CheckHashAsync(string url, string path, DownloadRequest request, CancellationToken ct)
+    {
+        // 无哈希：只有调用方显式放行才继续。留一条 Warning 而不是静默——
+        // 事后要能回答"这台机器上装过哪些没校验过的包"。
+        if (string.IsNullOrWhiteSpace(request.ExpectedSha256))
+        {
+            Serilog.Log.Warning("[download] 源未提供 SHA256，按调用方显式放行未校验下载：{Url}", StripQuery(url));
+            return null;
+        }
+
+        if (await _verifier.VerifySha256Async(path, request.ExpectedSha256, ct).ConfigureAwait(false))
+            return null;
+
+        // 用 TryDelete：删不掉也要报"哈希不符"这个真正的语义，而不是变成"删除失败"。
+        TryDelete(path);
+        return Fail(url, PackageFileConventions.Sha256Mismatch);
+    }
+
     // HTTP 流式下载（含断点续传 + 校验 + 落盘），失败清理。
     // keepTempOnFailure=true 时普通失败保留 .part（供 failover 备镜像续传）。
     // 停滞/超时无论该参数如何都保留（那是可续传的进度，不是残骸）。
@@ -262,12 +289,8 @@ public sealed class DownloadService : IDownloadService
             }
 
             // 先校验再落盘替换（顺序不可颠倒，验收常见坑）。
-            if (!await _verifier.VerifySha256Async(tempPath, request.ExpectedSha256, ct).ConfigureAwait(false))
-            {
-                // 用 TryDelete：删不掉也要报"哈希不符"这个真正的语义，而不是变成"删除失败"。
-                TryDelete(tempPath);
-                return Fail(url, PackageFileConventions.Sha256Mismatch);
-            }
+            if (await CheckHashAsync(url, tempPath, request, ct).ConfigureAwait(false) is { } hashFailure)
+                return hashFailure;
 
             File.Move(tempPath, finalPath, overwrite: true);
             progress?.Report(new DownloadProgress { Url = url, ReceivedBytes = received, TotalBytes = total, Completed = true });
@@ -313,12 +336,8 @@ public sealed class DownloadService : IDownloadService
             File.Copy(src, tempPath, overwrite: true);
             progress?.Report(new DownloadProgress { Url = url, ReceivedBytes = new FileInfo(tempPath).Length, TotalBytes = new FileInfo(tempPath).Length });
 
-            if (!await _verifier.VerifySha256Async(tempPath, request.ExpectedSha256, ct).ConfigureAwait(false))
-            {
-                // 用 TryDelete：删不掉也要报"哈希不符"这个真正的语义，而不是变成"删除失败"。
-                TryDelete(tempPath);
-                return Fail(url, PackageFileConventions.Sha256Mismatch);
-            }
+            if (await CheckHashAsync(url, tempPath, request, ct).ConfigureAwait(false) is { } hashFailure)
+                return hashFailure;
 
             // 完成 Report 保留字节数（Percent=100）：缺 bytes 会覆盖为 0，破坏进度条保持（X4/P7 步骤 6）。
             // 须在 Move 前取 size（Move 后 tempPath 不复存在）。

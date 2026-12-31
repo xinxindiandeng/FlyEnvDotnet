@@ -14,6 +14,7 @@ public static class PackageFileConventions
         // 包文件错误文案（i18n 就绪：追加其它 culture 的 Register 即可多语言）。
         StringCatalog.Register("infra.package.httpError", "HTTP {0}");
         StringCatalog.Register("infra.package.sha256Mismatch", "SHA256 校验失败");
+        StringCatalog.Register("infra.package.sha256Missing", "源未提供 SHA256，已拒绝未校验的下载");
         StringCatalog.Register("infra.package.localSourceMissing", "本地源文件不存在");
         StringCatalog.Register("infra.package.zipSlip", "zip-slip 拦截：{0}");
         // 解压边界：条目数与解压后总量都要有上限，否则一个几百 KB 的压缩炸弹
@@ -50,6 +51,9 @@ public static class PackageFileConventions
 
     /// <summary>SHA256 校验失败描述。</summary>
     public static string Sha256Mismatch => StringCatalog.Get("infra.package.sha256Mismatch");
+
+    /// <summary>源未提供 SHA256 且调用方未放行时的拒绝描述。</summary>
+    public static string Sha256Missing => StringCatalog.Get("infra.package.sha256Missing");
 
     /// <summary>本地源文件不存在描述。</summary>
     public static string LocalSourceMissing => StringCatalog.Get("infra.package.localSourceMissing");
