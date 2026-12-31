@@ -98,8 +98,11 @@ def main() -> int:
         print(f"[installer] 失败：版本号必须是 1.0.0 形式的数字：{args.version}", file=sys.stderr)
         return 1
 
-    source = Path(args.source) if args.source else ROOT / "out" / "publish" / args.rid
-    out = Path(args.out) if args.out else ROOT / "out" / "installer"
+    # 必须转成绝对路径：ISCC 会把脚本里的相对路径按 .iss 所在目录（installer/）解析，
+    # 传 --out out/installer 时安装包会落到 installer/out/installer，随后这里「找不到安装包」
+    # 报一个与真实原因无关的错。CI 传的就是相对路径，所以在这里统一归一化。
+    source = (Path(args.source) if args.source else ROOT / "out" / "publish" / args.rid).resolve()
+    out = (Path(args.out) if args.out else ROOT / "out" / "installer").resolve()
 
     if args.publish:
         code = subprocess.run([sys.executable, str(ROOT / "tools" / "publish.py"), "--rid", args.rid],
