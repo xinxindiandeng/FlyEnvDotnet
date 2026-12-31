@@ -179,14 +179,31 @@ jobs:
         run: ls -lh dist
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*
-          generate_release_notes: true
-          fail_on_unmatched_files: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          if ! gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            if ! gh release create "$TAG" --repo "${GITHUB_REPOSITORY}" --title "$TAG" --generate-notes 2> create.err; then
+              MSG=$(tr '\n' ' ' < create.err | sed 's/%/%25/g')
+              echo "::error::gh release create 失败：${MSG}"
+              exit 1
+            fi
+          fi
+          if ! gh release upload "$TAG" dist/* --clobber --repo "${GITHUB_REPOSITORY}" 2> upload.err; then
+            MSG=$(tr '\n' ' ' < upload.err | sed 's/%/%25/g')
+            echo "::error::gh release upload 失败：${MSG}"
+            exit 1
+          fi
+          echo "已发布资产：$(ls dist)"
 
-  # macOS 排到后把包补进同一个 Release。overwrite_files 让「macOS 先完成、已随
-  # publish-release 上传过」的情况不会因为同名资产报 422。
+  # macOS 排到后把包补进同一个 Release。
+  # 为什么不用 softprops 的 overwrite_files：它是「先删同名资产再上传」，上传一失败
+  # 旧资产已经被删掉，Release 里就永久少一个包（release #3 就是这么丢掉 osx-arm64 的）。
+  # 这里改用 gh release upload --clobber，并把 stderr 转成 ::error 注解——job 日志匿名
+  # 读不到，注解是公开可读的，下次失败能直接看到原因。
   attach-macos:
     name: attach macOS asset to release
     needs: [build-macos]
@@ -199,11 +216,23 @@ jobs:
           name: release-osx-arm64
 
       - name: List macOS files
-        run: ls -lh dist
+        run: ls -lhR dist
 
       - name: Upload macOS asset to GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*
-          overwrite_files: true
-          fail_on_unmatched_files: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          FILES=$(find dist -type f -name '*.tar.gz')
+          if [ -z "$FILES" ]; then
+            echo "::error::dist 下没有 macOS 发布包（download-artifact 没拿到文件）"
+            exit 1
+          fi
+          echo "上传：$FILES"
+          if ! gh release upload "${GITHUB_REF_NAME}" $FILES --clobber --repo "${GITHUB_REPOSITORY}" 2> upload.err; then
+            MSG=$(tr '\n' ' ' < upload.err | sed 's/%/%25/g')
+            echo "::error::gh release upload 失败：${MSG}"
+            exit 1
+          fi
+          echo "已上传：$FILES"
