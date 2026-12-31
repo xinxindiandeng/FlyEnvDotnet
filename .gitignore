@@ -45,3 +45,7 @@ secrets.json
 ## 操作系统杂项
 .DS_Store
 Thumbs.db
+
+## Python 工具脚本的字节码缓存（tools/ 下的辅助脚本会生成）
+__pycache__/
+*.pyc
