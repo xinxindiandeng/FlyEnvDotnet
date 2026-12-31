@@ -12,6 +12,12 @@ import json
 import sys
 from pathlib import Path
 
+# Windows 上 Python 的 stdout 默认是本地代码页（CI runner 是 cp1252）：打印中文表头会直接
+# UnicodeEncodeError 崩掉（GitHub Actions 的 bash 带 -e -o pipefail，整步立刻失败）。
+# 与 tools/publish.py 同一处理：显式切 UTF-8 并把不可编码字符替换掉。
+for _stream in (sys.stdout, sys.stderr):
+    _stream.reconfigure(encoding="utf-8", errors="replace")
+
 # 固定分类顺序：与需求里的审计维度一一对应，避免报告顺序随文件写入顺序抖动。
 CATEGORY_ORDER = [
     "性能与延迟",
