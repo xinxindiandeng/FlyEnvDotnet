@@ -176,7 +176,10 @@ public sealed partial class DesktopBootstrapper
         await _registry.CancelAllAsync().ConfigureAwait(false);
         await _registry.WaitAllAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         _serverCts.Cancel();
-        _logSurge.Dispose(); // 取消日志激增监控的事件订阅（循环已由 registry 取消）。
+        // 取消事件订阅（循环已由 registry 取消；订阅不取消则 EventBus 读循环一直持有实例）。
+        _logSurge.Dispose();
+        _monitoring.Dispose();
+        _watchdog.Dispose();
         await _router.DisposeAsync().ConfigureAwait(false);
         _packages.Dispose();
         if (_singleInstance is not null)

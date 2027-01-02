@@ -37,7 +37,7 @@ using Serilog;
 namespace FlyEnv.Hosts.Desktop;
 
 /// <summary>
-/// 桌面宿主组合根——对账分部（A11）：会话心跳映射、周期性孤儿清扫与
+/// 桌面宿主组合根——对账分部（A11）：会话心跳流的挂接、周期性孤儿清扫与
 /// 宿主内存阈值检查；模块日志文件定位（LogSurgeMonitor 数据面）。
 /// </summary>
 public sealed partial class DesktopBootstrapper
@@ -64,13 +64,18 @@ public sealed partial class DesktopBootstrapper
         }
     }
 
-    // 消费某会话心跳并更新最近心跳时间（驱动超时重建判定）。
+    // 消费某会话的心跳流：**只是把它读空**——不读的话通道会积压/丢弃，
+    // 且 StreamSlot 的生命周期挂在读循环上。心跳时间戳的记账在 ModuleHostOrchestrator
+    // （HostState.LastHeartbeat），这里不再维护副本：早先那份按会话标识的记录既没人读，
+    // 又只增不减（宿主每次重启都是一条新会话）。
     private async Task ConsumeHeartbeatAsync(string sessionId, CancellationToken ct)
     {
         try
         {
             await foreach (var _ in _router.StreamAsync<Heartbeat>(sessionId, MessageKind.Heartbeat, ct).ConfigureAwait(false))
-                _heartbeats[sessionId] = DateTimeOffset.UtcNow;
+            {
+                // 丢弃内容：本类只关心"流是活的"。
+            }
         }
         catch (OperationCanceledException) { /* 正常关停 */ }
     }

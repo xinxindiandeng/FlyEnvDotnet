@@ -221,6 +221,30 @@ public sealed class ServiceManagementViewModelTests
         }
     }
 
+    [Fact(DisplayName = "日志页签：超尾部窗口的大文件只读末尾，早行不出现")]
+    public void Tail_LargeFile_Should_Read_Only_Tail_Window()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "flyenv-ui-tests-" + Guid.NewGuid().ToString("N") + ".log");
+        // 30 万行 × ~10 字符 ≈ 3 MB，远超 256 KiB 尾部窗口（nginx access.log 的真实量级）。
+        using (var writer = new StreamWriter(path, append: false))
+        {
+            for (var i = 0; i < 300_000; i++)
+                writer.WriteLine($"access-{i:D6}");
+        }
+        try
+        {
+            var tail = ServiceManagementViewModel.Tail(path, 3);
+            var lines = tail.Split(Environment.NewLine);
+            lines.Should().HaveCount(3);
+            lines[^1].Should().Be("access-299999", "最后一行必须是文件真正的最后一行");
+            tail.Should().NotContain("access-000000", "窗口之前的内容不该被读出来");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void TryFindConfigFile_Should_Prefer_Conf_Directory()
     {

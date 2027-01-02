@@ -224,21 +224,12 @@ public sealed partial class ServiceManagementViewModel
                ?? Directory.EnumerateFiles(extractDir, "*.conf").FirstOrDefault();
     }
 
-    // 文件末尾 N 行（环形缓冲，大文件也只留 N 行）。
+    // 文件末尾 N 行：复用日志中心的「末尾固定窗口」读法（**不整文件读入**）。
+    // 早先这里是逐行读完整份文件再留最后 N 行：nginx 的 access.log / mysql 的 error.log
+    // 能长到几百 MB，打开日志页签就要在 UI 线程顺序读完整份日志，界面卡住的时间
+    // 与文件大小成正比。窗口读法把开销钉在 256 KiB，与日志多大无关。
     // 必须共享读写打开：nginx/mysql 会一直握着日志句柄，File.ReadAllLines 默认独占写
     // 直接 IOException("being used by another process")，页面就只剩空白。
     internal static string Tail(string path, int lines)
-    {
-        using var stream = new FileStream(
-            path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var reader = new StreamReader(stream);
-        var ring = new Queue<string>(lines);
-        while (reader.ReadLine() is { } line)
-        {
-            ring.Enqueue(line);
-            if (ring.Count > lines)
-                ring.Dequeue();
-        }
-        return string.Join(Environment.NewLine, ring);
-    }
+        => string.Join(Environment.NewLine, GlobalLogViewModel.Tail(path, lines));
 }

@@ -21,7 +21,7 @@ namespace FlyEnv.Application.Watchdog;
 /// 边界：不做探活（A7）、不做日志激增检测的输入侧（LogTailWatcher 接线随 M1）。
 /// 重启排程 / 内存扫描见 <c>WatchdogOrchestrator.Restart.cs</c>。
 /// </summary>
-public sealed partial class WatchdogOrchestrator
+public sealed partial class WatchdogOrchestrator : IDisposable
 {
     /// <summary>每模块处置记账：窗口内重启时间戳队列 + 待执行重启 + 内存告警边沿。</summary>
     private sealed class FlagState
@@ -95,6 +95,13 @@ public sealed partial class WatchdogOrchestrator
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             await TickAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>取消事件订阅（关停；与 <see cref="Monitoring.LogSurgeMonitor"/> 同约定）。</summary>
+    public void Dispose()
+    {
+        _alertSub.Dispose();
+        _statusSub.Dispose();
     }
 
     /// <summary>单轮调度：执行到期重启 → 内存阈值扫描。防重入（与 A7 TickAsync 同款约定）。</summary>

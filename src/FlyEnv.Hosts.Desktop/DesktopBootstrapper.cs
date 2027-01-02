@@ -81,7 +81,6 @@ public sealed partial class DesktopBootstrapper : IAsyncDisposable
     private readonly ILogger _logger;
     private readonly string _moduleHostToken;
     private readonly CancellationTokenSource _serverCts = new();
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _heartbeats = new();
     private readonly ConcurrentDictionary<string, bool> _heartbeatStreams = new();
     private Mutex? _singleInstance;
 

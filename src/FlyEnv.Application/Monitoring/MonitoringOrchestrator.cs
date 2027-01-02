@@ -19,7 +19,7 @@ namespace FlyEnv.Application.Monitoring;
 /// 采集超周期降频：到期才探 + 完成后才推下一轮（超时轮自然延后）；TickAsync 防重入。
 /// 边界：不做处置（A12）、不持久化（环形缓冲在 I6）。
 /// </summary>
-public sealed class MonitoringOrchestrator
+public sealed class MonitoringOrchestrator : IDisposable
 {
     /// <summary>探活计划（每运行服务一份）。</summary>
     private sealed class ProbePlan
@@ -100,6 +100,10 @@ public sealed class MonitoringOrchestrator
             return Task.CompletedTask;
         });
     }
+
+    /// <summary>取消状态事件订阅（关停；与 <see cref="LogSurgeMonitor"/> 同约定——
+    /// 不取消的话 EventBus 的读循环会永远持有本实例）。</summary>
+    public void Dispose() => _statusSubscription?.Dispose();
 
     /// <summary>注册/刷新探活计划（测试与手动登记入口；生产由状态事件驱动）。</summary>
     public void EnsurePlan(ModuleFlag flag, int pid, IReadOnlyList<int> ports)

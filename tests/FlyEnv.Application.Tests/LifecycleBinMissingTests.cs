@@ -1,6 +1,7 @@
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using FlyEnv.Application.Lifecycle;
 using FlyEnv.Core.Lifecycle;
 using FlyEnv.Core.ModuleContracts;
 
@@ -49,5 +50,29 @@ public partial class LifecycleCoordinatorTests
             fx.Executor.SpawnCount.Should().Be(0, "缺可执行文件时不该拉起任何进程");
         }
         finally { await fx.DisposeAsync(); }
+    }
+
+    [Fact(DisplayName = "binLayout 通配符：多版本并存时取字典序最小，且不整树收集匹配")]
+    public void RenderExisting_Wildcard_PicksSmallestMatch()
+    {
+        // 现实形态：ruby/python 的发布物把可执行文件放在带版本号的包裹目录里，
+        // 档案只能写 {root}/*/bin/ruby.exe。装了多个版本时，选择结果必须确定。
+        var root = Path.Combine(Path.GetTempPath(), "flyenv-bindir-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            foreach (var dir in new[] { "ruby-3.4.7-x64", "ruby-3.4.10-x64" })
+            {
+                Directory.CreateDirectory(Path.Combine(root, dir, "bin"));
+                File.WriteAllText(Path.Combine(root, dir, "bin", "ruby.exe"), string.Empty);
+            }
+
+            ServiceBinPath.RenderExisting(root, new[] { "{root}/*/bin/ruby.exe" })
+                .Should().Be(Path.Combine(root, "ruby-3.4.10-x64", "bin", "ruby.exe"),
+                    "多版本并存时取字典序最小，不受文件系统枚举顺序影响");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 }

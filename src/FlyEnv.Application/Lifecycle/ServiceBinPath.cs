@@ -101,14 +101,18 @@ public static class ServiceBinPath
         else
             return null;
 
-        var matches = new List<string>();
+        string? best = null;
         try
         {
             foreach (var file in Directory.EnumerateFiles(installRoot, "*", SearchOption.AllDirectories))
             {
                 var rel = Path.GetRelativePath(installRoot, file).Replace('\\', '/');
-                if (FileSystemName.MatchesSimpleExpression(pattern, rel, ignoreCase: true))
-                    matches.Add(file);
+                if (!FileSystemName.MatchesSimpleExpression(pattern, rel, ignoreCase: true))
+                    continue;
+                // 只留字典序最小的一个：早先是「全部装进 List → Sort → 取 [0]」，
+                // 在 node_modules 那种几万文件的安装树里，匹配项多时白占一份字符串数组。
+                if (best is null || string.Compare(file, best, StringComparison.OrdinalIgnoreCase) < 0)
+                    best = file;
             }
         }
         catch (IOException)
@@ -120,10 +124,7 @@ public static class ServiceBinPath
             return null;
         }
 
-        if (matches.Count == 0)
-            return null;
-        matches.Sort(StringComparer.OrdinalIgnoreCase);
-        return matches[0];
+        return best;
     }
 
     /// <summary>

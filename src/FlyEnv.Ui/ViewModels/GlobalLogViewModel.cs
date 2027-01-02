@@ -154,7 +154,8 @@ public sealed partial class GlobalLogViewModel : ObservableObject
     // 日志页每 2s 刷新一次，早先用 File.ReadAllLines 把整份 app.log 读进内存再切片：
     // 日志涨到几十 MB 时每次刷新都要在 UI 线程复制上百万字符，界面周期性卡死。
     // 这里改为定位到文件末尾固定窗口（≤256 KiB）再切行，开销与文件总大小无关。
-    private static IReadOnlyList<string> Tail(string path, int lines)
+    // internal：服务管理页签与客户模块日志页签共用这一份（同一类日志文件，别再写第二个读法）。
+    internal static IReadOnlyList<string> Tail(string path, int lines)
     {
         const int maxBytes = 256 * 1024;
 
@@ -188,14 +189,18 @@ public sealed partial class GlobalLogViewModel : ObservableObject
         if (skip == 0 && parts.Length > 0 && parts[0].Length > 0 && parts[0][0] == '\uFEFF')
             parts[0] = parts[0][1..];
 
-        var available = parts.Length - skip;
+        // 结尾换行不多算一行：按行读（ReadLine）语义 "1\n" 只有一行，但 Split 会多出一个空串。
+        // 不丢掉它，日志页末尾就永远挂一条空行、尾部行数也少一行。
+        var end = parts.Length > skip && parts[^1].Length == 0 ? parts.Length - 1 : parts.Length;
+
+        var available = end - skip;
         if (available <= 0)
             return Array.Empty<string>();
 
         var take = Math.Min(lines, available);
         var result = new string[take];
         for (var i = 0; i < take; i++)
-            result[i] = parts[parts.Length - take + i].TrimEnd('\r');
+            result[i] = parts[end - take + i].TrimEnd('\r');
 
         return result;
     }
